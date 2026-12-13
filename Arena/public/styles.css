@@ -602,3 +602,10 @@ details[open] > .site-disclosure > .site-chevron { transform: rotate(90deg); }
 .guide-steps > li:last-child { padding-bottom: .25rem; }
 .arena-guide .prose-physlib .guide-steps { margin: .25rem 0 .5rem; }
 .arena-guide .prose-physlib .guide-steps > li > p { margin: 0; }
+
+/* About: each command is one full-width box with Copy at its right edge; the ticket button closes Submit. */
+.arena-guide .prose-physlib .run-writer-steps { display: grid; gap: .5rem; margin: .5rem 0 .75rem; padding: 0; list-style: none; }
+.arena-guide .run-writer-steps li { display: flex; align-items: center; gap: .75rem; padding: 0 .75rem; background: var(--surface-secondary); }
+.arena-guide .run-writer-steps li > code { flex: 1 1 auto; min-width: 0; max-width: none; padding: .5rem 0; background: none; overflow-wrap: anywhere; }
+.arena-guide .run-writer-steps .copy { flex: none; margin: 0; color: var(--accent); font: 500 .6875rem/1 var(--mono); }
+.arena-guide .prose-physlib p:has(> a.button) { margin: .75rem 0 0; }
