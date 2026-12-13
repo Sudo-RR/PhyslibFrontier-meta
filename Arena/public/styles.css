@@ -103,7 +103,6 @@ html { scroll-padding-top: 66px; }
 .goal-main { min-width: 0; }
 .goal-vote { display: grid; justify-items: center; gap: .1875rem; }
 .vote-button { display: grid; place-items: center; width: 2.5rem; min-height: 2.5rem; padding: 0; border: 0; border-radius: var(--radius); background: none; color: var(--muted); cursor: pointer; }
-.vote-button svg { width: 1rem; height: 1rem; }
 .vote-button:hover, .vote-button[aria-pressed="true"] { color: var(--accent); }
 .vote-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .vote-score { min-height: 1.5625rem; color: var(--foreground); font-size: 1.1875rem; line-height: 1.5625rem; font-weight: 500; font-variant-numeric: tabular-nums; }
@@ -507,6 +506,19 @@ details[open] > .site-disclosure > .site-chevron { transform: rotate(90deg); }
   .goal-filter-controls { flex-direction: column-reverse; align-items: stretch; }
   .goal-filter-controls .site-filter-tabs { column-gap: .75rem; }
 
-.arena-intro > #goal-filters { flex: 1 1 22rem; max-width: 36rem; }
-.arena-intro > #goal-filters .goal-filter-group { justify-content: flex-end; }
-.arena-intro > div:first-child { flex: 1 1 18rem; }
+
+/* The chevron of physlib-arena.com, used by the vote arrows and the sort direction. */
+.site-chevron {
+  display: block;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.site-chevron[data-direction="left"] { transform: rotate(180deg); }
+.site-chevron[data-direction="up"] { transform: rotate(-90deg); }
+.site-chevron[data-direction="down"] { transform: rotate(90deg); }

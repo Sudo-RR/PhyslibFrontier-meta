@@ -879,6 +879,6 @@ for (const choice of document.querySelectorAll("#ticket-sort [data-sort]")) {
 }
 $("#ticket-sort-direction").addEventListener("click", (event) => {
   goalOrder.direction *= -1;
-  event.currentTarget.textContent = goalOrder.direction === 1 ? "↓" : "↑";
+  event.currentTarget.querySelector("svg").dataset.direction = goalOrder.direction === 1 ? "down" : "up";
   showGoals(goalOrder.only).catch((error) => notice(error.message));
 });
