@@ -208,6 +208,7 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
                 return self.json(HTTPStatus.OK, {**goal.public(), "files": core.goal_evidence(goal.id)})
             if path == "/api/votes":
                 return self.json(HTTPStatus.OK, {"votes": votes.scores(), "comments": votes.comment_counts(),
+                                                 "folders": votes.folders(),
                                                  "mine": votes.by_voter(user.login) if user else {}})
             if path == "/api/comments":
                 item = parse_qs(url.query).get("item", [""])[0]
@@ -257,6 +258,13 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
                     if not isinstance(item, str) or item not in self.votable():
                         raise ValueError("No such entry.")
                     return self.json(HTTPStatus.OK, {"comment": votes.comment(item, user.login, payload.get("text"))})
+                if path == "/api/folders":
+                    if user.login not in maintainers:
+                        return self.json(HTTPStatus.FORBIDDEN, {"error": "Only maintainers can file an entry."})
+                    item = payload.get("item")
+                    if not isinstance(item, str) or item not in self.votable():
+                        raise ValueError("No such entry.")
+                    return self.json(HTTPStatus.OK, {"item": item, "folders": votes.set_folders(item, payload.get("folders"))})
                 if path == "/api/comments/delete":
                     votes.delete_comment(payload.get("id"), user.login, user.login in maintainers)
                     return self.json(HTTPStatus.OK, {"deleted": payload.get("id")})

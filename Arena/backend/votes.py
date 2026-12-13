@@ -32,7 +32,18 @@ CREATE TABLE IF NOT EXISTS comments (
     created_at REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS comments_item ON comments (item, created_at);
+
+CREATE TABLE IF NOT EXISTS folders (
+    item TEXT NOT NULL,
+    folder TEXT NOT NULL,
+    PRIMARY KEY (item, folder)
+);
 """
+
+# The Physlib folders an entry can be filed under, as the Goals page names them.
+FOLDERS = ("classical-ft", "classical-mech", "condensed matter", "cosmology", "em", "fluids", "lattice-qft", "math",
+           "meta", "optics", "particles", "prob-th", "qft", "quant-info", "qm", "relativity", "space+time",
+           "stat-mech", "strings", "thermo", "units")
 
 COMMENT_LIMIT = 2000
 
@@ -81,6 +92,24 @@ class Votes:
             rows = conn.execute("SELECT id, item, author, text, created_at FROM comments WHERE item = ? "
                                 "ORDER BY created_at", (item,))
             return [dict(zip(("id", "item", "author", "text", "created_at"), row)) for row in rows]
+
+    def folders(self) -> dict[str, list[str]]:
+        """The Physlib folders each entry is filed under."""
+        found: dict[str, list[str]] = {}
+        with closing(self._connect()) as conn:
+            for item, folder in conn.execute("SELECT item, folder FROM folders ORDER BY item, folder"):
+                found.setdefault(item, []).append(folder)
+        return found
+
+    def set_folders(self, item: str, folders: object) -> list[str]:
+        """A maintainer files an entry under Physlib folders, replacing the ones it had."""
+        if not isinstance(folders, list) or any(folder not in FOLDERS for folder in folders):
+            raise ValueError("Choose from the Physlib folders.")
+        chosen = sorted(set(folders))
+        with closing(self._connect()) as conn, conn:
+            conn.execute("DELETE FROM folders WHERE item = ?", (item,))
+            conn.executemany("INSERT INTO folders (item, folder) VALUES (?, ?)", [(item, folder) for folder in chosen])
+        return chosen
 
     def comment_counts(self) -> dict[str, int]:
         with closing(self._connect()) as conn:
