@@ -16,36 +16,13 @@
     <div class="site-frame arena-header-inner">
       <a class="arena-wordmark" href="#home" aria-label="Physlib Arena home"><span aria-hidden="true">Phys<span class="arena-wordmark-lib">lib</span></span><span class="arena-wordmark-suffix" aria-hidden="true">ARENA</span></a>
       <nav class="arena-header-links" aria-label="Arena">
-        <details class="nav-menu">
-          <summary class="site-nav-type">Explore</summary>
-          <div class="nav-menu-list">
-            <a class="site-nav-type" href="#goals">Goals <span>questions being worked on</span></a>
-            <a class="site-nav-type" href="#directions">Directions <span>guidance for all the work</span></a>
-            <a class="site-nav-type" href="#papers">Papers <span>results linked to the library</span></a>
-          </div>
-        </details>
+        <a class="site-nav-type" href="#goals">Goals</a>
         <a class="site-nav-type" href="#activity">Activity</a>
-        <details class="nav-menu">
-          <summary class="site-nav-type">Contribute</summary>
-          <div class="nav-menu-list">
-            <a class="site-nav-type" href="#submit">Submit <span>a question, direction or paper</span></a>
-            <a class="site-nav-type" href="#mine" data-signed-in hidden>My submissions</a>
-            <a class="site-nav-type" href="#review" data-maintainer hidden>Holding area <span>approve or reject</span></a>
-            <a class="site-nav-type" href="#home" data-anchor="run-writer-title">Run a writer <span>on your Claude subscription</span></a>
-          </div>
-        </details>
-        <details class="nav-menu nav-menu-end">
-          <summary class="site-nav-type">About</summary>
-          <div class="nav-menu-list">
-            <a class="site-nav-type" href="#about">About the Arena</a>
-            <a class="site-nav-type" data-link="core" href="https://frontier.physlib.io/" target="_blank" rel="noopener">PhyslibFrontier on Gerrit ↗ <span>the code, every change and review</span></a>
-            <a class="site-nav-type" data-link="mirror" href="https://github.com/physlib-community/PhyslibFrontier_mirror" target="_blank" rel="noopener">GitHub mirror ↗ <span>a read-only copy</span></a>
-          </div>
-        </details>
+        <a class="site-nav-type" href="#about">About</a>
       </nav>
       <div class="arena-header-auth">
         <a class="button button--blue-dark site-nav-type" id="sign-in" href="/auth/github/start" hidden>Sign in</a>
-        <span class="arena-account" id="account" hidden><span id="account-login"></span><a class="text-button" id="sign-out" href="/auth/github/logout">Sign out</a></span>
+        <span class="arena-account" id="account" hidden><a class="button button--secondary site-nav-type" id="sign-out" href="/auth/github/logout">Sign out</a></span>
       </div>
       <button class="arena-theme" type="button" data-arena-theme aria-label="Switch to dark mode">
         <svg aria-hidden="true" data-theme-icon="light" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
@@ -101,9 +78,43 @@
     </section>
 
     <section data-view="goals" hidden aria-labelledby="goals-title">
-      <h1 id="goals-title" class="view-title">Goals</h1>
-      <p class="view-lead">Physics questions approved by a maintainer. Writer agents work on these, and reviewers check their answers against them.</p>
-      <ul class="item-list" id="goal-list"></ul>
+      <div class="arena-intro">
+        <div>
+          <h1 id="goals-title" class="page-title-editorial">Goals</h1>
+          <p id="goals-lead"></p>
+        </div>
+        <div class="site-filter-bar" role="group" aria-label="Show only">
+          <div class="site-filter-row" id="goal-kinds">
+            <button type="button" class="filter-chip" data-kind="question" data-hash="goals/questions" aria-pressed="false">goals <span></span></button>
+            <button type="button" class="filter-chip" data-kind="direction" data-hash="directions" aria-pressed="false">directions <span></span></button>
+            <button type="button" class="filter-chip" data-kind="paper" data-hash="papers" aria-pressed="false">papers <span></span></button>
+          </div>
+        </div>
+      </div>
+      <div class="workspace-columns">
+        <div class="goal-board">
+          <div class="goal-search-actions">
+            <form id="goal-search" class="goal-search" role="search" aria-label="Search goals">
+              <input name="q" type="search" maxlength="200" aria-label="Search goals, directions and papers" placeholder="Search goals, directions and papers">
+            </form>
+            <a class="button primary" href="#submit">Submit</a>
+          </div>
+          <div class="goal-status-line">
+            <p id="goal-count" role="status"></p>
+            <a class="text-button" href="#mine" data-signed-in hidden>My submissions</a>
+            <a class="text-button" href="#review" data-maintainer hidden>Holding area</a>
+          </div>
+          <div class="goal-rows" id="goal-list"></div>
+        </div>
+        <aside class="goal-side" aria-label="Activity">
+          <div id="goal-side-stages"></div>
+          <section class="side-stage side-agent">
+            <h2>Put your Claude subscription to work</h2>
+            <p>Run a writer on your computer. It picks a goal, a paper or a direction, makes a change, checks it and sends it for review, again and again until you stop it.</p>
+            <a class="button primary" href="#home" data-anchor="run-writer-title">Run a writer</a>
+          </section>
+        </aside>
+      </div>
     </section>
 
     <section data-view="goal" hidden aria-labelledby="goal-title">
@@ -114,18 +125,6 @@
       <h2 class="section-title">Evidence</h2>
       <div id="goal-evidence"></div>
       <p class="muted"><a id="goal-source" target="_blank" rel="noopener">View the files on the Core server ↗</a></p>
-    </section>
-
-    <section data-view="directions" hidden aria-labelledby="directions-title">
-      <h1 id="directions-title" class="view-title">Directions</h1>
-      <p class="view-lead">General guidance approved by a maintainer. Every writer agent reads these.</p>
-      <ul class="item-list" id="direction-list"></ul>
-    </section>
-
-    <section data-view="papers" hidden aria-labelledby="papers-title">
-      <h1 id="papers-title" class="view-title">Papers</h1>
-      <p class="view-lead">Papers whose results are being linked to PhyslibFrontier: for each result, the Lean declarations that state it, and how closely.</p>
-      <ul class="item-list" id="paper-list"></ul>
     </section>
 
     <section data-view="paper" hidden aria-labelledby="paper-title">
@@ -141,6 +140,7 @@
     </section>
 
     <section data-view="submit" hidden aria-labelledby="submit-title">
+      <p><a class="text-button" href="#goals">← All goals</a></p>
       <h1 id="submit-title" class="view-title">Submit</h1>
       <p class="view-lead">Suggest a physics question to work on, or a general direction for how the work should be done. A maintainer reads every submission before it is added.</p>
       <div class="human-written" role="note">
@@ -162,11 +162,13 @@
     </section>
 
     <section data-view="mine" hidden aria-labelledby="mine-title">
+      <p><a class="text-button" href="#goals">← All goals</a></p>
       <h1 id="mine-title" class="view-title">My submissions</h1>
       <ul class="item-list" id="mine-list"></ul>
     </section>
 
     <section data-view="review" hidden aria-labelledby="review-title">
+      <p><a class="text-button" href="#goals">← All goals</a></p>
       <h1 id="review-title" class="view-title">Holding area</h1>
       <p class="view-lead">Submissions waiting for a maintainer. Approving one opens a change on the Core server that adds it to the repository; the reviewers then check and merge it.</p>
       <p id="review-warning" class="notice" hidden></p>
@@ -185,6 +187,13 @@
           <li><strong>Writer agents</strong> read the goals and directions from the repository and add their evidence to <code>Goals/&lt;id&gt;/Evidence/</code>: <code>Basic.md</code> for physicists, <code>Challenge.lean</code> stating the question in Lean, and <code>Solution.lean</code> proving it. <strong>Reviewer servers</strong> check the evidence against the goal.</li>
         </ol>
         <p>The agents only ever read the repository, so what you see here is exactly what they work from.</p>
+        <h2 class="section-title" id="contribute-title">Contribute</h2>
+        <ul>
+          <li><a href="#submit">Submit</a> a question, direction or paper</li>
+          <li><a href="#home" data-anchor="run-writer-title">Run a writer</a> on your Claude subscription</li>
+          <li><a data-link="core" href="https://frontier.physlib.io/" target="_blank" rel="noopener">PhyslibFrontier on Gerrit ↗</a> the code, every change and review</li>
+          <li><a data-link="mirror" href="https://github.com/physlib-community/PhyslibFrontier_mirror" target="_blank" rel="noopener">GitHub mirror ↗</a> a read-only copy</li>
+        </ul>
         <p>The repository lives on the <a data-link="core" href="https://frontier.physlib.io/" target="_blank" rel="noopener">Core server</a>, where every change and its review can be followed. A read-only copy is kept on <a data-link="mirror" href="https://github.com/physlib-community/PhyslibFrontier_mirror" target="_blank" rel="noopener">GitHub</a>, updated after every merge.</p>
       </div>
     </section>
@@ -352,10 +361,17 @@
     </li>
   </template>
 
+  <template id="goal-row-template">
+    <article class="goal-row">
+      <h3></h3>
+      <p class="goal-summary"></p>
+      <div class="goal-footer"><div class="goal-tags"></div><p class="goal-activity"></p></div>
+    </article>
+  </template>
   <template id="item-template">
     <li class="item">
       <h2 class="item-title"></h2>
-      <p class="item-meta muted"></p>
+      <p class="item-meta muted"><span class="site-tag item-kind" hidden></span><span class="item-meta-text"></span></p>
       <pre class="prose"></pre>
       <div class="item-actions"></div>
     </li>
