@@ -464,7 +464,7 @@ async function route() {
   notice("");
   // Directions and papers are lists on the Goals page, and their own pages belong under it.
   const page = { directions: "goals", papers: "goals" }[view] || view;
-  const area = { goal: "goals", paper: "goals" }[page] || page;
+  const area = { goal: "goals", paper: "goals", submit: "goals", mine: "goals", review: "goals" }[page] || page;
   for (const section of document.querySelectorAll("main > section")) {
     section.hidden = section.dataset.view !== page;
   }
