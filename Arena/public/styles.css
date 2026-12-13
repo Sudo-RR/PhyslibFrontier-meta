@@ -99,7 +99,7 @@ html { scroll-padding-top: 66px; }
 .goal-status-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 18px; padding: 10px 0; }
 .goal-status-line p { margin: 0 auto 0 0; color: var(--muted); font-size: .75rem; font-variant-numeric: tabular-nums; }
 .goal-status-line [hidden] { display: none; }
-.goal-row { display: grid; grid-template-columns: 3rem minmax(0, 1fr); align-items: start; gap: 1rem; min-width: 0; padding: 1.375rem .5rem 1.25rem 0; border-bottom: 1px solid var(--border); }
+.goal-row { display: grid; grid-template-columns: 3rem minmax(0, 1fr); align-items: start; gap: 1.25rem; min-width: 0; padding: 1.375rem .5rem 1.25rem 0; border-bottom: 1px solid var(--border); }
 .goal-main { min-width: 0; }
 .goal-vote { display: grid; justify-items: center; gap: .1875rem; }
 .vote-button { display: grid; place-items: center; width: 2.5rem; min-height: 2.5rem; padding: 0; border: 0; border-radius: var(--radius); background: none; color: var(--muted); cursor: pointer; }
@@ -416,3 +416,21 @@ a.arena-profile:hover { text-decoration: underline; }
 .guide-steps > li > p:only-child { align-self: start; }
 .arena-guide .prose-physlib .guide-steps > li > p { color: var(--guide-text); }
 .arena-guide .run-writer-steps { margin: 1rem 0; }
+
+/* Ticket rows: the values of the physlib-arena.com goals board. */
+.goal-title { color: var(--interaction-blue, var(--accent)); }
+.vote-button { font-size: .75rem; }
+.vote-button:hover, .vote-button[aria-pressed="true"] { color: var(--interaction-blue, var(--accent)); }
+.vote-score { padding-inline: 2px; }
+.goal-tags .filter-chip, .goal-activity .status-chip { display: inline-flex; align-items: center; }
+.goal-open { background: color-mix(in srgb, var(--surface-secondary) 65%, var(--background)); }
+/* ---- Maintainers and contributors, as on the Arena team page ----------- */
+.team-section-note { margin-block: 0 1rem; color: var(--muted); font-size: .875rem; line-height: 1.625; }
+.team-maintainers { display: grid; gap: 1rem; list-style: none; padding: 0; margin: 0; }
+@media (min-width: 40rem) { .team-maintainers { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.team-maintainer { padding: 1rem; border: 1px solid var(--border); background: var(--surface); font-size: .875rem; line-height: 1.5rem; }
+.team-maintainer h3 { margin: 0; font-size: inherit; font-weight: 500; }
+.team-maintainer a { color: var(--accent); text-decoration: none; text-underline-offset: 2px; overflow-wrap: anywhere; }
+.team-maintainer a:hover { text-decoration: underline; }
+.team-contributors { display: flex; flex-wrap: wrap; gap: .5rem; list-style: none; padding: 0; margin: 1rem 0 0; }
+.team-contributor { gap: .375rem; text-decoration: none; }
