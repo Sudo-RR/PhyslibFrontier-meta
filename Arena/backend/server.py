@@ -110,9 +110,7 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
 
         def user(self) -> GithubUser | None:
             if dev_login:
-                # Preview only: the local trial is signed out until Sign in is pressed.
-                signed_in = "arena_dev=1" in (self.headers.get("Cookie") or "")
-                return GithubUser("0", dev_login) if signed_in else None
+                return GithubUser("0", dev_login)
             return auth.user(self.headers.get("Cookie")) if auth else None
 
         def read_json(self) -> dict:
@@ -150,12 +148,6 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
                 if kind.startswith("text/") or kind.endswith("javascript"):
                     kind += "; charset=utf-8"
                 return self.send(HTTPStatus.OK, file.read_bytes(), kind)
-            if path == "/auth/github/start" and dev_login:
-                back = parse_qs(url.query).get("return", [""])[0]
-                return self.redirect("/" + (back if back.startswith("#") else ""),
-                                     ("Set-Cookie", "arena_dev=1; Path=/; HttpOnly; SameSite=Lax"))
-            if path == "/auth/github/logout" and dev_login:
-                return self.redirect("/", ("Set-Cookie", "arena_dev=; Path=/; Max-Age=0"))
             if path == "/auth/github/start" and auth:
                 location, cookie = auth.start(parse_qs(url.query).get("return", [""])[0])
                 return self.redirect(location, ("Set-Cookie", cookie))
@@ -175,7 +167,7 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
             maintainer = bool(user and user.login in maintainers)
             if path == "/api/state":
                 return self.json(HTTPStatus.OK, {
-                    "sign_in": auth is not None or dev_login is not None,
+                    "sign_in": auth is not None,
                     "submissions_open": signing_in,
                     "user": {"login": user.login, "maintainer": maintainer} if user else None,
                     "core_url": core.public_url,
