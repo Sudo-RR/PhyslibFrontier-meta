@@ -45,6 +45,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from dashboard import STYLE as DASHBOARD_STYLE, render_pipeline
 from metrics import aggregate
 from pipeline import fetch_changes
+from versions import pinned_versions
 
 GERRIT = os.environ.get("GERRIT_URL", "http://gerrit:8080").rstrip("/")
 PUBLIC_URL = os.environ.get("PUBLIC_URL", "").rstrip("/")
@@ -74,6 +75,14 @@ def gerrit_get(path: str):
     with urllib.request.urlopen(f"{GERRIT}{path}", timeout=20) as response:
         text = response.read().decode()
     return json.loads(text[4:] if text.startswith(")]}'") else text)
+
+
+def gerrit_bytes(path: str, limit: int) -> bytes:
+    with urllib.request.urlopen(f"{GERRIT}{path}", timeout=20) as response:
+        data = response.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError("Gerrit file exceeds collection size limit")
+    return data
 
 
 def gerrit_time(value: str) -> dt.datetime:
@@ -258,7 +267,8 @@ def review_activity() -> tuple[dict, list[dict], list[dict]]:
 # --- State ----------------------------------------------------------------------------
 
 STATE: dict = {"checked": None, "checks": {}, "reviewers": [], "merges": [],
-               "pipeline": {"checked": None, "error": None}}
+               "pipeline": {"checked": None, "error": None},
+               "versions": {"checked": None, "error": None}}
 LOCK = threading.Lock()
 
 
@@ -307,9 +317,26 @@ def refresh_pipeline() -> None:
                              "error": None, **activity}
 
 
+def refresh_versions() -> None:
+    """Read only pinned source configuration, not the worker's installed software."""
+    with LOCK:
+        previous = dict(STATE["versions"])
+    try:
+        versions = pinned_versions(gerrit_get, gerrit_bytes, PROJECT, previous)
+    except Exception as error:
+        print(f"[status] version refresh failed: {type(error).__name__}", flush=True)
+        with LOCK:
+            STATE["versions"]["error"] = "Dependency versions unavailable on the last refresh"
+        return
+    with LOCK:
+        STATE["versions"] = {"checked": now().isoformat(timespec="seconds"),
+                             "error": None, **versions}
+
+
 def pipeline_loop() -> None:
     while True:
         refresh_pipeline()
+        refresh_versions()
         time.sleep(INTERVAL)
 
 
@@ -346,7 +373,7 @@ h1{font-size:22px;margin:0 0 4px}h2{font-size:15px;margin:28px 0 10px}
 .pill{flex:none;font-size:12px;font-weight:600;padding:2px 9px;border-radius:999px;text-transform:uppercase;letter-spacing:.03em}
 .pill.ok{background:var(--ok-bg);color:var(--ok)}.pill.warn{background:var(--warn-bg);color:var(--warn)}
 .pill.fail{background:var(--fail-bg);color:var(--fail)}.pill.off{background:var(--off-bg);color:var(--muted)}
-.muted{color:var(--muted)}a{color:inherit}
+.muted{color:var(--muted)}a{color:inherit}code,.what{overflow-wrap:anywhere}
 footer{margin-top:28px;color:var(--muted);font-size:13px}
 .experimental{margin:0;padding:7px 16px;text-align:center;font-size:14px;background:var(--warn-bg);border-bottom:1px solid var(--line)}
 .experimental strong{color:var(--warn)}
@@ -354,6 +381,23 @@ footer{margin-top:28px;color:var(--muted);font-size:13px}
 """
 
 LABELS = {OK: "OK", WARN: "Check", FAIL: "Down", OFF: "Off"}
+
+
+def render_versions(versions: dict) -> str:
+    heading = '<h2>Configured dependencies</h2>'
+    if not versions.get("revision"):
+        return heading + '<p class="sub">Dependency versions unavailable.</p>'
+    rows = "".join(f'<div class="row"><span class="name">{label}</span>'
+                   f'<span class="what">{html.escape(versions.get(key) or "Unavailable")}</span></div>'
+                   for label, key in (("Lean toolchain", "lean"), ("Mathlib revision", "mathlib"),
+                                      ("Physlib revision", "physlib")))
+    revision = html.escape(versions["revision"])
+    checked = html.escape(versions["checked"])
+    note = "Pinned configuration, not a measurement of installed worker software."
+    if versions.get("error"):
+        note += " Last refresh failed; showing previously collected data."
+    return (heading + f'<div class="card">{rows}</div>'
+            f'<p class="sub">Source revision <code>{revision}</code>. Checked {checked}. {note}</p>')
 
 
 def render() -> str:
@@ -378,6 +422,7 @@ def render() -> str:
             f'<span class="what">{esc(m["subject"])}</span><span class="muted">{esc(m["ago"])}</span></div>'
             for m in state["merges"]) or '<div class="row"><span class="what muted">Nothing merged through review yet</span></div>'
         body = (f'{banner}<div class="card">{checks}</div>'
+                + render_versions(state["versions"])
                 + render_pipeline(state["pipeline"])
                 + f'<h2>Reviewer servers</h2><div class="card">{reviewers}</div>'
                 f'<h2>Recently merged</h2><div class="card">{merges}</div>')

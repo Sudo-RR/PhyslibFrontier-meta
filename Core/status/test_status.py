@@ -31,6 +31,16 @@ class StatusTest(unittest.TestCase):
         self.assertEqual(status.STATE["pipeline"]["checked"], good["checked"])
         self.assertIsNotNone(status.STATE["pipeline"]["error"])
 
+    def test_version_refresh_retains_pinned_snapshot(self):
+        pinned = {"revision": "a" * 40, "lean": "lean", "mathlib": None, "physlib": None}
+        with patch.object(status, "pinned_versions", return_value=pinned):
+            status.refresh_versions()
+        self.assertIn("Unavailable", status.render_versions(status.STATE["versions"]))
+        with patch.object(status, "pinned_versions", side_effect=OSError("offline")):
+            status.refresh_versions()
+        self.assertEqual(status.STATE["versions"]["revision"], pinned["revision"])
+        self.assertIn("Last refresh failed", status.render_versions(status.STATE["versions"]))
+
     def test_pipeline_csv(self):
         self.assertIsNone(status.pipeline_csv({}))
         data = {"checked": "2026-12-13T00:00:00+00:00", "error": "offline",
