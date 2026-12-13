@@ -122,22 +122,71 @@ function goalRow({ kind, item, title, href, more, credit, summary, tags, status,
   }
   // The title opens the entry in place: all of its text, and a way on to the rest.
   const details = node.querySelector(".goal-details");
+  const more_ = node.querySelector(".goal-more");
+  const comments = node.querySelector(".direction-list");
+  const compose = node.querySelector(".direction-compose");
+  const count = element("span", "");
+  const showCount = (n) => { count.textContent = `${n} comment${n === 1 ? "" : "s"}`; };
+  const commentNode = (comment) => {
+    const row = element("li", undefined, "direction-row");
+    const byline = element("div", undefined, "comment-byline");
+    byline.append(element("span", `@${comment.author}`, "site-tag"), element("time", date(comment.created_at)));
+    if (state.user && (state.user.login === comment.author || state.user.maintainer)) {
+      const remove = element("button", "remove", "text-button");
+      remove.type = "button";
+      remove.addEventListener("click", async () => {
+        try {
+          await api("/api/comments/delete", { id: comment.id });
+          row.remove();
+          showCount(comments.childElementCount);
+        } catch (error) {
+          notice(error.message);
+        }
+      });
+      byline.append(remove);
+    }
+    row.append(byline, element("p", comment.text, "direction-text"));
+    return row;
+  };
+  const loadComments = async () => {
+    const data = await api(`/api/comments?item=${encodeURIComponent(item)}`);
+    comments.replaceChildren(...data.comments.map(commentNode));
+    showCount(data.comments.length);
+  };
+  compose.hidden = !state.user;
+  node.querySelector(".sign-in-note").hidden = Boolean(state.user);
+  node.querySelector("[data-sign-in-inline]").addEventListener("click", (event) => {
+    event.preventDefault();
+    $("#access-dialog").showModal();
+  });
+  compose.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    try {
+      const { comment } = await api("/api/comments", { item, text: compose.elements.text.value });
+      comments.append(commentNode(comment));
+      showCount(comments.childElementCount);
+      compose.reset();
+    } catch (error) {
+      notice(error.message);
+    }
+  });
   const toggle = element("button", title, "goal-title");
   toggle.type = "button";
   toggle.setAttribute("aria-expanded", "false");
   toggle.addEventListener("click", () => {
     const open = node.classList.toggle("goal-open");
     toggle.setAttribute("aria-expanded", String(open));
-    details.hidden = !open || !details.childElementCount;
+    details.hidden = !open;
+    if (open) loadComments().catch((error) => notice(error.message));
   });
   node.querySelector("h3").append(toggle);
   if (more) {
     const heading = element("header", undefined, "discussion-heading");
     heading.append(element("h4", more.heading), link(`${more.label} →`, href || more.href));
-    details.append(heading);
-    if (more.text) details.append(element("p", more.text));
+    more_.append(heading);
+    if (more.text) more_.append(element("p", more.text));
   }
-  if (credit) details.append(element("p", credit, "goal-credit"));
+  if (credit) more_.append(element("p", credit, "goal-credit"));
   const text = node.querySelector(".goal-summary");
   text.textContent = summary || "";
   text.hidden = !summary;
@@ -145,7 +194,8 @@ function goalRow({ kind, item, title, href, more, credit, summary, tags, status,
   const chip = node.querySelector(".status-chip");
   chip.textContent = status || "";
   chip.hidden = !status;
-  node.querySelector(".goal-activity-text").replaceWith(...activity.map((fact) => element("span", fact)));
+  showCount(votes.comments[item] || 0);
+  node.querySelector(".goal-activity-text").replaceWith(count, ...activity.map((fact) => element("span", fact)));
   node.dataset.search = [title, summary, credit, status, ...activity, ...tags].join(" ").toLowerCase();
   return node;
 }

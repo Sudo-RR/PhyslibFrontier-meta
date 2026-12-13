@@ -359,3 +359,17 @@ dialog .sign-in-note a { color: var(--accent); }
 [data-view="mine"] .arena-intro { align-items: end; }
 .goal-credit { margin-top: .5rem; }
 .goal-activity { color: var(--muted); font-size: .75rem; }
+
+/* ---- Discussion on a ticket -------------------------------------------- */
+.goal-more:not(:empty) { margin-bottom: 1rem; padding-bottom: .75rem; border-bottom: 1px solid var(--border); }
+.direction-list { display: grid; gap: 1rem; margin: .5rem 0 1rem; padding: 0; list-style: none; }
+.direction-list:empty { display: none; }
+.comment-byline { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; color: var(--muted); font-size: .75rem; }
+.comment-byline .site-tag { border-radius: 0; }
+.comment-byline .text-button { padding: 0; font-size: .75rem; }
+.goal-details .direction-text { margin: .375rem 0 0; color: var(--foreground); font-size: .875rem; line-height: 1.65; white-space: pre-wrap; }
+.direction-compose { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; }
+.direction-compose[hidden] { display: none; }
+.direction-compose textarea { width: 100%; min-height: 2.5rem; resize: vertical; }
+.goal-details .sign-in-note { margin: 0; font-size: .75rem; }
+.goal-details .sign-in-note[hidden] { display: none; }
