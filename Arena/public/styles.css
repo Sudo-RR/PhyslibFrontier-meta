@@ -538,5 +538,9 @@ details[open] > .site-disclosure > .site-chevron { transform: rotate(90deg); }
 :root:not([data-theme="dark"]) [data-view="goals"] { --accent: #0056b3; }
 
 /* Long lists scroll inside their own box instead of stretching the page. */
-.activity-feed { max-height: 34rem; overflow-y: auto; overscroll-behavior: contain; }
-.side-stage ul { max-height: 16rem; overflow-y: auto; overscroll-behavior: contain; }
+/* The line is drawn inside the box, so the dots on it are not clipped; no scrollbar is shown. */
+.activity-feed { max-height: 34rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
+  border-left: 0; padding-left: 21px;
+  background: linear-gradient(var(--border), var(--border)) 6px 0 / 1px 100% no-repeat; }
+.side-stage ul { max-height: 16rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.activity-feed::-webkit-scrollbar, .side-stage ul::-webkit-scrollbar { display: none; }
