@@ -572,3 +572,5 @@ details[open] > .site-disclosure > .site-chevron { transform: rotate(90deg); }
 }
 
 .about-subsection { margin-top: 1.25rem; }
+
+@media (min-width: 48rem) { .about-layout .guide-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
