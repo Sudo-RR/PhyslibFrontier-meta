@@ -81,27 +81,89 @@ const EMPTY = {
   paper: "No papers yet. Submit one by its arXiv ID.",
 };
 
+function goalRow({ kind, title, href, summary, tags, activity }) {
+  const node = $("#goal-row-template").content.firstElementChild.cloneNode(true);
+  const heading = node.querySelector("h3");
+  if (href) {
+    const link = element("a", title, "goal-title");
+    link.href = href;
+    heading.append(link);
+  } else {
+    // No page of its own (a direction): the row opens in place to show all of its text.
+    const toggle = element("button", title, "goal-title");
+    toggle.type = "button";
+    toggle.setAttribute("aria-expanded", "false");
+    toggle.addEventListener("click", () => {
+      toggle.setAttribute("aria-expanded", String(node.classList.toggle("goal-open")));
+    });
+    heading.append(toggle);
+  }
+  const text = node.querySelector(".goal-summary");
+  text.textContent = summary || "";
+  text.hidden = !summary;
+  node.querySelector(".goal-tags").append(...[kind, ...tags].map((tag) => element("span", tag, "filter-chip")));
+  node.querySelector(".goal-activity").textContent = activity || "";
+  node.dataset.search = [title, summary, activity, ...tags].join(" ").toLowerCase();
+  return node;
+}
+
+function sideList(list, count, entries, empty) {
+  count.textContent = entries.length;
+  list.replaceChildren(...entries.map(({ title, href, note }) => {
+    const item = element("li");
+    if (href) item.append(link(title, href));
+    else item.append(element("span", title));
+    if (note) item.append(element("small", note));
+    return item;
+  }));
+  if (!entries.length) list.append(element("li", empty, "muted"));
+}
+
+// What is waiting and what is in review, from the same data as the Activity page.
+async function showGoalSide() {
+  const { changes, submissions } = await api("/api/activity");
+  sideList($("#side-holding"), $("#side-holding-count"),
+    submissions.filter((submission) => submission.status === "pending")
+      .map((submission) => ({ title: submission.title, note: `${kindName(submission)} · @${submission.author}` })),
+    "Nothing waiting.");
+  sideList($("#side-review"), $("#side-review-count"),
+    changes.filter((change) => ["in_review", "sent_back", "approved"].includes(change.status))
+      .map((change) => ({ title: change.subject, href: change.url, note: `${change.author} · ${change.status_text}` })),
+    "Nothing in review.");
+}
+
+function filterGoalRows() {
+  const words = $("#goal-search").elements.q.value.toLowerCase().split(/\s+/).filter(Boolean);
+  const rows = [...document.querySelectorAll("#goal-list .goal-row")];
+  let shown = 0;
+  for (const row of rows) {
+    row.hidden = !words.every((word) => row.dataset.search.includes(word));
+    if (!row.hidden) shown++;
+  }
+  $("#goal-count").textContent = rows.length ? `${shown} ${shown === 1 ? "entry" : "entries"}` : "";
+}
+
 async function showGoals(only) {
   const kind = KIND_OF_HASH[only];
   const list = $("#goal-list");
+  showGoalSide().catch(() => {});
   const [goals, directions, papers] = await Promise.all([api("/api/goals"), api("/api/directions"), api("/api/papers")]);
   const items = {
     question: goals.goals.map((goal) => {
+      const { body, credit } = parts(goal.text || "");
       const evidence = Object.entries(goal.evidence).filter(([, present]) => present).map(([name]) => name);
-      return {
-        title: goal.title,
-        href: `#goal/${goal.id}`,
-        meta: evidence.length ? `Evidence so far: ${evidence.join(", ")}` : "No evidence yet",
-      };
+      return { title: goal.title, href: `#goal/${goal.id}`, summary: body,
+               tags: evidence.length ? evidence : ["no evidence yet"], activity: credit };
     }),
     direction: directions.directions.map((direction) => {
       const { body, credit } = parts(direction.text);
-      return { title: direction.title, meta: credit, text: body };
+      return { title: direction.title, summary: body, tags: [], activity: credit };
     }),
     paper: papers.papers.map((paper) => ({
       title: paper.title,
       href: `#paper/${paper.id}`,
-      meta: `${paperByline(paper)} · ${paper.links ? `${paper.links} result${paper.links === 1 ? "" : "s"}: ${relationCounts(paper.relations)}` : "no results linked yet"}`,
+      tags: [paper.links ? `${paper.links} result${paper.links === 1 ? "" : "s"} linked` : "no results linked yet"],
+      activity: paperByline(paper),
     })),
   };
   for (const chip of document.querySelectorAll("#goal-kinds .filter-chip")) {
@@ -109,9 +171,10 @@ async function showGoals(only) {
     chip.querySelector("span").textContent = items[chip.dataset.kind].length;
   }
   const shown = Object.entries(items).filter(([name]) => !kind || name === kind)
-    .flatMap(([name, entries]) => entries.map((entry) => itemNode({ ...entry, kind: name })));
+    .flatMap(([name, entries]) => entries.map((entry) => goalRow({ ...entry, kind: name })));
   list.replaceChildren(...shown);
-  if (!shown.length) list.append(emptyNode(kind ? EMPTY[kind] : "Nothing here yet. Submit a question, a direction or a paper to suggest one."));
+  if (!shown.length) list.append(element("p", kind ? EMPTY[kind] : "Nothing here yet. Propose a question, a direction or a paper.", "goal-list-empty"));
+  filterGoalRows();
   const error = goals.error || directions.error || papers.error;
   if (error) notice(error);
 }
@@ -515,6 +578,9 @@ for (const chip of document.querySelectorAll("#goal-kinds .filter-chip")) {
     location.hash = chip.getAttribute("aria-pressed") === "true" ? "goals" : chip.dataset.hash;
   });
 }
+
+$("#goal-search").addEventListener("input", filterGoalRows);
+$("#goal-search").addEventListener("submit", (event) => event.preventDefault());
 
 // Copy buttons next to commands.
 for (const button of document.querySelectorAll("[data-copy]")) {

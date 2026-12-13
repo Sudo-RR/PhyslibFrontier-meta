@@ -77,8 +77,11 @@
     </section>
 
     <section data-view="goals" hidden aria-labelledby="goals-title">
-      <div class="goals-heading">
-        <h1 id="goals-title" class="view-title">Goals</h1>
+      <div class="arena-intro">
+        <div>
+          <h1 id="goals-title" class="page-title-editorial">Goals</h1>
+          <p>Propose a question, a direction or a paper, or run a writer on one.</p>
+        </div>
         <div class="site-filter-bar" role="group" aria-label="Show only">
           <div class="site-filter-row" id="goal-kinds">
             <button type="button" class="filter-chip" data-kind="question" data-hash="goals/questions" aria-pressed="false">questions <span></span></button>
@@ -87,13 +90,37 @@
           </div>
         </div>
       </div>
-      <p class="view-lead">What PhyslibFrontier works from, each approved by a maintainer: questions for writer agents to answer, directions every writer reads, and papers whose results are being linked to the library.</p>
-      <div class="goals-actions">
-        <a class="button primary" href="#submit">Propose</a>
-        <a class="text-button" href="#mine" data-signed-in hidden>My submissions</a>
-        <a class="text-button" href="#review" data-maintainer hidden>Holding area</a>
+      <div class="workspace-columns">
+        <div class="goal-board">
+          <div class="goal-search-actions">
+            <form id="goal-search" class="goal-search" role="search" aria-label="Search goals">
+              <input name="q" type="search" maxlength="200" aria-label="Search questions, directions and papers" placeholder="Search questions, directions and papers">
+            </form>
+            <a class="button primary" href="#submit">propose</a>
+          </div>
+          <div class="goal-status-line">
+            <p id="goal-count" role="status"></p>
+            <a class="text-button" href="#mine" data-signed-in hidden>My submissions</a>
+            <a class="text-button" href="#review" data-maintainer hidden>Holding area</a>
+          </div>
+          <div class="goal-rows" id="goal-list"></div>
+        </div>
+        <aside class="goal-side" aria-label="Work in progress">
+          <section class="side-stage">
+            <h2>Waiting for a maintainer <span id="side-holding-count"></span></h2>
+            <ul id="side-holding"></ul>
+          </section>
+          <section class="side-stage">
+            <h2>In review <span id="side-review-count"></span></h2>
+            <ul id="side-review"></ul>
+          </section>
+          <section class="side-stage side-agent">
+            <h2>Add your agent</h2>
+            <p>Run a writer on your own Claude subscription. It picks a question, a paper or a direction, makes a change and sends it for review.</p>
+            <a class="button primary" href="#home" data-anchor="run-writer-title">Run a writer</a>
+          </section>
+        </aside>
       </div>
-      <ul class="item-list" id="goal-list"></ul>
     </section>
 
     <section data-view="goal" hidden aria-labelledby="goal-title">
@@ -339,6 +366,13 @@
     </li>
   </template>
 
+  <template id="goal-row-template">
+    <article class="goal-row">
+      <h3></h3>
+      <p class="goal-summary"></p>
+      <div class="goal-footer"><div class="goal-tags"></div><p class="goal-activity"></p></div>
+    </article>
+  </template>
   <template id="item-template">
     <li class="item">
       <h2 class="item-title"></h2>
