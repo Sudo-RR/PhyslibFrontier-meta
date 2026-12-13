@@ -81,7 +81,7 @@ const LEAD = {
   paper: "Papers whose results are being linked to PhyslibFrontier: for each result, the Lean declarations that state it, and how closely.",
   all: "Questions being worked on, guidance for all the work, and results linked to the library.",
 };
-const KIND_TAG = { question: "goal", direction: "direction", paper: "paper" };
+const KIND_TAG = { question: "goals", direction: "directions", paper: "papers" };
 const EMPTY = {
   question: "No goals yet. Submit a question to suggest one.",
   direction: "No directions yet.",
