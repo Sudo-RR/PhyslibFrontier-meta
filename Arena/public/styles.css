@@ -544,3 +544,6 @@ details[open] > .site-disclosure > .site-chevron { transform: rotate(90deg); }
   background: linear-gradient(var(--border), var(--border)) 6px 0 / 1px 100% no-repeat; }
 .side-stage ul { max-height: 16rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
 .activity-feed::-webkit-scrollbar, .side-stage ul::-webkit-scrollbar { display: none; }
+
+/* The sort label keeps the width of its longest choice, so choosing another does not shift the filter tabs. */
+.ticket-order summary { min-width: 3.75rem; justify-content: flex-end; }
