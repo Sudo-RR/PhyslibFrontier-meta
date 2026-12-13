@@ -775,7 +775,6 @@ $("#submit-form").addEventListener("submit", async (event) => {
   const fields = new FormData(form);
   // The subfields and the reference travel in the text, which is what the repository keeps.
   const extra = [];
-  if (fields.getAll("subject").length) extra.push(`Subfield: ${fields.getAll("subject").join(", ")}`);
   if (fields.getAll("folder").length) extra.push(`Physlib folder: ${fields.getAll("folder").join(", ")}`);
   if (fields.get("reference")) extra.push(`Reference: ${fields.get("reference")}`);
   const text = [String(fields.get("text") || "").trim(), extra.join("\n")].filter(Boolean).join("\n\n");
