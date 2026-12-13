@@ -87,6 +87,12 @@ html { scroll-padding-top: 66px; }
 /* ---- Pages ---------------------------------------------------------- */
 .view-title { margin: 0 0 8px; font: 620 clamp(1.6rem, 3.5vw, 2.25rem)/1.15 var(--mono); letter-spacing: -.03em; color: var(--wordmark-accent); }
 .view-lead { max-width: 62ch; margin: 0 0 28px; color: var(--muted); }
+/* Goals: the title with its kind filters at the upper right. */
+.goals-heading { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 8px 24px; margin-bottom: 8px; }
+.goals-heading .view-title { margin: 0; }
+.filter-chip span { margin-inline-start: 4px; opacity: .7; }
+.item-kind { margin-inline-end: 8px; }
+.item-kind[hidden] { display: none; }
 .section-title { margin: 32px 0 12px; font-size: 1.1rem; }
 .muted { color: var(--muted); }
 .notice { margin: 0 0 20px; padding: 10px 14px; border: 1px solid color-mix(in oklch, var(--accent) 30%, transparent); border-radius: var(--radius); background: color-mix(in oklch, var(--accent) 7%, var(--background)); overflow-wrap: anywhere; }

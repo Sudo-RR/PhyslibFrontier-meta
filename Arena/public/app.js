@@ -34,7 +34,7 @@ function element(tag, text, className) {
   return node;
 }
 
-function itemNode({ title, href, meta, text }) {
+function itemNode({ title, href, meta, text, kind }) {
   const node = $("#item-template").content.firstElementChild.cloneNode(true);
   const heading = node.querySelector(".item-title");
   if (href) {
@@ -44,7 +44,12 @@ function itemNode({ title, href, meta, text }) {
   } else {
     heading.textContent = title;
   }
-  node.querySelector(".item-meta").textContent = meta || "";
+  node.querySelector(".item-meta-text").textContent = meta || "";
+  if (kind) {
+    const tag = node.querySelector(".item-kind");
+    tag.textContent = kind;
+    tag.hidden = false;
+  }
   node.querySelector(".prose").textContent = text || "";
   node.querySelector(".prose").hidden = !text;
   return node;
@@ -67,18 +72,47 @@ function parts(text) {
 
 // ------------------------------------------------------------ views
 
-async function showGoals() {
+// Goals, directions and papers on one page. A chip narrows the list to one kind;
+// #directions and #papers open the page with that chip pressed.
+const KIND_OF_HASH = { questions: "question", directions: "direction", papers: "paper" };
+const EMPTY = {
+  question: "No questions yet. Submit one to suggest it.",
+  direction: "No directions yet.",
+  paper: "No papers yet. Submit one by its arXiv ID.",
+};
+
+async function showGoals(only) {
+  const kind = KIND_OF_HASH[only];
   const list = $("#goal-list");
-  const { goals, error } = await api("/api/goals");
-  list.replaceChildren(...goals.map((goal) => {
-    const evidence = Object.entries(goal.evidence).filter(([, present]) => present).map(([name]) => name);
-    return itemNode({
-      title: goal.title,
-      href: `#goal/${goal.id}`,
-      meta: evidence.length ? `Evidence so far: ${evidence.join(", ")}` : "No evidence yet",
-    });
-  }));
-  if (!goals.length) list.append(emptyNode("No goals yet. Submit a question to suggest one."));
+  const [goals, directions, papers] = await Promise.all([api("/api/goals"), api("/api/directions"), api("/api/papers")]);
+  const items = {
+    question: goals.goals.map((goal) => {
+      const evidence = Object.entries(goal.evidence).filter(([, present]) => present).map(([name]) => name);
+      return {
+        title: goal.title,
+        href: `#goal/${goal.id}`,
+        meta: evidence.length ? `Evidence so far: ${evidence.join(", ")}` : "No evidence yet",
+      };
+    }),
+    direction: directions.directions.map((direction) => {
+      const { body, credit } = parts(direction.text);
+      return { title: direction.title, meta: credit, text: body };
+    }),
+    paper: papers.papers.map((paper) => ({
+      title: paper.title,
+      href: `#paper/${paper.id}`,
+      meta: `${paperByline(paper)} · ${paper.links ? `${paper.links} result${paper.links === 1 ? "" : "s"}: ${relationCounts(paper.relations)}` : "no results linked yet"}`,
+    })),
+  };
+  for (const chip of document.querySelectorAll("#goal-kinds .filter-chip")) {
+    chip.setAttribute("aria-pressed", String(chip.dataset.kind === kind));
+    chip.querySelector("span").textContent = items[chip.dataset.kind].length;
+  }
+  const shown = Object.entries(items).filter(([name]) => !kind || name === kind)
+    .flatMap(([name, entries]) => entries.map((entry) => itemNode({ ...entry, kind: name })));
+  list.replaceChildren(...shown);
+  if (!shown.length) list.append(emptyNode(kind ? EMPTY[kind] : "Nothing here yet. Submit a question, a direction or a paper to suggest one."));
+  const error = goals.error || directions.error || papers.error;
   if (error) notice(error);
 }
 
@@ -98,17 +132,6 @@ async function showGoal(id) {
     return block;
   }));
   if (!files.length) evidence.append(element("p", "No evidence yet: no writer has added any.", "muted"));
-}
-
-async function showDirections() {
-  const list = $("#direction-list");
-  const { directions, error } = await api("/api/directions");
-  list.replaceChildren(...directions.map((direction) => {
-    const { body, credit } = parts(direction.text);
-    return itemNode({ title: direction.title, meta: credit, text: body });
-  }));
-  if (!directions.length) list.append(emptyNode("No directions yet."));
-  if (error) notice(error);
 }
 
 const RELATION_CLASS = {
@@ -134,18 +157,6 @@ function relationCounts(relations) {
                   relatedMatch: "related", hasPart: "in part", isCitedBy: "cited", noMatch: "not formalized",
                   unlinked: "not yet linked" };
   return Object.entries(relations).map(([key, count]) => `${count} ${names[key] || key}`).join(", ");
-}
-
-async function showPapers() {
-  const list = $("#paper-list");
-  const { papers, error } = await api("/api/papers");
-  list.replaceChildren(...papers.map((paper) => itemNode({
-    title: paper.title,
-    href: `#paper/${paper.id}`,
-    meta: `${paperByline(paper)} · ${paper.links ? `${paper.links} result${paper.links === 1 ? "" : "s"}: ${relationCounts(paper.relations)}` : "no results linked yet"}`,
-  })));
-  if (!papers.length) list.append(emptyNode("No papers yet. Submit one by its arXiv ID."));
-  if (error) notice(error);
 }
 
 function leanEnd(end) {
@@ -438,8 +449,8 @@ const VIEWS = {
   activity: showActivity,
   goals: showGoals,
   goal: showGoal,
-  directions: showDirections,
-  papers: showPapers,
+  directions: () => showGoals("directions"),
+  papers: () => showGoals("papers"),
   paper: showPaper,
   submit: showSubmit,
   mine: showMine,
@@ -451,12 +462,15 @@ async function route() {
   const [name, argument] = (location.hash.slice(1) || "home").split("/");
   const view = VIEWS[name] ? name : "home";
   notice("");
+  // Directions and papers are lists on the Goals page, and their own pages belong under it.
+  const page = { directions: "goals", papers: "goals" }[view] || view;
+  const area = { goal: "goals", paper: "goals" }[page] || page;
   for (const section of document.querySelectorAll("main > section")) {
-    section.hidden = section.dataset.view !== view;
+    section.hidden = section.dataset.view !== page;
   }
   for (const link of document.querySelectorAll(".arena-header-links a")) {
     const target = link.getAttribute("href").slice(1);
-    if (!link.dataset.anchor && (target === view || `${view}s` === target)) link.setAttribute("aria-current", "page");
+    if (!link.dataset.anchor && target === area) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
   // A menu is marked current when it holds the current page, and every menu closes on navigation.
@@ -494,6 +508,13 @@ document.addEventListener("click", (event) => {
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") for (const menu of menus) menu.open = false;
 });
+
+// The chips on the Goals page: pressing one shows only that kind, pressing it again shows all.
+for (const chip of document.querySelectorAll("#goal-kinds .filter-chip")) {
+  chip.addEventListener("click", () => {
+    location.hash = chip.getAttribute("aria-pressed") === "true" ? "goals" : chip.dataset.hash;
+  });
+}
 
 // Copy buttons next to commands.
 for (const button of document.querySelectorAll("[data-copy]")) {
