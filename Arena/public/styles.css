@@ -442,6 +442,10 @@ a.arena-profile:hover { text-decoration: underline; }
 .sign-in-note .text-button { padding: 0; color: var(--accent); font: inherit; text-decoration: underline; }
 .direction-compose:has(.sign-in-note:not([hidden])) { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .direction-compose:has(.sign-in-note:not([hidden])) textarea { grid-column: 1 / -1; opacity: .45; }
+
+.guide-steps > li > p:only-child { align-self: start; }
+.arena-guide .prose-physlib .guide-steps > li > p { color: var(--guide-text); }
+.arena-guide .run-writer-steps { margin: 1rem 0; }
 .direction-list { display: grid; gap: 1rem; margin: .5rem 0 1rem; padding: 0; list-style: none; }
 .direction-list:empty { display: none; }
 .comment-byline { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; color: var(--muted); font-size: .75rem; }
