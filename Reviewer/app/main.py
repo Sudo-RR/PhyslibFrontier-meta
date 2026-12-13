@@ -184,6 +184,7 @@ class Reviewer:
         gerrit_cfg = self.cfg["gerrit"]
         while True:
             try:
+                self.abandon_stale()
                 for change in self.gerrit.open_changes(gerrit_cfg["project"], gerrit_cfg["branch"]):
                     if change["current_revision"] not in self.state.data["reviewed"]:
                         if self.state.ai_reviews_today() >= self.cfg["ai"]["max_reviews_per_day"]:
@@ -193,6 +194,32 @@ class Reviewer:
             except GerritError as error:
                 log(f"Couldn't reach Gerrit: {error}")
             time.sleep(gerrit_cfg["poll_seconds"])
+
+    def abandon_stale(self) -> None:
+        """Once a day: abandon changes left open with no activity for abandon_after_days.
+
+        Only changes whose latest patch set this server has reviewed, so a
+        change still waiting for its first review (say, while the reviewer was
+        down) is never abandoned.
+        """
+        gerrit_cfg = self.cfg["gerrit"]
+        days = gerrit_cfg.get("abandon_after_days", 0)
+        today = datetime.date.today().isoformat()
+        if not days or self.state.data.get("abandoned_day") == today:
+            return
+        message = (f"Abandoned automatically: no activity for {days} days since its last review. "
+                   "To carry on with it, click Restore, then upload a new patch set. While a change is open, "
+                   "writers can also revise it using its review.")
+        for change in self.gerrit.stale_changes(gerrit_cfg["project"], gerrit_cfg["branch"], days):
+            if change.get("current_revision") not in self.state.data["reviewed"]:
+                continue
+            try:
+                self.gerrit.abandon(change, message)
+                log(f"Abandoned change {change['_number']}: no activity for {days} days.")
+            except GerritError as error:
+                log(f"Couldn't abandon change {change['_number']}: {error}")
+        self.state.data["abandoned_day"] = today
+        self.state.save()
 
     def review_with_retries(self, change: dict) -> None:
         rev = change["current_revision"]

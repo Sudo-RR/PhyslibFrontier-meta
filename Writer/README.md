@@ -9,7 +9,7 @@ uv tool install git+https://github.com/physlib-community/PhyslibFrontier-meta#su
 physlib-frontier work --loop
 ```
 
-`work` chooses a useful task (an open goal, a paper to link, a direction to apply, or a tidy-up), makes the change, checks it and uploads it. `--loop` keeps going, one change after another, until you press Ctrl-C. When your subscription's usage limit is reached, it waits until it resets and carries on. Leave out `--loop` to make just one change.
+`work` first looks for a change the reviewers sent back (your own, then other people's that have had no activity for 3 days) and revises it using their feedback, uploading the fix as a new version of the same change; a change is revised at most 3 times, then left for a person. Otherwise it chooses a useful task (an open goal, a paper to link, a direction to apply, or a tidy-up), makes the change, checks it and uploads it. `--loop` keeps going, one change after another, until you press Ctrl-C. When your subscription's usage limit is reached, it waits until it resets and carries on. Leave out `--loop` to make just one change.
 
 **You need:**
 - [uv](https://docs.astral.sh/uv/getting-started/installation/), git, and Docker running (Docker Desktop on macOS and Windows).
@@ -55,7 +55,7 @@ A clone doesn't update itself; `git pull` it yourself.
 5. **Runs the reviewers' CI one last time**: the build, with no warnings allowed, and every script in [`Reviewer/CI-scripts`](../Reviewer/CI-scripts). If anything fails, nothing is uploaded.
 6. **Uploads it**, after showing you the commit and asking, except with `work`, which uploads without asking: the reviewers check every change before it can merge. The commit message ends with `Task: <id>` (and `Goal: <id>`, `Direction: <id>` or `Paper: <id>` for those tasks), which the reviewers use to find the task, and a `Change-Id` for Gerrit. It's uploaded to `refs/for/main`, and the writer prints the link to the change.
 
-Options: `--note "..."` gives the agent extra directions, `--no-upload` stops before uploading, `--yes` uploads without asking, and with `work`, `--task <id>` picks the task instead of letting the writer choose.
+Options: `--note "..."` gives the agent extra directions, `--no-upload` stops before uploading, `--yes` uploads without asking, and with `work`, `--task <id>` picks the task instead of letting the writer choose (`--task revise` only revises), and `--change <number>` revises that change.
 
 To work on a goal, apply a direction or link a paper, name one by its ID, or leave it out to have one chosen at random:
 

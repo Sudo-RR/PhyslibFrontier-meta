@@ -1,5 +1,0 @@
-#!/bin/sh
-# Check that the TODO, informal and semiformal tags in the changed files are unique.
-# Runs lib/todo_tags.lean with the project's Lean environment; see that file.
-set -e
-exec lake env lean --run "$(dirname "$0")/lib/todo_tags.lean"

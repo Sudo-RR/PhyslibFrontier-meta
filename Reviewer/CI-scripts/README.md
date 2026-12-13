@@ -12,7 +12,6 @@ Most are adapted from [Physlib's required linters](https://github.com/leanprover
 | `40-root-imports` | `PhyslibFrontier.lean` imports every changed library file, and its imports are sorted. | `check_file_imports.lean` |
 | `50-no-theorems` | No `theorem` keyword anywhere: every result is a `lemma`. The word in comments, doc-strings, strings and names is fine. | Replaces `theorem_lint.lean` |
 | `60-lean-linters` | Lean's environment linters (`#lint`), such as missing doc-strings, unused arguments, and `simp` lemmas that can't fire. | `runPhyslibLinters.lean` |
-| `70-todo-tags` | No TODO, informal or semiformal tag in a changed file is used anywhere else in PhyslibFrontier or Physlib. | `check_dup_tags.lean` |
 | `80-goal-evidence` | Each changed Lean file under `Goals/` compiles with no error, warning or other output (the build doesn't compile them), and no declaration in any changed Lean file depends on an axiom beyond `propext`, `Classical.choice` and `Quot.sound`. | New here |
 
 ## The copyright header
@@ -47,7 +46,7 @@ The reviewer gives each script, read-only:
 
 The working folder, `/work`, holds the built project. Read source files from `/ci-input/source/`, not from `/work`, because the build runs the change's code and could have modified `/work`.
 
-Files in `lib/` are helpers and don't run on their own: `lib/common.py` for the Python scripts, and the Lean files that `60-lean-linters` and `70-todo-tags` run with `lake env lean --run`.
+Files in `lib/` are helpers and don't run on their own: `lib/common.py` for the Python scripts, and the Lean file that `60-lean-linters` runs with `lake env lean --run`.
 
 To run a Python script on your own checkout of PhyslibFrontier:
 

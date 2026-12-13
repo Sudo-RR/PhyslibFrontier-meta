@@ -12,6 +12,10 @@ branch = "main"
 poll_seconds = 60           # how often to look for new patch sets
 submit = true               # submit a change once its votes allow it
 max_attempts = 3            # give up on a patch set after this many crashed reviews
+# Once a day, abandon open changes this server has reviewed that have had no
+# activity (no new patch set, vote or comment) for this many days, so the
+# queue shows only live work. Anyone can restore one. 0 turns this off.
+abandon_after_days = 14
 
 # The votes this reviewer casts. Each label runs from -1 to +1
 # (Core/project.config). A change merges only when every label has a +1
