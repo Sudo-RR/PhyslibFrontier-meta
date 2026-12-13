@@ -299,4 +299,4 @@ html { scroll-padding-top: 66px; }
 .section-title { font: 640 .9375rem/1.4 var(--font-sans); letter-spacing: -.015em; }
 .goal-row h3, .activity-change-head a, .activity-title, .item-title { font: 550 1.0625rem/1.45 var(--font-sans); letter-spacing: -.012em; }
 .stage-count { font: 500 1.75rem/1.15 var(--mono); letter-spacing: -.04em; }
-.when, .goal-status-line p, .goal-side-count, .activity-meta time { font-family: var(--mono); font-size: .6875rem; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.when, .goal-side-count, .activity-meta time { font-family: var(--mono); font-size: .6875rem; letter-spacing: 0; font-variant-numeric: tabular-nums; }
