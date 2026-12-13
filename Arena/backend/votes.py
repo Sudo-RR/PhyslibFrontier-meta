@@ -40,9 +40,10 @@ CREATE TABLE IF NOT EXISTS folders (
 );
 """
 
-# The Physlib areas an entry can be filed under: the twelve physlib.io features, by its short names.
-FOLDERS = ("cm", "em", "relativity", "qm", "qft", "particles", "stat mech", "thermo", "cmt", "qi", "cosmology",
-           "classical fields")
+# The Physlib areas an entry can be filed under: the twelve on physlib.io's home page, by its names.
+FOLDERS = ("classical mechanics", "electromagnetism", "relativity", "quantum mechanics", "quantum field theory",
+           "particle physics", "statistical mechanics", "thermodynamics", "condensed matter", "quantum information",
+           "cosmology", "classical field theory")
 
 COMMENT_LIMIT = 2000
 
