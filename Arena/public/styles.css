@@ -103,11 +103,22 @@ html { scroll-padding-top: 66px; }
 .goal-row { display: grid; grid-template-columns: 3rem minmax(0, 1fr); align-items: start; gap: 1rem; min-width: 0; padding: 1.375rem .5rem 1.25rem 0; border-bottom: 1px solid var(--border); }
 .goal-main { min-width: 0; }
 .goal-vote { display: grid; justify-items: center; gap: .1875rem; }
-.vote-button { display: grid; place-items: center; width: 2.5rem; min-height: 2.5rem; padding: 0; border: 1px solid var(--filter-border); border-radius: 0; background: var(--surface); color: var(--muted); font-size: .75rem; cursor: pointer; }
-.vote-button:hover { color: var(--accent); border-color: var(--accent); }
-.vote-button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--accent-foreground); }
+.vote-button { display: grid; place-items: center; width: 2.5rem; min-height: 2.5rem; padding: 0; border: 0; border-radius: var(--radius); background: none; color: var(--muted); cursor: pointer; }
+.vote-button svg { width: 1rem; height: 1rem; }
+.vote-button:hover, .vote-button[aria-pressed="true"] { color: var(--accent); }
+.vote-button[aria-pressed="true"] { background: var(--accent-tint); }
 .vote-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.vote-score { color: var(--foreground); font-size: 1.1875rem; line-height: 1.5625rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+.vote-score { min-height: 1.5625rem; color: var(--foreground); font-size: 1.1875rem; line-height: 1.5625rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+.goal-activity { display: flex; align-items: baseline; flex-wrap: wrap; gap: .4375rem .75rem; }
+.goal-tags .filter-chip, .goal-activity .status-chip { padding: 5px 8px; font-size: 11px; text-transform: lowercase; white-space: nowrap; }
+.goal-activity .status-chip { border: 1px solid var(--interaction-blue, var(--accent)); background: var(--interaction-blue, var(--accent)); color: #fff; }
+.goal-activity .status-chip[hidden] { display: none; }
+.goal-details { margin-top: 1rem; padding-top: .75rem; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+.goal-details[hidden] { display: none; }
+.discussion-heading { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; }
+.goal-details h4 { margin: 0 0 .375rem; font-size: .875rem; font-weight: 600; }
+.goal-details a { font-size: .8125rem; text-align: end; }
+.goal-details p { margin: 0; color: var(--muted); font-size: .875rem; line-height: 1.65; }
 .goal-row[hidden] { display: none; }
 .goal-row h3 { margin: 0; font-size: 1.0625rem; font-weight: 550; line-height: 1.45; letter-spacing: -.012em; overflow-wrap: anywhere; }
 .goal-title { padding: 0; border: 0; background: transparent; color: var(--accent); font: inherit; text-align: start; text-decoration: none; cursor: pointer; }

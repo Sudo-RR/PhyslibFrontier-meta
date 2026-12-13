@@ -88,47 +88,56 @@ const EMPTY = {
   paper: "No papers yet. Submit one by its arXiv ID.",
 };
 
-function goalRow({ kind, item, title, href, summary, tags, activity }, votes) {
+function goalRow({ kind, item, title, href, more, summary, tags, status, activity }, votes) {
   const node = $("#goal-row-template").content.firstElementChild.cloneNode(true);
-  const button = node.querySelector(".vote-button");
   const score = node.querySelector(".vote-score");
-  score.textContent = votes.votes[item] || 0;
-  button.setAttribute("aria-pressed", String(votes.mine.includes(item)));
-  button.setAttribute("aria-label", `Upvote ${title}`);
-  button.addEventListener("click", async () => {
-    if (!state.user) return $("#access-dialog").showModal();
-    button.disabled = true;
-    try {
-      const result = await api("/api/votes", { item, on: button.getAttribute("aria-pressed") !== "true" });
-      score.textContent = result.votes;
-      button.setAttribute("aria-pressed", String(result.on));
-    } catch (error) {
-      notice(error.message);
-    } finally {
-      button.disabled = false;
-    }
-  });
-  const heading = node.querySelector("h3");
-  if (href) {
-    const link = element("a", title, "goal-title");
-    link.href = href;
-    heading.append(link);
-  } else {
-    // No page of its own (a direction): the row opens in place to show all of its text.
-    const toggle = element("button", title, "goal-title");
-    toggle.type = "button";
-    toggle.setAttribute("aria-expanded", "false");
-    toggle.addEventListener("click", () => {
-      toggle.setAttribute("aria-expanded", String(node.classList.toggle("goal-open")));
+  const buttons = [...node.querySelectorAll(".vote-button")];
+  const showVote = (total, mine) => {
+    score.textContent = total;
+    for (const button of buttons) button.setAttribute("aria-pressed", String(Number(button.dataset.vote) === mine));
+  };
+  showVote(votes.votes[item] || 0, votes.mine[item] || 0);
+  node.querySelector(".goal-vote").setAttribute("aria-label", `Vote on ${title}`);
+  for (const button of buttons) {
+    button.setAttribute("aria-label", `${button.title} ${title}`);
+    button.addEventListener("click", async () => {
+      if (!state.user) return $("#access-dialog").showModal();
+      // Pressing the vote you already gave takes it back.
+      const value = button.getAttribute("aria-pressed") === "true" ? 0 : Number(button.dataset.vote);
+      try {
+        const result = await api("/api/votes", { item, value });
+        showVote(result.votes, result.value);
+      } catch (error) {
+        notice(error.message);
+      }
     });
-    heading.append(toggle);
+  }
+  // The title opens the entry in place: all of its text, and a way on to the rest.
+  const details = node.querySelector(".goal-details");
+  const toggle = element("button", title, "goal-title");
+  toggle.type = "button";
+  toggle.setAttribute("aria-expanded", "false");
+  toggle.addEventListener("click", () => {
+    const open = node.classList.toggle("goal-open");
+    toggle.setAttribute("aria-expanded", String(open));
+    details.hidden = !open || !more;
+  });
+  node.querySelector("h3").append(toggle);
+  if (more) {
+    const heading = element("header", undefined, "discussion-heading");
+    heading.append(element("h4", more.heading), link(`${more.label} →`, href || more.href));
+    details.append(heading);
+    if (more.text) details.append(element("p", more.text));
   }
   const text = node.querySelector(".goal-summary");
   text.textContent = summary || "";
   text.hidden = !summary;
   node.querySelector(".goal-tags").append(...[kind, ...tags].map((tag) => element("span", tag, "filter-chip")));
-  node.querySelector(".goal-activity").textContent = activity || "";
-  node.dataset.search = [title, summary, activity, ...tags].join(" ").toLowerCase();
+  const chip = node.querySelector(".status-chip");
+  chip.textContent = status || "";
+  chip.hidden = !status;
+  node.querySelector(".goal-activity-text").textContent = activity || "";
+  node.dataset.search = [title, summary, activity, status, ...tags].join(" ").toLowerCase();
   return node;
 }
 
@@ -189,20 +198,26 @@ async function showGoals(only) {
     question: goals.goals.map((goal) => {
       const { body, credit } = parts(goal.text || "");
       const evidence = Object.entries(goal.evidence).filter(([, present]) => present).map(([name]) => name);
-      return { item: `goal/${goal.id}`, title: goal.title, href: `#goal/${goal.id}`, summary: body,
-               tags: evidence.length ? evidence : ["no evidence yet"], activity: credit };
+      return { item: `goal/${goal.id}`, title: goal.title, href: `#goal/${goal.id}`, summary: body, tags: evidence,
+               status: evidence.length ? "evidence" : "", activity: evidence.length ? credit : `No evidence yet · ${credit}`,
+               more: { heading: "Evidence", label: "View the goal and its evidence",
+                       text: evidence.length ? `Evidence so far: ${evidence.join(", ")}` : "No evidence yet" } };
     }),
     direction: directions.directions.map((direction) => {
       const { body, credit } = parts(direction.text);
-      return { item: `direction/${direction.id}`, title: direction.title, summary: body, tags: [], activity: credit };
+      return { item: `direction/${direction.id}`, title: direction.title, summary: body, tags: [], activity: credit,
+               more: { heading: "Source", label: "View in PhyslibFrontier", href: direction.url } };
     }),
     paper: papers.papers.map((paper) => ({
       item: `paper/${paper.id}`,
       title: paper.title,
       href: `#paper/${paper.id}`,
       summary: paper.abstract,
-      tags: [paper.links ? `${paper.links} result${paper.links === 1 ? "" : "s"}: ${relationCounts(paper.relations)}` : "no results linked yet"],
-      activity: paperByline(paper),
+      tags: [],
+      status: paper.links ? `${paper.links} result${paper.links === 1 ? "" : "s"}` : "",
+      activity: paper.links ? paperByline(paper) : `no results linked yet · ${paperByline(paper)}`,
+      more: { heading: "Results", label: "View the paper and its results",
+              text: paper.links ? relationCounts(paper.relations) : "no results linked yet" },
     })),
   };
   for (const chip of document.querySelectorAll("#goal-kinds .filter-chip")) {
