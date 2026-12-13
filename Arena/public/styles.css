@@ -415,4 +415,4 @@ a.arena-profile:hover { text-decoration: underline; }
 
 .guide-steps > li > p:only-child { align-self: start; }
 .arena-guide .prose-physlib .guide-steps > li > p { color: var(--guide-text); }
-.arena-guide .run-writer-steps { margin: 1rem 0; padding: 0; }
+.arena-guide .run-writer-steps { margin: 1rem 0; }
