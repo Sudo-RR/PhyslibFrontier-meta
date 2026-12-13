@@ -802,14 +802,6 @@ async function start() {
   $("#account").hidden = !user;
   $("#sign-out").hidden = !state.sign_in;
   $("#profile-login").textContent = user ? `@${user.login}` : "";
-  $("#maintainer-list").replaceChildren(...(state.maintainers || []).map((login) => {
-    const card = element("li", undefined, "guide-card");
-    const name = element("h3");
-    const profile = link(`@${login}`, `https://github.com/${encodeURIComponent(login)}`);
-    name.append(profile);
-    card.append(name);
-    return card;
-  }));
   for (const node of document.querySelectorAll("[data-signed-in]")) node.hidden = !user;
   for (const node of document.querySelectorAll("[data-maintainer]")) node.hidden = !user?.maintainer;
   window.addEventListener("hashchange", route);

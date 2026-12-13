@@ -177,7 +177,6 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
                 return self.json(HTTPStatus.OK, {
                     "sign_in": auth is not None or dev_login is not None,
                     "submissions_open": signing_in,
-                    "maintainers": sorted(maintainers, key=str.lower),
                     "user": {"login": user.login, "maintainer": maintainer} if user else None,
                     "core_url": core.public_url,
                     "mirror_url": mirror_url,
