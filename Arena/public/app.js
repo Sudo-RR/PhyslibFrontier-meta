@@ -88,7 +88,15 @@ const EMPTY = {
   paper: "No papers yet. Submit one by its arXiv ID.",
 };
 
-function goalRow({ kind, item, title, href, more, summary, tags, status, activity }, votes) {
+// "Proposed by @name on PhyslibArena, 2026-12-12. Approved by @other." as the two short
+// facts a row has room for; the whole line shows when the row is open.
+function creditFacts(credit) {
+  const who = /@[\w-]+/.exec(credit || "");
+  const when = /\d{4}-\d{2}-\d{2}/.exec(credit || "");
+  return [who && `proposed by ${who[0]}`, when && when[0]].filter(Boolean);
+}
+
+function goalRow({ kind, item, title, href, more, credit, summary, tags, status, activity = [] }, votes) {
   const node = $("#goal-row-template").content.firstElementChild.cloneNode(true);
   const score = node.querySelector(".vote-score");
   const buttons = [...node.querySelectorAll(".vote-button")];
@@ -120,7 +128,7 @@ function goalRow({ kind, item, title, href, more, summary, tags, status, activit
   toggle.addEventListener("click", () => {
     const open = node.classList.toggle("goal-open");
     toggle.setAttribute("aria-expanded", String(open));
-    details.hidden = !open || !more;
+    details.hidden = !open || !details.childElementCount;
   });
   node.querySelector("h3").append(toggle);
   if (more) {
@@ -129,6 +137,7 @@ function goalRow({ kind, item, title, href, more, summary, tags, status, activit
     details.append(heading);
     if (more.text) details.append(element("p", more.text));
   }
+  if (credit) details.append(element("p", credit, "goal-credit"));
   const text = node.querySelector(".goal-summary");
   text.textContent = summary || "";
   text.hidden = !summary;
@@ -136,8 +145,8 @@ function goalRow({ kind, item, title, href, more, summary, tags, status, activit
   const chip = node.querySelector(".status-chip");
   chip.textContent = status || "";
   chip.hidden = !status;
-  node.querySelector(".goal-activity-text").textContent = activity || "";
-  node.dataset.search = [title, summary, activity, status, ...tags].join(" ").toLowerCase();
+  node.querySelector(".goal-activity-text").replaceWith(...activity.map((fact) => element("span", fact)));
+  node.dataset.search = [title, summary, credit, status, ...activity, ...tags].join(" ").toLowerCase();
   return node;
 }
 
@@ -185,7 +194,7 @@ function filterGoalRows() {
     row.hidden = !words.every((word) => row.dataset.search.includes(word));
     if (!row.hidden) shown++;
   }
-  $("#goal-count").textContent = rows.length ? `${shown} ${shown === 1 ? "entry" : "entries"}` : "";
+  $("#goal-count").textContent = rows.length ? `${shown} ${shown === 1 ? "ticket" : "tickets"}` : "";
 }
 
 async function showGoals(only) {
@@ -198,15 +207,15 @@ async function showGoals(only) {
     question: goals.goals.map((goal) => {
       const { body, credit } = parts(goal.text || "");
       const evidence = Object.entries(goal.evidence).filter(([, present]) => present).map(([name]) => name);
-      return { item: `goal/${goal.id}`, title: goal.title, href: `#goal/${goal.id}`, summary: body, tags: evidence,
-               status: evidence.length ? "evidence" : "", activity: evidence.length ? credit : `No evidence yet · ${credit}`,
+      return { item: `goal/${goal.id}`, title: goal.title, href: `#goal/${goal.id}`, summary: body, credit, tags: evidence,
+               status: evidence.length ? "evidence" : "no evidence yet", activity: creditFacts(credit),
                more: { heading: "Evidence", label: "View the goal and its evidence",
                        text: evidence.length ? `Evidence so far: ${evidence.join(", ")}` : "No evidence yet" } };
     }),
     direction: directions.directions.map((direction) => {
       const { body, credit } = parts(direction.text);
-      return { item: `direction/${direction.id}`, title: direction.title, summary: body, tags: [], activity: credit,
-               more: { heading: "Source", label: "View in PhyslibFrontier", href: direction.url } };
+      return { item: `direction/${direction.id}`, title: direction.title, summary: body, credit, tags: [],
+               status: "approved", activity: creditFacts(credit) };
     }),
     paper: papers.papers.map((paper) => ({
       item: `paper/${paper.id}`,
@@ -214,8 +223,8 @@ async function showGoals(only) {
       href: `#paper/${paper.id}`,
       summary: paper.abstract,
       tags: [],
-      status: paper.links ? `${paper.links} result${paper.links === 1 ? "" : "s"}` : "",
-      activity: paper.links ? paperByline(paper) : `no results linked yet · ${paperByline(paper)}`,
+      status: paper.links ? `${paper.links} result${paper.links === 1 ? "" : "s"}` : "no results linked yet",
+      activity: [paperByline(paper)],
       more: { heading: "Results", label: "View the paper and its results",
               text: paper.links ? relationCounts(paper.relations) : "no results linked yet" },
     })),
@@ -719,7 +728,7 @@ async function start() {
   for (const a of document.querySelectorAll("#sign-in, #github-sign-in, [data-sign-in]")) a.href = start;
   $("#account").hidden = !user;
   $("#sign-out").hidden = !state.sign_in;
-  if (user) $("#sign-out").title = `Signed in as @${user.login}`;
+  $("#profile-login").textContent = user ? `@${user.login}` : "";
   for (const node of document.querySelectorAll("[data-signed-in]")) node.hidden = !user;
   for (const node of document.querySelectorAll("[data-maintainer]")) node.hidden = !user?.maintainer;
   window.addEventListener("hashchange", route);

@@ -346,3 +346,16 @@ dialog .sign-in-note a { color: var(--accent); }
   .nav-menu-list { left: 0; min-width: min(15rem, calc(100vw - 32px)); }
   .nav-menu-end .nav-menu-list { right: 0; }
 }
+
+/* ---- About: the editorial page ---------------------------------------- */
+.about-page { margin-inline: 0; padding-inline: 0; }
+.about-page .prose-physlib code { font-size: .8125rem; }
+.guide-cards { display: grid; gap: 1rem; margin: 1rem 0; padding: 0; list-style: none; }
+@media (min-width: 40rem) { .guide-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.guide-card { display: flex; flex-direction: column; gap: .375rem; padding: 1rem; border: 1px solid var(--border); background: var(--surface); }
+.guide-card h3 { margin: 0; font-size: 1rem; font-weight: 500; line-height: 1.5rem; }
+.guide-card p { margin: 0; color: var(--muted); font-size: .875rem; }
+/* ---- Profile ----------------------------------------------------------- */
+[data-view="mine"] .arena-intro { align-items: end; }
+.goal-credit { margin-top: .5rem; }
+.goal-activity { color: var(--muted); font-size: .75rem; }

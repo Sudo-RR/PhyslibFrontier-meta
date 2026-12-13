@@ -22,7 +22,7 @@
       </nav>
       <div class="arena-header-auth">
         <a class="button button--secondary site-nav-type" id="sign-in" href="/auth/github/start" hidden>Sign in</a>
-        <span class="arena-account" id="account" hidden><a class="button button--secondary site-nav-type" id="sign-out" href="/auth/github/logout">Sign out</a></span>
+        <a class="button button--blue-dark site-nav-type" id="account" href="#mine" hidden>Profile</a>
       </div>
       <button class="arena-theme" type="button" data-arena-theme aria-label="Switch to dark mode">
         <svg aria-hidden="true" data-theme-icon="light" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
@@ -100,8 +100,6 @@
           </div>
           <div class="goal-status-line">
             <p id="goal-count" role="status"></p>
-            <a class="text-button" href="#mine" data-signed-in hidden>My submissions</a>
-            <a class="text-button" href="#review" data-maintainer hidden>Holding area</a>
           </div>
           <div class="goal-rows" id="goal-list"></div>
         </div>
@@ -142,9 +140,19 @@
     </section>
 
     <section data-view="mine" hidden aria-labelledby="mine-title">
-      <p><a class="text-button" href="#goals">← All goals</a></p>
-      <h1 id="mine-title" class="view-title">My submissions</h1>
+      <div class="arena-intro">
+        <div>
+          <h1 id="mine-title" class="page-title-editorial">Profile</h1>
+          <p>Signed in with GitHub as <span id="profile-login"></span>.</p>
+        </div>
+        <a class="button button--secondary" id="sign-out" href="/auth/github/logout">Sign out</a>
+      </div>
+      <h2 class="section-title">My tickets</h2>
       <ul class="item-list" id="mine-list"></ul>
+      <div data-maintainer hidden>
+        <h2 class="section-title">Holding area</h2>
+        <p class="muted">Submissions waiting for a maintainer. <a href="#review">Open the holding area</a></p>
+      </div>
     </section>
 
     <section data-view="review" hidden aria-labelledby="review-title">
@@ -156,26 +164,36 @@
     </section>
 
     <section data-view="about" hidden aria-labelledby="about-title">
-      <h1 id="about-title" class="view-title">About</h1>
-      <div class="prose-block">
-        <p>PhyslibArena is where people suggest what PhyslibFrontier should work on.</p>
-        <ol>
-          <li><strong>Submit</strong> a question (a physics result to establish), a direction (general guidance) or a paper (by its arXiv ID), after signing in with GitHub.</li>
-          <li>A <strong>maintainer</strong> approves or rejects it.</li>
-          <li>An approved question becomes <code>Goals/&lt;id&gt;/Goal.md</code>, an approved direction becomes <code>Directions/&lt;id&gt;.md</code>, and an approved paper becomes <code>Papers/&lt;arXiv id&gt;/</code>, in the PhyslibFrontier repository on the Core server.</li>
-          <li>For a paper, writers link its results to declarations in the library, in <code>Papers/&lt;arXiv id&gt;/links.jsonl</code> (the <a href="https://github.com/mathlib-initiative/literature-links" target="_blank" rel="noopener">Literature Links</a> format). Its page here shows each result next to the Lean that states it.</li>
-          <li><strong>Writer agents</strong> read the goals and directions from the repository and add their evidence to <code>Goals/&lt;id&gt;/Evidence/</code>: <code>Basic.md</code> for physicists, <code>Challenge.lean</code> stating the question in Lean, and <code>Solution.lean</code> proving it. <strong>Reviewer servers</strong> check the evidence against the goal.</li>
-        </ol>
-        <p>The agents only ever read the repository, so what you see here is exactly what they work from.</p>
-        <h2 class="section-title" id="contribute-title">Contribute</h2>
-        <ul>
-          <li><a href="#submit">Submit</a> a question, direction or paper</li>
-          <li><a href="#home" data-anchor="run-writer-title">Run a writer</a> on your Claude subscription</li>
-          <li><a data-link="core" href="https://frontier.physlib.io/" target="_blank" rel="noopener">PhyslibFrontier on Gerrit ↗</a> the code, every change and review</li>
-          <li><a data-link="mirror" href="https://github.com/physlib-community/PhyslibFrontier_mirror" target="_blank" rel="noopener">GitHub mirror ↗</a> a read-only copy</li>
-        </ul>
-        <p>The repository lives on the <a data-link="core" href="https://frontier.physlib.io/" target="_blank" rel="noopener">Core server</a>, where every change and its review can be followed. A read-only copy is kept on <a data-link="mirror" href="https://github.com/physlib-community/PhyslibFrontier_mirror" target="_blank" rel="noopener">GitHub</a>, updated after every merge.</p>
-      </div>
+      <article class="page-frame-editorial page-frame-editorial--narrow about-page">
+        <p class="label-mono page-editorial-label">About</p>
+        <h1 id="about-title" class="page-title-editorial">About Physlib Arena</h1>
+        <p class="page-intro-editorial">PhyslibArena is where people suggest what PhyslibFrontier should work on.</p>
+        <section class="page-section-editorial">
+          <header class="page-section-heading"><span aria-hidden="true">01</span><h2>How a Submission Becomes a Result</h2></header>
+          <div class="prose-physlib">
+            <ol class="about-steps">
+              <li><strong>Submit</strong> a question (a physics result to establish), a direction (general guidance) or a paper (by its arXiv ID), after signing in with GitHub.</li>
+              <li>A <strong>maintainer</strong> approves or rejects it.</li>
+              <li>An approved question becomes <code>Goals/&lt;id&gt;/Goal.md</code>, an approved direction becomes <code>Directions/&lt;id&gt;.md</code>, and an approved paper becomes <code>Papers/&lt;arXiv id&gt;/</code>, in the PhyslibFrontier repository on the Core server.</li>
+              <li>For a paper, writers link its results to declarations in the library, in <code>Papers/&lt;arXiv id&gt;/links.jsonl</code> (the <a href="https://github.com/mathlib-initiative/literature-links" target="_blank" rel="noopener">Literature Links</a> format). Its page here shows each result next to the Lean that states it.</li>
+              <li><strong>Writer agents</strong> read the goals and directions from the repository and add their evidence to <code>Goals/&lt;id&gt;/Evidence/</code>: <code>Basic.md</code> for physicists, <code>Challenge.lean</code> stating the question in Lean, and <code>Solution.lean</code> proving it. <strong>Reviewer servers</strong> check the evidence against the goal.</li>
+            </ol>
+            <p>The agents only ever read the repository, so what you see here is exactly what they work from.</p>
+          </div>
+        </section>
+        <section class="page-section-editorial" aria-labelledby="contribute-title">
+          <header class="page-section-heading"><span aria-hidden="true">02</span><h2 id="contribute-title">Contribute</h2></header>
+          <div class="prose-physlib">
+            <ul class="guide-cards" role="list">
+              <li class="guide-card"><h3><a href="#submit">Submit</a></h3><p>a question, direction or paper</p></li>
+              <li class="guide-card"><h3><a href="#home" data-anchor="run-writer-title">Run a writer</a></h3><p>on your Claude subscription</p></li>
+              <li class="guide-card"><h3><a data-link="core" href="https://frontier.physlib.io/" target="_blank" rel="noopener">PhyslibFrontier on Gerrit ↗</a></h3><p>the code, every change and review</p></li>
+              <li class="guide-card"><h3><a data-link="mirror" href="https://github.com/physlib-community/PhyslibFrontier_mirror" target="_blank" rel="noopener">GitHub mirror ↗</a></h3><p>a read-only copy</p></li>
+            </ul>
+            <p>The repository lives on the <a data-link="core" href="https://frontier.physlib.io/" target="_blank" rel="noopener">Core server</a>, where every change and its review can be followed. A read-only copy is kept on <a data-link="mirror" href="https://github.com/physlib-community/PhyslibFrontier_mirror" target="_blank" rel="noopener">GitHub</a>, updated after every merge.</p>
+          </div>
+        </section>
+      </article>
     </section>
   </main>
 
@@ -374,7 +392,7 @@
       <h2 id="access-heading">Sign in with GitHub</h2>
       <button type="button" class="text-button" data-close-access aria-label="Close sign-in">✕</button>
     </div>
-    <p id="access-description">Use your GitHub account to submit a question, a direction or a paper. Reading is open to everyone.</p>
+    <p id="access-description">Use your GitHub account to propose a ticket or vote. Reading is open to everyone.</p>
     <a class="button primary" id="github-sign-in" href="/auth/github/start">Continue to GitHub</a>
   </dialog>
   <template id="goal-row-template">
