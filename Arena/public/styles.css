@@ -92,7 +92,6 @@ html { scroll-padding-top: 66px; }
 .arena-intro { display: flex; justify-content: space-between; align-items: end; flex-wrap: wrap; gap: 12px; padding-bottom: 21px; border-bottom: 1px solid var(--border); }
 .arena-intro .page-title-editorial { margin-bottom: 0; }
 .arena-intro p { margin: 7px 0 0; color: var(--muted); }
-.filter-chip span { margin-inline-start: 4px; opacity: .7; }
 .workspace-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 28%); gap: 28px; align-items: start; padding-top: 20px; }
 .goal-board { min-width: 0; }
 .goal-search-actions { display: flex; align-items: stretch; gap: .5rem; margin-bottom: 9px; }
