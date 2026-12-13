@@ -579,7 +579,7 @@ async function start() {
   $("#sign-in").href = `/auth/github/start?return=${encodeURIComponent(location.hash || "#goals")}`;
   $("#account").hidden = !user;
   $("#sign-out").hidden = !state.sign_in;
-  if (user) $("#account-login").textContent = `@${user.login}`;
+  if (user) $("#sign-out").title = `Signed in as @${user.login}`;
   for (const node of document.querySelectorAll("[data-signed-in]")) node.hidden = !user;
   for (const node of document.querySelectorAll("[data-maintainer]")) node.hidden = !user?.maintainer;
   window.addEventListener("hashchange", route);
