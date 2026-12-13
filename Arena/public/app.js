@@ -304,6 +304,124 @@ async function showReview() {
   if (!submissions.length) list.append(emptyNode("Nothing is waiting."));
 }
 
+// ------------------------------------------------------------ activity
+
+// The stages a change goes through, in order, with the colour each is shown in.
+const STAGES = [
+  { status: "holding", label: "In the holding area", hint: "submitted, waiting for a maintainer" },
+  { status: "in_review", label: "Waiting for review", hint: "uploaded, the reviewer hasn't voted yet" },
+  { status: "sent_back", label: "Sent back", hint: "a check failed; a writer can revise it" },
+  { status: "approved", label: "Approved", hint: "every check passed, merging" },
+  { status: "merged", label: "Merged", hint: "in PhyslibFrontier" },
+  { status: "abandoned", label: "Abandoned", hint: "closed without merging" },
+];
+let activityFilter = null;
+let activityTimer = null;
+
+function ago(seconds) {
+  const minutes = Math.round((Date.now() / 1000 - seconds) / 60);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 60 * 24) return `${Math.round(minutes / 60)} h ago`;
+  const days = Math.round(minutes / 60 / 24);
+  return `${days} day${days === 1 ? "" : "s"} ago`;
+}
+
+function when(seconds) {
+  const node = element("time", ago(seconds), "when");
+  node.dateTime = new Date(seconds * 1000).toISOString();
+  node.title = new Date(seconds * 1000).toLocaleString();
+  return node;
+}
+
+function voteChip(name, value) {
+  const mark = value > 0 ? "✓" : value < 0 ? "✗" : "…";
+  const chip = element("span", `${name} ${mark}`, `vote ${value > 0 ? "vote-ok" : value < 0 ? "vote-bad" : "vote-wait"}`);
+  chip.title = value > 0 ? "passed" : value < 0 ? "failed" : "not yet";
+  return chip;
+}
+
+function submissionWords(submission) {
+  const what = { question: "A question", direction: "A direction", paper: "A paper" }[submission.kind] || "Something";
+  return submission.title ? `${what}: ${submission.title}` : `${what} from @${submission.author}`;
+}
+
+async function showActivity() {
+  const data = await api("/api/activity");
+  const holding = data.submissions.filter((s) => s.status === "pending");
+  const counts = Object.fromEntries(STAGES.map((stage) => [stage.status, 0]));
+  counts.holding = holding.length;
+  for (const change of data.changes) counts[change.status] = (counts[change.status] || 0) + 1;
+
+  // The stages, as cards; clicking one shows only its changes.
+  $("#activity-summary").replaceChildren(...STAGES.map((stage) => {
+    const card = element("button", undefined, `stage status-${stage.status}`);
+    card.type = "button";
+    card.setAttribute("aria-pressed", String(activityFilter === stage.status));
+    card.append(element("span", String(counts[stage.status] || 0), "stage-count"),
+                element("span", stage.label, "stage-label"), element("span", stage.hint, "stage-hint"));
+    card.addEventListener("click", () => {
+      activityFilter = activityFilter === stage.status ? null : stage.status;
+      showActivity().catch((error) => notice(error.message));
+    });
+    return card;
+  }));
+
+  // The changes, and the submissions still in the holding area, newest activity first.
+  const rows = [
+    ...holding.map((s) => ({ status: "holding", at: s.created_at, submission: s })),
+    ...data.changes.map((c) => ({ status: c.status, at: c.updated, change: c })),
+  ].filter((row) => !activityFilter || row.status === activityFilter).sort((a, b) => b.at - a.at);
+  const stage = STAGES.find((s) => s.status === activityFilter);
+  $("#activity-filter").textContent = stage ? `— ${stage.label.toLowerCase()} only (click the card again for all)` : "";
+  $("#activity-changes").replaceChildren(...rows.map((row) => {
+    const item = element("li", undefined, `activity-change status-${row.status}`);
+    const head = element("div", undefined, "activity-change-head");
+    if (row.change) {
+      const c = row.change;
+      head.append(element("span", c.status_text, `pill status-${c.status}`), link(c.subject, c.url));
+      const meta = [c.kind, c.author, c.patch_set > 1 ? `revised (patch set ${c.patch_set})` : null].filter(Boolean);
+      const line = element("p", meta.join(" · ") + " · ", "activity-meta");
+      line.append(when(c.updated));
+      const votes = element("div", undefined, "votes");
+      votes.append(...Object.entries(c.votes).map(([name, value]) => voteChip(name, value)));
+      item.append(head, line, votes);
+    } else {
+      const s = row.submission;
+      head.append(element("span", "In the holding area", "pill status-holding"),
+                  element("span", submissionWords(s), "activity-title"));
+      const line = element("p", `submitted by @${s.author} on the Arena · `, "activity-meta");
+      line.append(when(s.created_at));
+      item.append(head, line);
+    }
+    return item;
+  }));
+  if (!rows.length) $("#activity-changes").append(emptyNode(activityFilter ? "Nothing at this stage." : "Nothing in the last 30 days."));
+
+  // Every event, newest first: submissions, approvals, uploads, reviews, merges.
+  const events = [];
+  for (const s of data.submissions) {
+    events.push({ at: s.created_at, kind: "submitted", text: `${submissionWords(s)} — submitted by @${s.author}` });
+    if (s.status === "approved" && s.decided_at) {
+      events.push({ at: s.decided_at, kind: "approved", text: `Approved by @${s.decided_by}, opened as a change`, href: s.change_url });
+    } else if (s.status === "rejected" && s.decided_at) {
+      events.push({ at: s.decided_at, kind: "abandoned", text: `${submissionWords(s)} — not taken up by a maintainer` });
+    }
+  }
+  for (const c of data.changes) {
+    for (const e of c.events) events.push({ at: e.at, kind: e.kind, text: `${e.text} — ${c.subject}`, href: c.url });
+  }
+  events.sort((a, b) => b.at - a.at);
+  $("#activity-feed").replaceChildren(...events.slice(0, 60).map((e) => {
+    const item = element("li", undefined, `event event-${e.kind}`);
+    const text = e.href ? link(e.text, e.href) : element("span", e.text);
+    item.append(when(e.at), text);
+    return item;
+  }));
+  if (!events.length) $("#activity-feed").append(emptyNode("No events in the last 30 days."));
+  $("#activity-updated").textContent = `Updated ${new Date().toLocaleTimeString()}. ${data.error || ""}`;
+}
+
 function kindName(submission) {
   return { question: "Question", direction: "Direction", paper: "Paper" }[submission.kind] || submission.kind;
 }
@@ -317,6 +435,7 @@ function paperDetails(meta) {
 
 const VIEWS = {
   home: () => {},
+  activity: showActivity,
   goals: showGoals,
   goal: showGoal,
   directions: showDirections,
@@ -337,8 +456,19 @@ async function route() {
   }
   for (const link of document.querySelectorAll(".arena-header-links a")) {
     const target = link.getAttribute("href").slice(1);
-    if (target === view || `${view}s` === target) link.setAttribute("aria-current", "page");
+    if (!link.dataset.anchor && (target === view || `${view}s` === target)) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
+  }
+  // A menu is marked current when it holds the current page, and every menu closes on navigation.
+  for (const menu of document.querySelectorAll(".nav-menu")) {
+    menu.classList.toggle("current", Boolean(menu.querySelector("a[aria-current]")));
+    menu.open = false;
+  }
+  clearInterval(activityTimer);
+  if (view === "activity") {
+    activityTimer = setInterval(() => {
+      if (!document.hidden) showActivity().catch((error) => notice(error.message));
+    }, 60_000);
   }
   try {
     await VIEWS[view](argument);
@@ -348,6 +478,22 @@ async function route() {
 }
 
 // ------------------------------------------------------------ start
+
+// Header menus: one open at a time; they close on Escape or a click elsewhere.
+const menus = [...document.querySelectorAll(".nav-menu")];
+for (const menu of menus) {
+  menu.addEventListener("toggle", () => {
+    if (menu.open) for (const other of menus) if (other !== menu) other.open = false;
+  });
+}
+document.addEventListener("click", (event) => {
+  for (const menu of menus) if (!menu.contains(event.target)) menu.open = false;
+  const anchor = event.target.closest("[data-anchor]");
+  if (anchor) setTimeout(() => document.getElementById(anchor.dataset.anchor)?.scrollIntoView({ block: "start" }), 50);
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") for (const menu of menus) menu.open = false;
+});
 
 // Copy buttons next to commands.
 for (const button of document.querySelectorAll("[data-copy]")) {
