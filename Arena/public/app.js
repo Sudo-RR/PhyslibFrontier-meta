@@ -180,7 +180,6 @@ async function showGoals(only) {
   };
   for (const chip of document.querySelectorAll("#goal-kinds .filter-chip")) {
     chip.setAttribute("aria-pressed", String(chip.dataset.kind === kind));
-    chip.querySelector("span").textContent = items[chip.dataset.kind].length;
   }
   const shown = Object.entries(items).filter(([name]) => !kind || name === kind)
     .flatMap(([name, entries]) => entries.map((entry) => goalRow({ ...entry, kind: KIND_TAG[name] })));
