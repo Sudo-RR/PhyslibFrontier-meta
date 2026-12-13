@@ -313,6 +313,11 @@ function showSubmit() {
   }
   closed.hidden = Boolean(state.submissions_open && state.user);
   form.hidden = !closed.hidden;
+  $("#submit-status").hidden = true;
+  // The form opens over the Goals page, which is where a submission ends up.
+  const dialog = $("#submit-dialog");
+  if (!dialog.open) dialog.showModal();
+  return showGoals();
 }
 
 function statusText(submission) {
@@ -539,8 +544,9 @@ async function route() {
   const view = VIEWS[name] ? name : "home";
   notice("");
   // Directions and papers are lists on the Goals page, and their own pages belong under it.
-  const page = { directions: "goals", papers: "goals" }[view] || view;
+  const page = { directions: "goals", papers: "goals", submit: "goals" }[view] || view;
   const area = { goal: "goals", paper: "goals", submit: "goals", mine: "goals", review: "goals" }[page] || page;
+  if (view !== "submit" && $("#submit-dialog").open) $("#submit-dialog").close();
   for (const section of document.querySelectorAll("main > section")) {
     section.hidden = section.dataset.view !== page;
   }
@@ -620,7 +626,14 @@ function showKindFields() {
   const text = $("#submit-form").elements.text;
   text.required = kind !== "paper";
   $("#text-label").textContent = kind === "paper" ? "Why this paper? (optional)" : "Description";
+  $("#kind-help").textContent = $("#submit-form").querySelector("input[name=kind]:checked").closest("label").dataset.help;
 }
+showKindFields();
+// Closing the form (the cross or Escape) goes back to the Goals page.
+$("[data-close-submit]").addEventListener("click", () => $("#submit-dialog").close());
+$("#submit-dialog").addEventListener("close", () => {
+  if (location.hash === "#submit") location.hash = "#goals";
+});
 for (const radio of $("#submit-form").elements.kind) radio.addEventListener("change", showKindFields);
 
 $("#submit-form").addEventListener("submit", async (event) => {
@@ -636,7 +649,10 @@ $("#submit-form").addEventListener("submit", async (event) => {
     location.hash = "#mine";
     notice("Thank you. Your submission is waiting for a maintainer.");
   } catch (error) {
-    notice(error.message);
+    // Shown in the form, which covers the page's own notice.
+    const status = $("#submit-status");
+    status.textContent = error.message;
+    status.hidden = false;
   } finally {
     button.disabled = false;
   }

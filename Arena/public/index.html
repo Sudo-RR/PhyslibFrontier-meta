@@ -139,28 +139,6 @@
       <ol class="link-list" id="paper-results"></ol>
     </section>
 
-    <section data-view="submit" hidden aria-labelledby="submit-title">
-      <p><a class="text-button" href="#goals">← All goals</a></p>
-      <h1 id="submit-title" class="view-title">Submit</h1>
-      <p class="view-lead">Suggest a physics question to work on, or a general direction for how the work should be done. A maintainer reads every submission before it is added.</p>
-      <div class="human-written" role="note">
-        <p><strong>Everything you submit here should be human written; do not use an AI.</strong> Think of it as the “prompt” you would give to the AI: this is the input we will run the AI on.</p>
-      </div>
-      <p id="submit-closed" class="muted" hidden></p>
-      <form id="submit-form" class="form" hidden>
-        <fieldset class="kind">
-          <legend>What are you submitting?</legend>
-          <label><input type="radio" name="kind" value="question" checked> A question <span class="muted">— a physics result to establish, which becomes a goal</span></label>
-          <label><input type="radio" name="kind" value="direction"> A direction <span class="muted">— general guidance for all the work</span></label>
-          <label><input type="radio" name="kind" value="paper"> A paper <span class="muted">— an arXiv paper whose results should be linked to the library</span></label>
-        </fieldset>
-        <label data-for-kind="question direction">Title <input name="title" maxlength="150" required></label>
-        <label data-for-kind="paper" hidden>arXiv ID or link <input name="arxiv" maxlength="100" placeholder="2101.01234 or https://arxiv.org/abs/2101.01234" disabled required></label>
-        <label><span id="text-label">Description</span> <textarea name="text" rows="10" maxlength="10000" required placeholder="For a question: state what should be established, the assumptions, and any sources. For a direction: say what should be done, and why."></textarea></label>
-        <div><button class="button primary" type="submit">Submit for approval</button></div>
-      </form>
-    </section>
-
     <section data-view="mine" hidden aria-labelledby="mine-title">
       <p><a class="text-button" href="#goals">← All goals</a></p>
       <h1 id="mine-title" class="view-title">My submissions</h1>
@@ -361,6 +339,33 @@
     </li>
   </template>
 
+  <dialog id="submit-dialog" aria-labelledby="submit-title">
+    <div class="dialog-heading">
+      <h2 id="submit-title">Submit</h2>
+      <button type="button" class="text-button" data-close-submit aria-label="Close">✕</button>
+    </div>
+    <p>Suggest a physics question to work on, or a general direction for how the work should be done. A maintainer reads every submission before it is added.</p>
+    <div class="human-written" role="note">
+      <p><strong>Everything you submit here should be human written; do not use an AI.</strong> Think of it as the “prompt” you would give to the AI: this is the input we will run the AI on.</p>
+    </div>
+    <p id="submit-closed" hidden></p>
+    <form id="submit-form" hidden>
+      <fieldset class="proposal-facet">
+        <legend>What are you submitting?</legend>
+        <div class="site-filter-bar"><div class="site-filter-row">
+          <label class="proposal-chip" data-help="a physics result to establish, which becomes a goal"><input type="radio" name="kind" value="question" checked><span class="filter-chip">A question</span></label>
+          <label class="proposal-chip" data-help="general guidance for all the work"><input type="radio" name="kind" value="direction"><span class="filter-chip">A direction</span></label>
+          <label class="proposal-chip" data-help="an arXiv paper whose results should be linked to the library"><input type="radio" name="kind" value="paper"><span class="filter-chip">A paper</span></label>
+        </div></div>
+        <p class="proposal-help" id="kind-help"></p>
+      </fieldset>
+      <label data-for-kind="question direction">Title <input name="title" maxlength="150" required></label>
+      <label data-for-kind="paper" hidden>arXiv ID or link <input name="arxiv" maxlength="100" placeholder="2101.01234 or https://arxiv.org/abs/2101.01234" disabled required></label>
+      <label><span id="text-label">Description</span> <textarea name="text" rows="6" maxlength="10000" required placeholder="For a question: state what should be established, the assumptions, and any sources. For a direction: say what should be done, and why."></textarea></label>
+      <div class="proposal-actions"><button class="button primary" type="submit">Submit for approval</button></div>
+      <p id="submit-status" role="status" hidden></p>
+    </form>
+  </dialog>
   <template id="goal-row-template">
     <article class="goal-row">
       <h3></h3>

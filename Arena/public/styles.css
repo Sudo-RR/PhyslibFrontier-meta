@@ -163,6 +163,30 @@ html { scroll-padding-top: 66px; }
 .form .kind legend { margin-bottom: 8px; font-weight: 550; }
 .form .kind label { display: block; font-weight: 400; }
 
+/* ---- Submit: a form over the Goals page ------------------------------ */
+dialog { width: min(540px, calc(100% - 24px)); max-height: calc(100% - 32px); color: var(--foreground); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; overflow: auto; }
+dialog::backdrop { background: rgb(0 0 0 / .38); }
+dialog [hidden] { display: none; }
+.dialog-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+dialog h2 { margin: 0; font-size: 22px; letter-spacing: -.04em; }
+dialog p { color: var(--muted); font-size: .8125rem; margin: 7px 0; }
+dialog label { display: block; margin-top: 8px; font-size: .8125rem; }
+dialog input, dialog textarea { display: block; width: 100%; margin-top: 4px; }
+dialog .human-written { margin: 12px 0; }
+dialog .human-written p { color: var(--foreground); }
+.proposal-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: 8px; }
+#submit-form > :is(.proposal-actions, .proposal-facet) { margin-top: .875rem; }
+.proposal-facet { min-width: 0; margin-inline: 0; padding: 0; border: 0; }
+.proposal-facet legend { padding: 0; margin-bottom: .375rem; font-size: .8125rem; }
+.proposal-facet .proposal-chip { position: relative; display: block; margin: 0; cursor: pointer; }
+.proposal-chip input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; }
+.proposal-chip .filter-chip { display: inline-flex; }
+.proposal-chip:hover .filter-chip { background: var(--filter-hover); }
+.proposal-chip input:checked + .filter-chip { border-color: var(--accent); background: var(--accent); color: var(--accent-foreground); }
+.proposal-chip input:focus-visible + .filter-chip { outline: 2px solid var(--accent); outline-offset: 2px; }
+.proposal-help { margin: .5rem 0 0; color: var(--muted); font-size: .75rem; line-height: 1.5; }
+#submit-status { color: var(--foreground); }
+
 /* ---- Submit: written by people ------------------------------------- */
 .human-written { max-width: 75ch; margin: 0 0 24px; padding: 12px 16px; border-left: 3px solid var(--warning);
   border-radius: var(--radius); background: color-mix(in srgb, var(--warning) 8%, var(--surface)); }
