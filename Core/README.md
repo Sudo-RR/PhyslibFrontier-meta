@@ -7,7 +7,7 @@ The Core server is a [Gerrit](https://www.gerritcodereview.com/) server. It host
 | [`gerrit.config`](gerrit.config) | Server settings: address, GitHub sign-in, ports. |
 | [`project.config`](project.config) | Who may upload, vote and merge, and the votes a change needs. |
 | [`setup/`](setup) | Applies the two files above to Gerrit. Run by [`server/setup`](server/setup). |
-| [`setup/theme/`](setup/theme) | PhyslibFrontier's look for Gerrit: [`physlib-frontier.js`](setup/theme/physlib-frontier.js) sets the Physlib colours and fonts, the "Physlib FRONTIER" wordmark and the "experimental" notice; [`fonts/`](setup/theme/fonts) holds the Geist fonts it uses (SIL Open Font License). |
+| [`setup/theme/`](setup/theme) | PhyslibFrontier's look for Gerrit: [`physlib-frontier.js`](setup/theme/physlib-frontier.js) sets the Physlib colours and fonts, the "Physlib FRONTIER" wordmark and the "experimental" notice, and suggests a name and a 180-day lifetime in the HTTP Credentials token form; [`fonts/`](setup/theme/fonts) holds the Geist fonts it uses (SIL Open Font License). |
 | [`server/`](server) | Runs the Core on a server and keeps it updated from `main`. [`server/README.md`](server/README.md) has the instructions. |
 | [`initial-setup`](initial-setup) | A local trial of the Core on your own machine. |
 | [`status/`](status) | The public status page. |

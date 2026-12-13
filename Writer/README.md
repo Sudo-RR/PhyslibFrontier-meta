@@ -14,7 +14,7 @@ physlib-frontier work --loop
 **You need:**
 - [uv](https://docs.astral.sh/uv/getting-started/installation/), git, and Docker running (Docker Desktop on macOS and Windows).
 - [Claude Code](https://claude.com/claude-code), signed in to your Claude subscription: `claude auth login`.
-- An account on the Core server: sign in at https://frontier.physlib.io/ with GitHub, then generate an HTTP password under **Settings → HTTP Credentials**. The first run asks for your username and that password, then builds the sandbox (a few minutes, once).
+- An account on the Core server: sign in at https://frontier.physlib.io/ with GitHub, then make a token under **Settings → HTTP Credentials**: the form suggests a name (`writer`) and a lifetime (180 days), so just click **Generate** and copy it. The first run asks for your username and that token, then builds the sandbox (a few minutes, once).
 
 **It keeps itself up to date.** `physlib-frontier` is only a launcher: it keeps a clone of this repository in `~/.physlib-frontier` and brings it up to date from `main` before every run and every round of `--loop`, the same way the Core, Arena and reviewer servers update themselves. So the writer, its tasks and the reviewers' rules it works to are always the latest. Updates are fast-forward only: if you edit files in the clone, or `main` is rewritten, it says so and changes nothing.
 

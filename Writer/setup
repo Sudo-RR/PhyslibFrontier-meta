@@ -42,6 +42,9 @@ case "$REPLACE" in
 esac
 
 say() { printf '\n==> %s\n' "$*"; }
+# If setup stops for any reason (an error, or Ctrl-C), say how to carry on.
+# Running it again keeps everything already done and asks only for what's missing.
+trap 'status=$?; if [ "$status" -ne 0 ]; then printf "\nSetup did not finish. Run it again to carry on: physlib-frontier setup (or ./Writer/setup from a clone).\nIt keeps what is already done. To start again from scratch, delete %s first.\n" "$ENV_FILE" >&2; fi' EXIT
 die() { printf 'Error: %s\n' "$*" >&2; exit 1; }
 
 say "Checking this computer"
@@ -91,12 +94,31 @@ if [ "$REFRESH" = yes ]; then
   exit 0
 fi
 
+# The settings file holds KEY="value" lines. It is read, never run, so a value
+# with spaces (such as a name) can't break it; files from earlier versions
+# wrote values without quotes, and those are read too.
+read_settings() {
+  local line key value quoted='^"(.*)"$'
+  while IFS= read -r line || [ -n "$line" ]; do
+    [[ "$line" =~ ^(GERRIT_USER|GIT_NAME|GIT_EMAIL)=(.*)$ ]] || continue
+    key="${BASH_REMATCH[1]}"
+    value="${BASH_REMATCH[2]}"
+    if [[ "$value" =~ $quoted ]]; then
+      value="$(printf '%s' "${BASH_REMATCH[1]}" | sed 's/\\\(.\)/\1/g')"
+    fi
+    printf -v "$key" '%s' "$value"
+  done < "$ENV_FILE"
+}
+# A value for the settings file: in double quotes, with \ " $ and ` escaped.
+env_quote() {
+  local s="$1"
+  s="${s//\\/\\\\}"; s="${s//\"/\\\"}"; s="${s//\$/\\\$}"; s="${s//\`/\\\`}"
+  printf '"%s"' "$s"
+}
+
 say "Your settings"
 if [ -f "$ENV_FILE" ]; then
-  set -a
-  # shellcheck disable=SC1090
-  . "$ENV_FILE"
-  set +a
+  read_settings
 fi
 CORE_URL="$(sed -n '/^\[core\]/,/^\[/{s/^url *= *"\(.*\)"/\1/p;}' "$WRITER_DIR/writer.toml")"
 CORE_URL="${CORE_URL%/}/"
@@ -109,9 +131,9 @@ if [ -z "${GERRIT_USER:-}" ] || [ -z "${GIT_NAME:-}" ] || [ -z "${GIT_EMAIL:-}" 
   GIT_EMAIL="$(ask "Your email, as registered on $CORE_URL" "${GIT_EMAIL:-$(git config --global user.email || true)}")"
   cat > "$ENV_FILE" <<EOF
 # Settings for ./Writer/write. Nothing here is secret: the secrets are in secrets/.
-GERRIT_USER=$GERRIT_USER
-GIT_NAME=$GIT_NAME
-GIT_EMAIL=$GIT_EMAIL
+GERRIT_USER=$(env_quote "$GERRIT_USER")
+GIT_NAME=$(env_quote "$GIT_NAME")
+GIT_EMAIL=$(env_quote "$GIT_EMAIL")
 EOF
 fi
 echo "Uploading as $GERRIT_USER, committing as $GIT_NAME <$GIT_EMAIL>."
@@ -123,7 +145,7 @@ store_secret() {
   [ -t 0 ] || die "No terminal to ask for $name. Run this script interactively."
   case "$name" in
     anthropic-api-key) echo "Your Anthropic API key. The agent's usage is billed to it, so give it a spend limit." ;;
-    gerrit-http-password) echo "Your Gerrit HTTP password: at ${CORE_URL}settings/#HTTPCredentials, generate a new password." ;;
+    gerrit-http-password) echo "Your Gerrit HTTP password: at ${CORE_URL}settings/#HTTPCredentials, click Generate (the form suggests a name and a 180-day lifetime) and copy the token." ;;
   esac
   read -r -s -p "  Paste it (it won't be shown): " value; echo
   [ -n "$value" ] || die "$name can't be empty."

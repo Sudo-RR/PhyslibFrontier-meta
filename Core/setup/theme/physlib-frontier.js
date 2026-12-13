@@ -164,6 +164,36 @@ class PhyslibExperimentalBanner extends HTMLElement {
   }
 }
 
+// Settings > HTTP Credentials: suggest a token name and a lifetime, so a token
+// isn't made without an expiry by accident, and the name is one Gerrit accepts
+// (a letter, then letters, numbers, - or _). Both fields stay editable. The
+// form is Gerrit's own gr-auth-token element; its newTokenId and newLifetime
+// properties are the two text fields.
+const TOKEN_NAME = 'writer';
+const TOKEN_LIFETIME = '180d';
+
+function suggestTokenDefaults(form) {
+  const taken = new Set((Array.isArray(form.tokens) ? form.tokens : []).map(token => token.id));
+  const name = form.newTokenId || '';
+  if (!name || (name.startsWith(TOKEN_NAME) && taken.has(name))) {
+    let suggestion = TOKEN_NAME;
+    for (let n = 2; taken.has(suggestion); n++) suggestion = `${TOKEN_NAME}-${n}`;
+    form.newTokenId = suggestion;
+  }
+  if (!form.newLifetime) form.newLifetime = TOKEN_LIFETIME;
+}
+
+customElements.whenDefined('gr-auth-token').then(() => {
+  const AuthToken = customElements.get('gr-auth-token');
+  const updated = AuthToken.prototype.updated;
+  // The token list loads when the page opens and again after each new token:
+  // fill in the suggestions then, without overriding what someone typed.
+  AuthToken.prototype.updated = function (changed) {
+    if (updated) updated.call(this, changed);
+    if (changed.has('tokens')) suggestTokenDefaults(this);
+  };
+});
+
 customElements.define('physlib-frontier-wordmark', PhyslibFrontierWordmark);
 customElements.define('physlib-experimental-banner', PhyslibExperimentalBanner);
 addThemeStyle();
