@@ -127,18 +127,25 @@ async function showGoalSide() {
       .map((change) => ({ title: change.subject, href: change.url, note: `${change.author} · ${change.status_text}` }));
   }
   $("#goal-side-stages").replaceChildren(...STAGES.filter((stage) => entries[stage.status]).map((stage) => {
-    const section = element("section", undefined, "side-stage");
-    const heading = element("h2", stage.label);
-    heading.append(element("span", String(entries[stage.status].length)));
+    const items = entries[stage.status];
+    const section = element("section", undefined, `side-stage status-${stage.status}`);
+    const heading = element("h3", stage.label);
+    heading.append(element("span", String(items.length), "goal-side-count"));
+    section.append(heading);
+    // An empty stage is one line; its explanation is on the Activity page.
+    if (!items.length) {
+      section.classList.add("side-stage-empty");
+      return section;
+    }
     const list = element("ul");
-    list.append(...entries[stage.status].map(({ title, href, note }) => {
+    list.append(...items.map(({ title, href, note }) => {
       const item = element("li");
       item.append(href ? link(title, href) : element("span", title));
-      if (note) item.append(element("small", note));
+      // "Sent back: Code review" under a "Sent back" heading only needs the reason.
+      if (note) item.append(element("small", note.replace(`${stage.label}: `, "")));
       return item;
     }));
-    if (!entries[stage.status].length) list.append(element("li", stage.hint, "muted"));
-    section.append(heading, list);
+    section.append(list);
     return section;
   }));
 }
@@ -307,11 +314,11 @@ function showSubmit() {
   const form = $("#submit-form");
   if (!state.submissions_open) {
     closed.textContent = "Submissions are closed on this Arena for now.";
-  } else if (!state.user) {
-    closed.textContent = "Sign in with GitHub to submit a question, a direction or a paper.";
   }
-  closed.hidden = Boolean(state.submissions_open && state.user);
-  form.hidden = !closed.hidden;
+  const signedOut = state.submissions_open && !state.user;
+  closed.hidden = state.submissions_open;
+  $("#submit-sign-in").hidden = !signedOut;
+  form.hidden = !(state.submissions_open && state.user);
   $("#submit-status").hidden = true;
   // The form opens over the Goals page, which is where a submission ends up.
   const dialog = $("#submit-dialog");
@@ -682,7 +689,8 @@ async function start() {
     if (typeof href === "string" && /^https?:\/\//.test(href)) node.href = href;
   }
   $("#sign-in").hidden = Boolean(user) || !state.sign_in;
-  $("#sign-in").href = `/auth/github/start?return=${encodeURIComponent(location.hash || "#goals")}`;
+  const start = `/auth/github/start?return=${encodeURIComponent(location.hash || "#goals")}`;
+  for (const a of document.querySelectorAll("#sign-in, #github-sign-in, [data-sign-in]")) a.href = start;
   $("#account").hidden = !user;
   $("#sign-out").hidden = !state.sign_in;
   if (user) $("#sign-out").title = `Signed in as @${user.login}`;
@@ -693,3 +701,13 @@ async function start() {
 }
 
 start();
+
+// Sign in: say what the GitHub account is for before leaving for GitHub.
+for (const opener of document.querySelectorAll("#sign-in, [data-sign-in]")) {
+  opener.addEventListener("click", (event) => {
+    event.preventDefault();
+    if ($("#submit-dialog").open) $("#submit-dialog").close();
+    $("#access-dialog").showModal();
+  });
+}
+$("[data-close-access]").addEventListener("click", () => $("#access-dialog").close());
