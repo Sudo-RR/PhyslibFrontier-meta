@@ -108,7 +108,7 @@ function facets(body) {
   return { summary: kept.join("\n").trim(), tags };
 }
 
-function goalRow({ kind, item, title, href, more, credit, summary, tags, status, activity = [] }, votes) {
+function goalRow({ kind, item, title, href, more, credit, summary, tags, status, statusKey, activity = [] }, votes) {
   const node = $("#goal-row-template").content.firstElementChild.cloneNode(true);
   const score = node.querySelector(".vote-score");
   const buttons = [...node.querySelectorAll(".vote-button")];
@@ -220,6 +220,8 @@ function goalRow({ kind, item, title, href, more, credit, summary, tags, status,
   showCount(votes.comments[item] || 0);
   node.querySelector(".goal-activity-text").replaceWith(count, ...activity.map((fact) => element("span", fact)));
   node.dataset.search = [title, summary, credit, status, ...activity, ...tags].join(" ").toLowerCase();
+  node.dataset.status = statusKey || status || "";
+  node.dataset.tags = tags.join("|");
   return node;
 }
 
@@ -264,13 +266,27 @@ function filterGoalRows() {
   const rows = [...document.querySelectorAll("#goal-list .goal-row")];
   let shown = 0;
   for (const row of rows) {
-    row.hidden = !words.every((word) => row.dataset.search.includes(word));
+    const chosen = (facet) => [...document.querySelectorAll(`#goal-filters [data-facet="${facet}"][aria-pressed="true"]`)].map((chip) => chip.value);
+    const status = chosen("status");
+    const folder = chosen("folder");
+    row.hidden = !words.every((word) => row.dataset.search.includes(word))
+      || (status.length > 0 && !status.includes(row.dataset.status))
+      || (folder.length > 0 && !folder.some((name) => row.dataset.tags.split("|").includes(name)));
     if (!row.hidden) shown++;
   }
   $("#goal-count").textContent = rows.length ? `${shown} ${shown === 1 ? "ticket" : "tickets"}` : "";
 }
 
+// How the list is sorted: by comments, by upvotes or by date, most first unless switched.
+const goalOrder = { by: "upvotes", direction: 1, only: undefined };
+function sortValue(entry, votes) {
+  if (goalOrder.by === "comments") return votes.comments[entry.item] || 0;
+  if (goalOrder.by === "recent") return Date.parse(/\d{4}-\d{2}-\d{2}/.exec(entry.credit || "")?.[0] || "") || 0;
+  return votes.votes[entry.item] || 0;
+}
+
 async function showGoals(only) {
+  goalOrder.only = only;
   const kind = KIND_OF_HASH[only];
   const list = $("#goal-list");
   showGoalSide().catch(() => {});
@@ -300,6 +316,7 @@ async function showGoals(only) {
       summary: paper.abstract,
       tags: [],
       status: paper.links ? `${paper.links} result${paper.links === 1 ? "" : "s"}` : "no results linked yet",
+      statusKey: paper.links ? "results linked" : "no results linked yet",
       activity: [paperByline(paper)],
       more: { heading: "Results", label: "View the paper and its results",
               text: paper.links ? relationCounts(paper.relations) : "no results linked yet" },
@@ -310,8 +327,8 @@ async function showGoals(only) {
   }
   const shown = Object.entries(items).filter(([name]) => !kind || name === kind)
     .flatMap(([name, entries]) => entries.map((entry) => ({ ...entry, kind: KIND_TAG[name] })))
-    // Most upvoted first; entries with the same count keep their order.
-    .sort((a, b) => (votes.votes[b.item] || 0) - (votes.votes[a.item] || 0))
+    // Sorted as the reader chose; entries that tie keep their order.
+    .sort((a, b) => goalOrder.direction * (sortValue(b, votes) - sortValue(a, votes)))
     .map((entry) => goalRow(entry, votes));
   $("#goals-lead").textContent = LEAD[kind || "all"];
   list.replaceChildren(...shown);
@@ -854,3 +871,26 @@ for (const item of document.querySelectorAll(".about-layout .site-sidebar-link")
     item.setAttribute("aria-current", "location");
   });
 }
+
+// Goals: the status and folder chips narrow the list; the sort menu and its arrow reorder it.
+for (const chip of document.querySelectorAll("#goal-filters [data-facet]")) {
+  chip.addEventListener("click", () => {
+    chip.setAttribute("aria-pressed", String(chip.getAttribute("aria-pressed") !== "true"));
+    filterGoalRows();
+  });
+}
+for (const choice of document.querySelectorAll("#ticket-sort [data-sort]")) {
+  choice.addEventListener("click", () => {
+    goalOrder.by = choice.dataset.sort;
+    for (const other of document.querySelectorAll("#ticket-sort [data-sort]")) other.removeAttribute("aria-current");
+    choice.setAttribute("aria-current", "true");
+    $("#ticket-sort summary").textContent = choice.textContent;
+    $("#ticket-sort").open = false;
+    showGoals(goalOrder.only).catch((error) => notice(error.message));
+  });
+}
+$("#ticket-sort-direction").addEventListener("click", (event) => {
+  goalOrder.direction *= -1;
+  event.currentTarget.textContent = goalOrder.direction === 1 ? "↓" : "↑";
+  showGoals(goalOrder.only).catch((error) => notice(error.message));
+});

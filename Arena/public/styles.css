@@ -467,6 +467,79 @@ a.arena-profile:hover { text-decoration: underline; }
 .team-contributor { gap: .375rem; text-decoration: none; }
 
 .arena-guide h3.about-subheading { margin: 0 0 .75rem; color: var(--muted); font-size: .6875rem; line-height: 1.5; }
+
+/* ---- Goals filters and sorting: copied from physlib-arena.com ---------- */
+.site-disclosure, .site-back { display: inline-flex; align-items: center; gap: 6px; }
+.site-disclosure { cursor: pointer; list-style: none; }
+.site-disclosure::-webkit-details-marker { display: none; }
+details[open] > .site-disclosure > .site-chevron { transform: rotate(90deg); }
+.article-sort[open] > .site-disclosure > .site-chevron, .agent-choice-trigger[aria-expanded="true"] > .site-chevron { transform: rotate(-90deg); }
+.site-page-tabs a, .site-filter-tabs label { border-block: 2px solid transparent; }
+.site-page-tabs a[aria-current], .site-filter-tabs input:checked + label { border-bottom-color: var(--accent); }
+
+/* Physics & Prompts filter group selector, using the Arena theme. */
+
+.site-filter-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; }
+.site-filter-tabs .filter-group-radio { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+.site-filter-tabs label { display: inline-flex; align-items: center; min-height: 24px; color: var(--muted); font-size: .75rem; line-height: 1.4; white-space: nowrap; cursor: pointer; }
+.site-filter-tabs label:hover, .site-filter-tabs input:checked + label { color: var(--accent); }
+.site-filter-tabs input:checked + label { text-shadow: 0 0 .6px currentColor; }
+.site-filter-tabs input:focus-visible + label { text-decoration: underline; text-underline-offset: 3px; }
+
+.article-sort { position: relative; color: var(--muted); font-size: .75rem; }
+.article-sort > summary { white-space: nowrap; }
+.article-sort-menu {
+  position: absolute;
+  z-index: 5;
+  inset: 100% 0 auto auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 130px;
+  padding: 4px 0;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: var(--shadow-popover);
+}
+.article-sort-menu button {
+  padding: 6px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  line-height: 1.4;
+  text-align: start;
+  white-space: nowrap;
+}
+.article-sort-menu button:hover { background: var(--surface-secondary); color: var(--accent); }
+.article-sort-menu button[aria-current="true"] { color: var(--accent); text-shadow: 0 0 .6px currentColor; }
+.article-sort-menu button:focus-visible { outline-offset: -2px; }
+#goal-filters { min-width: 0; align-self: end; row-gap: .875rem; }
+#goal-filters .goal-filter-group { grid-area: 1 / 1; align-self: end; visibility: hidden; }
+#goal-filters:has(#filter-by-types:checked) #type-filters,
+#goal-filters:has(#filter-by-fields:checked) #question-fields,
+#goal-filters:has(#filter-by-folders:checked) #folder-filters,
+#goal-filters:has(#filter-by-status:checked) #status-filters { visibility: visible; }
+#goal-filters .goal-filter-controls { grid-area: 2 / 1; }
+.goal-filter-controls { display: flex; align-items: end; flex-wrap: wrap; gap: .25rem 1rem; }
+.ticket-order { display: inline-flex; align-items: center; gap: 2px; }
+.ticket-order summary { min-height: 26px; }
+.ticket-order summary:is(:hover, :focus-visible), .ticket-order details[open] summary { color: var(--accent); }
+.ticket-order .site-arrow { width: 26px; min-height: 26px; color: var(--muted); }
+@media (min-width: 48rem) {
+  .goal-filter-controls, #goal-filters .site-filter-row { justify-content: flex-end; }
+}
+@media (max-width: 47.99rem) {
+  .goal-filter-controls, .goal-filter-controls .site-filter-tabs { column-gap: .375rem; }
+  .goal-filter-controls { flex-wrap: wrap-reverse; }
+  .ticket-order { margin-inline-start: auto; }
+}
+@media (max-width: 23rem) {
+  .goal-filter-controls { flex-direction: column-reverse; align-items: stretch; }
+  .goal-filter-controls .site-filter-tabs { column-gap: .75rem; }
+
+.arena-intro > #goal-filters { flex: 1 1 22rem; max-width: 36rem; }
+.arena-intro > #goal-filters .goal-filter-group { justify-content: flex-end; }
+.arena-intro > div:first-child { flex: 1 1 18rem; }
 .direction-list { display: grid; gap: 1rem; margin: .5rem 0 1rem; padding: 0; list-style: none; }
 .direction-list:empty { display: none; }
 .comment-byline { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; color: var(--muted); font-size: .75rem; }
