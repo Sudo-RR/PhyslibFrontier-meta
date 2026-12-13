@@ -407,28 +407,33 @@
   <dialog id="submit-dialog" aria-labelledby="submit-title">
     <div class="dialog-heading">
       <h2 id="submit-title">propose a ticket</h2>
-      <button type="button" class="text-button" data-close-submit aria-label="Close">✕</button>
+      <button type="button" class="text-button" data-close-submit aria-label="Close ticket draft">✕</button>
     </div>
-    <p>Suggest a physics question to work on, or a general direction for how the work should be done. A maintainer reads every submission before it is added.</p>
-    <div class="human-written" role="note">
-      <p><strong>Everything you submit here should be human written; do not use an AI.</strong> Think of it as the “prompt” you would give to the AI: this is the input we will run the AI on.</p>
-    </div>
-    <p id="submit-closed" hidden></p>
-    <p class="sign-in-note" id="submit-sign-in" hidden><a href="/auth/github/start" data-sign-in>Sign in with GitHub</a> to submit a question, a direction or a paper.</p>
-    <form id="submit-form" hidden>
+    <form id="submit-form">
+      <label data-for-kind="question direction">Ticket title <input name="title" maxlength="150" required autofocus></label>
+      <label data-for-kind="paper" hidden>arXiv ID or link <input name="arxiv" maxlength="100" placeholder="2101.01234 or https://arxiv.org/abs/2101.01234" disabled required></label>
       <fieldset class="proposal-facet">
-        <legend>What are you submitting?</legend>
-        <div class="site-filter-bar"><div class="site-filter-row">
-          <label class="proposal-chip" data-help="a physics result to establish, which becomes a goal"><input type="radio" name="kind" value="question" checked><span class="filter-chip">question</span></label>
-          <label class="proposal-chip" data-help="general guidance for all the work"><input type="radio" name="kind" value="direction"><span class="filter-chip">direction</span></label>
-          <label class="proposal-chip" data-help="an arXiv paper whose results should be linked to the library"><input type="radio" name="kind" value="paper"><span class="filter-chip">paper</span></label>
-        </div></div>
+        <legend>Goal type</legend>
+        <div class="site-filter-row">
+          <label class="proposal-chip" data-help="A question is a physics result to establish, which becomes a goal."><input type="radio" name="kind" value="question" checked><span class="filter-chip">goals</span></label>
+          <label class="proposal-chip" data-help="A direction is general guidance for all the work."><input type="radio" name="kind" value="direction"><span class="filter-chip">directions</span></label>
+          <label class="proposal-chip" data-help="A paper is an arXiv paper whose results should be linked to the library."><input type="radio" name="kind" value="paper"><span class="filter-chip">papers</span></label>
+        </div>
         <p class="proposal-help" id="kind-help"></p>
       </fieldset>
-      <label data-for-kind="question direction">Title <input name="title" maxlength="150" required></label>
-      <label data-for-kind="paper" hidden>arXiv ID or link <input name="arxiv" maxlength="100" placeholder="2101.01234 or https://arxiv.org/abs/2101.01234" disabled required></label>
-      <label><span id="text-label">Description</span> <textarea name="text" rows="6" maxlength="10000" required placeholder="For a question: state what should be established, the assumptions, and any sources. For a direction: say what should be done, and why."></textarea></label>
-      <div class="proposal-actions"><button class="button primary" type="submit">Submit for approval</button></div>
+      <fieldset class="proposal-facet">
+        <legend>Subfield</legend>
+        <div class="site-filter-row"><label class="proposal-chip"><input type="checkbox" name="subject" value="astro-ph"><span class="filter-chip">astro-ph</span></label><label class="proposal-chip"><input type="checkbox" name="subject" value="cond-mat"><span class="filter-chip">cond-mat</span></label><label class="proposal-chip"><input type="checkbox" name="subject" value="gr-qc"><span class="filter-chip">gr-qc</span></label><label class="proposal-chip"><input type="checkbox" name="subject" value="hep-ph"><span class="filter-chip">hep-ph</span></label><label class="proposal-chip"><input type="checkbox" name="subject" value="hep-th"><span class="filter-chip">hep-th</span></label><label class="proposal-chip"><input type="checkbox" name="subject" value="quant-ph"><span class="filter-chip">quant-ph</span></label><label class="proposal-chip"><input type="checkbox" name="subject" value="hep-lat"><span class="filter-chip">hep-lat</span></label><label class="proposal-chip"><input type="checkbox" name="subject" value="math-ph"><span class="filter-chip">math-ph</span></label><label class="proposal-chip"><input type="checkbox" name="subject" value="nucl-th"><span class="filter-chip">nucl-th</span></label><label class="proposal-chip"><input type="checkbox" name="subject" value="physics"><span class="filter-chip">physics</span></label></div>
+      </fieldset>
+      <label id="proposal-description-label" for="proposal-description"><span id="text-label">Proposal</span></label>
+      <textarea id="proposal-description" name="text" maxlength="9000" rows="4" required placeholder="Two to four plain sentences: the setup, the assumptions that matter, and what you want shown."></textarea>
+      <p class="proposal-help">Everything you submit here should be human written; do not use an AI. A maintainer reads every submission before it is added.</p>
+      <label data-reference>Reference link <span class="optional-note">optional</span> <input name="reference" type="url" maxlength="500" pattern="https://.*" placeholder="https://… a paper, a library or a page to start from"></label>
+      <div class="proposal-actions">
+        <p class="sign-in-note" id="submit-sign-in" hidden><button type="button" class="text-button" data-sign-in>Sign in with GitHub</button> to propose a ticket.</p>
+        <p class="sign-in-note" id="submit-closed" hidden></p>
+        <button class="button button--blue-dark" type="submit">Post proposal</button>
+      </div>
       <p id="submit-status" role="status" hidden></p>
     </form>
   </dialog>
