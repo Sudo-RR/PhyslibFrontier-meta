@@ -819,3 +819,11 @@ for (const opener of document.querySelectorAll("#sign-in, [data-sign-in]")) {
   });
 }
 $("[data-close-access]").addEventListener("click", () => $("#access-dialog").close());
+
+// About: mark the section the reader chose in the list beside the text.
+for (const item of document.querySelectorAll(".about-layout .site-sidebar-link")) {
+  item.addEventListener("click", () => {
+    for (const other of document.querySelectorAll(".about-layout .site-sidebar-link")) other.removeAttribute("aria-current");
+    item.setAttribute("aria-current", "location");
+  });
+}
