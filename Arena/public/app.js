@@ -313,7 +313,7 @@ function filterGoalRows() {
 }
 
 // How the list is sorted: by comments, by upvotes or by date, most first unless switched.
-const goalOrder = { by: "upvotes", direction: 1, only: undefined };
+const goalOrder = { by: "comments", direction: 1, only: undefined };
 function sortValue(entry, votes) {
   if (goalOrder.by === "comments") return votes.comments[entry.item] || 0;
   if (goalOrder.by === "recent") return Date.parse(/\d{4}-\d{2}-\d{2}/.exec(entry.credit || "")?.[0] || "") || 0;
