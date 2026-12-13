@@ -1,0 +1,65 @@
+# Fork-only validation; remove this workflow before preparing an upstream PR.
+name: Status dashboard development
+on:
+  push:
+    branches: [feat/status-pipeline-statistics]
+permissions:
+  contents: read
+concurrency:
+  group: status-dashboard-development
+  cancel-in-progress: true
+jobs:
+  tests:
+    if: github.repository == 'Sudo-RR/PhyslibFrontier-meta'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Unit tests from committed checkout
+        run: python3 -m unittest discover -s Core/status -v
+      - name: Build the real status container
+        run: docker build -t frontier-status-dev Core/status
+      - name: Run container against a deterministic local Gerrit fixture
+        run: |
+          set -eu
+          mkdir -p validation
+          python3 Core/status/dev/fixture.py >validation/fixture.log 2>&1 &
+          fixture_pid=$!
+          trap 'docker logs frontier-status-dev >validation/container.log 2>&1 || true; docker rm -f frontier-status-dev >/dev/null 2>&1 || true; kill "$fixture_pid" 2>/dev/null || true' EXIT
+          docker run -d --name frontier-status-dev --network host \
+            -e GERRIT_URL=http://127.0.0.1:18080 \
+            -e PUBLIC_URL=http://127.0.0.1:18080 \
+            -e DISK_PATH=/tmp frontier-status-dev
+          python3 Core/status/dev/check_http.py
+          if command -v google-chrome >/dev/null; then
+            for layout in desktop:1440,1800 mobile:390,1600; do
+              IFS=: read -r name size <<< "$layout"
+              timeout 30 google-chrome --headless --no-sandbox --disable-dev-shm-usage \
+                --disable-gpu --window-size="$size" \
+                --screenshot="$PWD/validation/$name.png" http://127.0.0.1:8000/status \
+                >"validation/chrome-$name.log" 2>&1 || echo "::warning::Screenshot failed: $name"
+            done
+          else
+            echo "::warning::Chrome unavailable; HTML snapshot retained."
+          fi
+      - name: Upload fixture validation artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: status-fixture-validation
+          path: validation/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  public-gerrit:
+    if: github.repository == 'Sudo-RR/PhyslibFrontier-meta'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Probe public Gerrit schema and configured dependency pins
+        run: python3 Core/status/dev/probe.py
