@@ -19,6 +19,7 @@ Each handbook is the `.md` files in its folder, apart from `README.md`. To add a
 | --- | --- |
 | [`CopyrightAndAuthors.md`](Code-Handbook/CopyrightAndAuthors.md) | Replaces Physlib's: copyright and authors are always "Physlib Frontier Contributors" |
 | [`Task.md`](Code-Handbook/Task.md) | Added: the change names a task, makes real progress on it, and changes only what the task needs |
+| [`Location.md`](Code-Handbook/Location.md) | Added: each file goes where Physlib would put it, with `PhyslibFrontier/` in place of `Physlib/`; nothing directly in `PhyslibFrontier/` |
 
 ## Scores
 

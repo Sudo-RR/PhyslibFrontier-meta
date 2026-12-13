@@ -8,7 +8,7 @@ Judge the code against two documents:
 
 - **The Code handbook**, given to you above: Physlib's contribution handbook with PhyslibFrontier's own pages. The code review scores your change against every page of it, and every page must score 5.
 - **Physlib's review guidelines and checklist.** Read them first:
-  `cat .lake/packages/physlib/docs/ReviewGuidelines.md .lake/packages/physlib/docs/ReviewChecklist.md`
+  `cat .lake/packages/Physlib/docs/ReviewGuidelines.md .lake/packages/Physlib/docs/ReviewChecklist.md`
 
 Go through the checklist's levels for every definition and lemma in the part you chose:
 
@@ -20,7 +20,7 @@ Go through the checklist's levels for every definition and lemma in the part you
 
 ### What to do with each thing that falls short
 
-- **Already in Mathlib or Physlib:** delete PhyslibFrontier's version and use the upstream one everywhere. Search first, for example `grep -rn "name" .lake/packages/physlib/Physlib .lake/packages/mathlib/Mathlib`, and make sure the upstream result really says the same thing.
+- **Already in Mathlib or Physlib:** delete PhyslibFrontier's version and use the upstream one everywhere. Search first, for example `grep -rn "name" .lake/packages/Physlib/Physlib .lake/packages/mathlib/Mathlib`, and make sure the upstream result really says the same thing.
 - **Wrong abstraction, wrong use of type theory, too specific to be reusable, or not mainstream physics:** rewrite it properly if you can do that well in this change. Generalise it, restate it with the right types, drop unneeded hypotheses. Otherwise delete it.
 - **Wrong:** a definition that doesn't capture the physics it claims to, or a statement that doesn't say what its name and docstring say. Fix it if the fix is clear, otherwise delete it.
 - **In the wrong place, or badly named:** move or rename it, and update every use.
