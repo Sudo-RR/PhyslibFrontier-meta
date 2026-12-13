@@ -9,6 +9,7 @@ The Arena shares Physlib's typography, colours and footer. Keep it plain: one pa
 | [`public/index.html`](public/index.html) | The header, one `<section data-view="…">` per view, and Physlib's footer. |
 | [`public/app.js`](public/app.js) | Loads each view's data and shows it. |
 | [`public/physlib-navbar.js`](public/physlib-navbar.js) | The light/dark switch in the header. |
+| [`public/landing-ripple.js`](public/landing-ripple.js) | The landing page's grid: straight at rest, it ripples and shows 0s and 1s under the pointer. Still for touch and reduced motion. |
 
 Use `button primary` for the main action, `button` for others, and `text-button` for links that act like buttons.
 

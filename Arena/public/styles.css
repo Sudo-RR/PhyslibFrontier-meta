@@ -194,9 +194,14 @@ html { scroll-padding-top: 66px; }
   background-size: 32px 32px;
   mask-image: linear-gradient(100deg, transparent 42%, #000 100%);
 }
-.landing-hero h1 { max-width: 18ch; margin: 0; color: var(--wordmark-accent);
+/* The same grid on a canvas, which ripples under the pointer (landing-ripple.js). */
+.landing-hero:has(.landing-ripple:not([hidden]))::before { content: none; }
+.landing-ripple { position: absolute; z-index: -1; inset: 0; width: 100%; height: 100%; color: var(--accent); }
+/* The same colours as before, mixed with the page instead of see-through, so the ripple's digits stay behind the text. */
+.landing-hero h1 { max-width: 18ch; margin: 0; color: color-mix(in oklab, var(--accent) 60%, var(--background));
   font: 620 clamp(2rem, 5.5vw, 4.5rem)/1.06 var(--mono); letter-spacing: -.045em; text-wrap: balance; }
-.landing-hero p { max-width: 55ch; margin: 0; font-size: clamp(1rem, 1.85vw, 1.16rem); color: var(--muted); }
+.landing-hero p { max-width: 55ch; margin: 0; font-size: clamp(1rem, 1.85vw, 1.16rem); color: color-mix(in oklab, var(--foreground) 60%, var(--background)); }
+[data-theme="dark"] .landing-hero p { color: color-mix(in oklab, var(--foreground) 55%, var(--background)); }
 .landing-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
 .landing .run-writer { margin: 0; }
 

@@ -39,6 +39,7 @@ STATIC_FILES = {
     "/": "index.html",
     "/index.html": "index.html",
     "/app.js": "app.js",
+    "/landing-ripple.js": "landing-ripple.js",
     "/styles.css": "styles.css",
     "/physlib-theme.css": "physlib-theme.css",
     "/physlib-navbar.css": "physlib-navbar.css",
