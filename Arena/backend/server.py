@@ -198,8 +198,8 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
                     return self.json(HTTPStatus.NOT_FOUND, {"error": "No such goal."})
                 return self.json(HTTPStatus.OK, {**goal.public(), "files": core.goal_evidence(goal.id)})
             if path == "/api/votes":
-                return self.json(HTTPStatus.OK, {"votes": votes.counts(),
-                                                 "mine": votes.by_voter(user.login) if user else []})
+                return self.json(HTTPStatus.OK, {"votes": votes.scores(),
+                                                 "mine": votes.by_voter(user.login) if user else {}})
             if path == "/api/submissions/mine":
                 if not user:
                     return self.json(HTTPStatus.UNAUTHORIZED, {"error": "Sign in first."})
@@ -235,10 +235,11 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
                     item = payload.get("item")
                     if not isinstance(item, str) or item not in self.votable():
                         raise ValueError("No such entry.")
-                    if not isinstance(payload.get("on"), bool):
-                        raise ValueError("Say whether the vote is on or off.")
-                    return self.json(HTTPStatus.OK, {"item": item, "votes": votes.set(item, user.login, payload["on"]),
-                                                     "on": payload["on"]})
+                    value = payload.get("value")
+                    if isinstance(value, bool) or value not in (-1, 0, 1):
+                        raise ValueError("A vote is 1, -1 or 0.")
+                    return self.json(HTTPStatus.OK, {"item": item, "votes": votes.set(item, user.login, value),
+                                                     "value": value})
                 if path == "/api/submissions/decide":
                     if user.login not in maintainers:
                         return self.json(HTTPStatus.FORBIDDEN, {"error": "Only maintainers can decide."})

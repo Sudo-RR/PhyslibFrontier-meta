@@ -379,14 +379,16 @@
   </dialog>
   <template id="goal-row-template">
     <article class="goal-row">
-      <div class="goal-vote">
-        <button type="button" class="vote-button" aria-pressed="false" aria-label="Upvote">▲</button>
+      <div class="goal-vote" role="group">
+        <button type="button" class="vote-button" data-vote="1" aria-pressed="false" title="Upvote"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 10.5 8 5.5l5 5" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></button>
         <span class="vote-score">0</span>
+        <button type="button" class="vote-button" data-vote="-1" aria-pressed="false" title="Downvote"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 5.5 8 10.5l5-5" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></button>
       </div>
       <div class="goal-main">
         <h3></h3>
         <p class="goal-summary"></p>
-        <div class="goal-footer"><div class="goal-tags"></div><p class="goal-activity"></p></div>
+        <div class="goal-footer"><div class="goal-tags"></div><div class="goal-activity"><span class="filter-chip status-chip" hidden></span><span class="goal-activity-text"></span></div></div>
+        <div class="goal-details" hidden></div>
       </div>
     </article>
   </template>
