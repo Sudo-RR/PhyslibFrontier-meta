@@ -47,16 +47,16 @@ def table(headers, rows):
 
 def daily_chart(days):
     """Responsive SVG with an accessible table containing the exact observations."""
-    high = max(1, *(max(row["created"], row["merged"]) for row in days))
+    high = max(1, *(max(row["created"], row["merged"], row.get("abandoned", 0)) for row in days))
     step = 620 / max(1, len(days))
     paths = []
     for key, color, dash in (("created", "var(--ink)", ' stroke-dasharray="5 4"'),
-                             ("merged", "var(--ok)", "")):
-        points = " ".join(f'{46 + (i + .5) * step:.2f},{180 - 156 * row[key] / high:.2f}'
+                             ("merged", "var(--ok)", ""), ("abandoned", "var(--warn)", ' stroke-dasharray="2 4"')):
+        points = " ".join(f'{46 + (i + .5) * step:.2f},{180 - 156 * row.get(key, 0) / high:.2f}'
                           for i, row in enumerate(days))
         paths.append(f'<polyline points="{points}" fill="none" stroke="{color}" stroke-width="2.5"{dash}/>')
         if len(days) == 1:
-            paths.append(f'<circle cx="356" cy="{180 - 156 * days[0][key] / high:.2f}" r="3" fill="{color}"/>')
+            paths.append(f'<circle cx="356" cy="{180 - 156 * days[0].get(key, 0) / high:.2f}" r="3" fill="{color}"/>')
     last = html.escape(days[-1]["date"])
     first = html.escape(days[0]["date"])
     svg = ('<svg class="trend" viewBox="0 0 690 210" role="img" aria-label="Daily changes created and merged; exact values in table below">'
@@ -65,7 +65,7 @@ def daily_chart(days):
            '<text x="39" y="184" font-size="11" text-anchor="end" fill="currentColor">0</text>'
            + "".join(paths) + f'<text x="46" y="200" font-size="11" fill="currentColor">{first}</text>'
            f'<text x="666" y="200" text-anchor="end" font-size="11" fill="currentColor">{last}</text></svg>')
-    legend = '<div class="legend"><span class="created-key">Dashed: created</span><span class="merged-key">Solid: merged</span></div>'
+    legend = '<div class="legend"><span class="created-key">Dashed: created</span><span class="merged-key">Solid: merged</span><span>Dotted: abandoned</span></div>'
     values = table(("UTC date", "Created", "Merged", "Abandon events"),
                    [(d["date"], d["created"], d["merged"], d.get("abandoned", "—")) for d in days])
     return '<div class="card">' + svg + legend + '</div><details><summary>Daily values</summary>' + values + '</details>'
@@ -83,12 +83,12 @@ def render_pipeline(pipeline):
              card("Changes merged", sum(d["merged"] for d in days))]
     if backlog:
         cards.append(card("Open changes", sum(backlog.values()), "All ages"))
-        cards.append(card("First-patch approval", rate(p, f), f"{p + f} decisive; {first.get('undecided', 0)} partial"))
+        cards.append(card("First-patch approval (writer)", rate(p, f), f"{p + f} decisive; {first.get('undecided', 0)} partial"))
         for key, label in (("first_review_seconds", "Time to first review"), ("merge_seconds", "Time to merge"),
                            ("open_age_seconds", "Open change age")):
             values = pipeline[key]
             cards.append(card(label, duration(values["p50"]), f"p90 {duration(values['p90'])}; n={values['n']}"))
-        cards.extend((card("Observed author accounts", pipeline["observed_author_accounts"]),
+        cards.extend((card("Active writer accounts", pipeline["observed_author_accounts"]),
                       card("Observed reviewer accounts", pipeline["observed_reviewer_accounts"])))
     note = "Last 30 UTC calendar days, including today (partial); public Gerrit records only."
     if pipeline.get("error"):
@@ -101,31 +101,33 @@ def render_pipeline(pipeline):
     body += '<h2>Daily activity</h2>' + daily_chart(days)
     if not backlog:
         return body
-    body += '<h2>Open changes by stage</h2>' + table(("Stage", "Changes"), [(k.replace("_", " "), v) for k, v in backlog.items()])
-    body += '<h2>Review outcomes</h2>' + table(("Check", "Pass", "Fail", "Pass rate"), [
+    stage_labels = {"waiting": "Awaiting review", "security_blocked": "Security blocked",
+                    "ci_rejected": "CI rejected", "code_rejected": "Code review rejected",
+                    "review_incomplete": "Review incomplete", "approved": "Approved",
+                    "work_in_progress": "Work in progress", "unknown": "Unknown"}
+    body += '<h2>Open changes by stage</h2>' + table(("Stage", "Changes"), [(stage_labels.get(k, k), v) for k, v in backlog.items()])
+    if "change_cohorts" in pipeline:
+        body += '<h2>Activity by contribution type</h2>' + table(("Type", "Created", "Merged"), [
+            (label, v.get("created", 0), v.get("merged", 0))
+            for label, v in pipeline["change_cohorts"].items()])
+    body += '<h2>Review outcomes — writer tasks</h2>' + table(("Check", "Pass", "Fail", "Pass rate"), [
         (label, values.get("pass", 0), values.get("fail", 0), rate(values.get("pass", 0), values.get("fail", 0)))
         for label, values in pipeline["review_outcomes"].items()])
-    body += '<p class="sub">Explicit tagged votes per change and patch set; a negative vote takes precedence. Unrun checks are excluded. These are review outcomes, not scientific correctness.</p>'
+    body += '<p class="sub">Explicit tagged votes on recognised writer tasks; Arena submissions and unknown tasks are excluded. A negative vote takes precedence; unrun checks are excluded. Not a measure of scientific correctness.</p>'
     for key, label in (("merged_patch_sets", "Patch sets per merged change"),
                        ("reviewed_patch_sets_per_change", "Reviewed patch sets per change")):
-        body += f'<h2>{label}</h2>' + table(("Patch sets", "Changes"), sorted(pipeline[key].items(), key=lambda item: int(item[0])))
+        body += f'<details><summary>{label}</summary>' + table(("Patch sets", "Changes"), sorted(pipeline[key].items(), key=lambda item: int(item[0]))) + '</details>'
     body += '<h2>Outcomes by task</h2>' + table(("Task", "Merged", "Abandon events"), [
         (k, v.get("merged", 0), v.get("abandoned_events", 0)) for k, v in pipeline["task_outcomes"].items()])
     if "open_age_buckets" in pipeline:
-        body += '<h2>Open change age distribution</h2>' + table(("Age", "Changes"), pipeline["open_age_buckets"].items())
+        body += '<details><summary>Open change age distribution</summary>' + table(("Age", "Changes"), pipeline["open_age_buckets"].items()) + '</details>'
         body += '<h2>Observed rejection categories</h2>' + table(("Check", "Category", "Patch sets"), [
             (v["kind"], v["name"], v["patch_sets"]) for v in pipeline["failure_categories"]])
         body += '<p class="sub">Structured reviewer summaries only. Unrecognised formats are unclassified; a patch set can have multiple categories.</p>'
         body += '<details><summary>Review outcomes by task</summary>' + table(("Task", "Check", "Pass", "Fail", "Pass rate"), [
             (task, label, v.get("pass", 0), v.get("fail", 0), rate(v.get("pass", 0), v.get("fail", 0)))
             for task, labels in pipeline["review_outcomes_by_task"].items() for label, v in labels.items()]) + '</details>'
-        body += '<details><summary>Created changes by library directory</summary>' + table(("Directory", "Changes"), pipeline["created_changes_by_directory"].items()) + '</details>'
-        body += f'<p class="sub">Current patch-set paths of changes created in the window; a change can touch multiple directories. Missing file lists: {pipeline["missing_current_files"]}.</p>'
-    if pipeline.get("author_activity") or pipeline.get("reviewer_activity"):
-        body += '<h2>Observed account activity</h2>'
-        body += '<p class="sub">Public display names only; names may coincide. Review messages are not distinct review rounds.</p>'
-        body += table(("Author account", "Created changes"), [(r["name"], r["changes"]) for r in pipeline.get("author_activity", [])])
-        body += table(("Reviewer account", "Tagged messages"), [(r["name"], r["messages"]) for r in pipeline.get("reviewer_activity", [])])
+        body += '<details><summary>Created changes by library directory</summary>' + table(("Directory", "Changes"), pipeline["created_changes_by_directory"].items()) + f'<p class="sub">Current patch-set paths; missing file lists: {pipeline["missing_current_files"]}.</p></details>'
     return body
 
 
@@ -159,7 +161,7 @@ def render_observatory(state):
     """Use the original Core theme for revision-pinned source observations."""
     heading = '<h2 id="library">Library growth</h2>'
     if not state.get("revision"):
-        return heading + '<p class="sub">Merged source statistics unavailable.</p>'
+        return '<h2 id="science">Scientific progress</h2><p class="sub">Merged source statistics unavailable.</p>' + heading
     note = ("Merged source only; declaration counts are approximate lexical counts. "
             "Goal evidence is excluded from reusable library counts.")
     if state.get("error"):
@@ -171,9 +173,9 @@ def render_observatory(state):
     body += '<div class="metrics">' + "".join(card(label, lib[key]) for key, label in (
         ("files", "Lean files"), ("lines", "Source lines"), ("definitions", "Definitions / abbreviations"),
         ("results", "Lemmas / theorems"), ("types", "Structures / classes / inductives"))) + '</div>'
-    body += '<h2>Source by directory</h2>' + table(("Directory", "Files", "Lines", "Definitions", "Results", "Types"), [
+    body += '<details><summary>Source by directory</summary>' + table(("Directory", "Files", "Lines", "Definitions", "Results", "Types"), [
         (k, v["files"], v["lines"], v["definitions"], v["results"], v["types"])
-        for k, v in state["subjects"].items()])
+        for k, v in state["subjects"].items()]) + "</details>"
     body += '<h2>Historical source snapshots</h2>'
     if not state["history_covers_30_days"]:
         body += '<p class="sub">No retained 30-day baseline; historical coverage is limited.</p>'
@@ -185,17 +187,19 @@ def render_observatory(state):
     body += '<h2>Observed library changes</h2><div class="metrics">' + card(
         "Lines added", state["lines_added_observed"], "Retained 30-day first-parent diffs") + card(
         "Lines removed", state["lines_removed_observed"], "Retained 30-day first-parent diffs") + '</div>'
-    body += '<details><summary>Most modified Lean files</summary>' + table(("File", "Observed commits"), state["most_modified"].items()) + '</details>'
     body += '<details><summary>Most imported local modules</summary>' + table(("Module", "Importing files"), state["most_imported"].items()) + '</details>'
-    if "local_import_edges" in state:
-        body += '<h2>Direct local imports</h2><div class="metrics">' + card("Local import edges", state["local_import_edges"]) + card("Files without a local import", state["files_without_local_imports"]) + '</div>'
+    library_body = body
     science = state["science"]
+    body = ''
     body += '<h2 id="science">Scientific progress</h2><div class="metrics">' + "".join(card(label, science[key]) for key, label in (
-        ("goals", "Approved goals"), ("solution_evidence", "Goals with all evidence files"),
-        ("partial_evidence", "Goals with partial evidence"), ("no_evidence", "Goals without evidence"),
+        ("goals", "Merged goals"), ("solution_evidence", "Goals with solution"),
+        ("partial_evidence", "Open: partial evidence"), ("no_evidence", "Open: no evidence"),
         ("directions", "Directions"), ("papers", "Paper folders"), ("annotation_records", "Literature annotation records"))) + '</div>'
-    body += ('<p class="sub">Evidence classification is based on merged file presence, not an independent proof check. '
-             'Annotation records are not counts of formalised paper results.</p>')
+    body += ('<p class="sub">A goal is open until Solution.lean exists, as in the Writer. '
+             'File presence is not an independent proof check. Annotation records are not counts of formalised paper results.</p>')
+    body += '<p class="sub">All three evidence files: ' + str(science.get("complete_evidence", 0)) + '.</p>'
+    if state.get("literature_relations"):
+        body += '<details><summary>Literature annotations by relation</summary>' + table(("Relation", "Records"), state["literature_relations"].items()) + '</details>'
     if science["invalid_annotation_records_or_files"]:
         body += '<p class="sub">Some literature records could not be parsed; annotation counts may be incomplete.</p>'
     if state.get("goal_transitions"):
@@ -203,11 +207,11 @@ def render_observatory(state):
         transitions = state["goal_transitions"]
         times = distribution(transitions["observed_completion_seconds"])
         body += '<h2>Observed goal evidence transitions</h2><div class="metrics">' + card(
-            "Time to all evidence", duration(times["p50"]), f"p90 {duration(times['p90'])}; n={times['n']}") + card(
+            "Time to solution file", duration(times["p50"]), f"p90 {duration(times['p90'])}; n={times['n']}") + card(
             "Transitions without creation date", transitions["completion_events_missing_creation"]) + '</div>'
-        body += '<p class="sub">Elapsed commit time from observed goal creation to all evidence files; excludes left-censored goals. A restored evidence set can count again. Not a proof certificate.</p>'
-        body += table(("Commit time (UTC)", "Newly complete evidence sets"), [(v["committed_at"], v["new_solution_evidence"]) for v in transitions["events"]])
-    body += '<h2>Historical goal inventory</h2>' + table(("Commit date (UTC)", "Goals", "All evidence", "Partial", "None", "Papers"), [
+        body += '<p class="sub">Elapsed commit time from observed goal creation to Solution.lean; excludes left-censored goals. A restored evidence set can count again. Not a proof certificate.</p>'
+        body += table(("Commit time (UTC)", "New solution files"), [(v["committed_at"], v["new_solution_evidence"]) for v in transitions["events"]])
+    body += '<h2>Historical goal inventory</h2>' + table(("Commit date (UTC)", "Goals", "With solution", "Partial", "None", "Papers"), [
         (r["committed_at"][:10], r["goals"], r["solution_evidence"], r["partial_evidence"], r["no_evidence"], r["papers"])
         for r in state["history"]])
-    return body
+    return body + library_body

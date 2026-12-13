@@ -26,7 +26,7 @@ class MetricsTest(unittest.TestCase):
         labels = {k: {"all": [{"value": 1}]} for k in ("Security-Check", "Verified", "Code-Review")}
         self.assertEqual(stage(change(labels=labels)), "approved")
         labels["Verified"]["all"].append({"value": -1})
-        self.assertEqual(stage(change(labels=labels)), "sent_back")
+        self.assertEqual(stage(change(labels=labels)), "ci_rejected")
         self.assertEqual(stage(change(work_in_progress=True)), "work_in_progress")
         self.assertEqual(stage(change(labels=None)), "unknown")
         self.assertEqual(stage(change()), "waiting")
@@ -71,12 +71,21 @@ class MetricsTest(unittest.TestCase):
         self.assertEqual(result["observed_reviewer_accounts"], 0)
         self.assertEqual(result["first_review_seconds"]["n"], 0)
 
-    def test_account_activity(self):
-        c = change(owner={"_account_id": 9, "name": "Public author"},
-                   messages=[message("Verified+1"), message("Code-Review+1")])
+    def test_arena_submissions_excluded_from_writer_quality(self):
+        c = change(messages=[message("Security-Check+1 Verified+1 Code-Review+1")],
+                   revisions={"abc": {"_number": 1, "commit": {"message": "Task: add-goal"}}})
         result = aggregate([c], NOW)
-        self.assertEqual(result["author_activity"], [{"name": "Public author", "changes": 1}])
-        self.assertEqual(result["reviewer_activity"], [{"name": "Name unavailable", "messages": 2}])
+        self.assertEqual(result["change_cohorts"]["arena"], {"created": 1})
+        self.assertEqual(result["review_outcomes"]["Verified"], {})
+        self.assertEqual(result["first_patch"], {})
+        self.assertEqual(result["observed_author_accounts"], 0)
+        self.assertEqual(result["observed_reviewer_accounts"], 1)
+
+    def test_stage_separates_rejection_and_incomplete_review(self):
+        self.assertEqual(stage(change(labels={"Security-Check": {"all": [{"value": -1}]},
+                                             "Verified": {"all": [{"value": -1}]}})), "security_blocked")
+        self.assertEqual(stage(change(labels={"Code-Review": {"all": [{"value": -1}]}})), "code_rejected")
+        self.assertEqual(stage(change(messages=[message("No vote", 2)])), "review_incomplete")
 
     def test_structured_failure_categories(self):
         messages = [message("Patch Set 1: Verified-1\n\nCI: failed (\x60build\x60, \x6010-copyright\x60)."),

@@ -195,7 +195,7 @@ unchanged snapshot for up to an hour. Collection errors retain the last snapshot
 File, byte and history limits bound analysis. Source collection runs in a
 separate thread and cannot alter the health verdict.
 
-Account activity tables use only public display names (which may coincide) and aggregate counts, not IDs, emails or raw review messages.
+Only aggregate account counts are displayed; no contributor leaderboard is published. Active author accounts count recognised writer tasks created within the window.
 
 Rejection categories use only the current reviewer's structured CI failure
 headings and handbook score tables. Unrecognised negative votes are
@@ -205,8 +205,18 @@ counts use the current patch-set file list of changes created in the window;
 one change can touch several directories. Missing file lists are counted.
 
 The source CSV at /status/observatory.csv exports revision-linked history and
-coverage flags. The direct import counters count lexical local imports, not
-elaborated declaration dependencies. Goal evidence transitions are observed
-from consecutive first-parent trees; elapsed time uses commit timestamps
-and requires both creation and completion to be observed. Baseline goals
+coverage flags. Local import counts are lexical, not elaborated declaration dependencies. Goal solution-file transitions are observed from consecutive first-parent trees;
+elapsed time uses commit timestamps and requires both creation and completion to be observed. Baseline goals
 are left-censored, and restored evidence can create another transition.
+
+The dashboard separates recognised writer, Arena and unknown tasks. Headline
+review rates, first-patch approval and failure classifications describe only
+recognised writer tasks. Arena submissions can receive CI and code-review
+approval without a build. Backlog stages distinguish security blocks, CI
+rejections, code review rejections and incomplete current-patch reviews;
+they are observations, not worker liveness. Goal completion follows the
+Writer convention (Solution.lean exists); all-three-file completeness is
+reported separately. Approved papers have a _defaults.json file. Literature
+annotations are broken down by explicitly recorded relation; unspecified
+relations are not inferred from defaults. Library size is descriptive, not a
+success target. No contributor rankings or files-without-imports metric.

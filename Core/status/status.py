@@ -465,7 +465,7 @@ def render() -> str:
 <title>Server status · PhyslibFrontier</title><style>{STYLE}{DASHBOARD_STYLE}</style></head><body>
 <p class="experimental" role="note"><strong>Experimental.</strong> PhyslibFrontier is an early-stage experiment. Features may change or break without notice.</p><main>
 <h1>Server status</h1><p class="sub">PhyslibFrontier · <a href="{esc(PUBLIC_URL or '/')}">open Gerrit</a></p>
-<nav class="sections" aria-label="Dashboard sections"><a href="#health">Health</a><a href="#pipeline">Pipeline</a><a href="#library">Library</a><a href="#science">Science</a><a href="#reviewers">Reviewers</a></nav>
+<nav class="sections" aria-label="Dashboard sections"><a href="#health">Health</a><a href="#pipeline">Pipeline</a><a href="#science">Science</a><a href="#library">Library</a><a href="#reviewers">Reviewers</a></nav>
 {body}
 <footer>Checked {esc(checked)} UTC, every minute. Machine-readable: <a href="/status/json">/status/json</a> · <a href="/status/pipeline.csv">Daily CSV</a> · <a href="/status/observatory.csv">Source CSV</a> ·
 uptime monitors: <a href="/status/health">/status/health</a></footer>

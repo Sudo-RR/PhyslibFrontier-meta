@@ -87,10 +87,13 @@ def inventory(paths, read):
     """Aggregate regular files from one immutable tree; read only selected blobs."""
     totals = Counter({"files": 0, "lines": 0, "definitions": 0, "results": 0, "types": 0})
     subjects, imports = {}, Counter()
-    local_edges, files_without_local_imports = 0, 0
     goals, directions, papers = set(), set(), set()
     evidence = {}
     links, invalid_links = 0, 0
+    relations = Counter()
+    approved_papers = {p.split("/")[1] for p in paths if len(p.split("/")) == 3
+                       and p.startswith("Papers/") and p.endswith("/_defaults.json")
+                       and PAPER.fullmatch(p.split("/")[1])}
     for path in sorted(paths):
         parts = path.split("/")
         if len(parts) >= 2 and parts[0] == "PhyslibFrontier" and path.endswith(".lean"):
@@ -104,8 +107,6 @@ def inventory(paths, read):
             row["files"] += 1
             local = [m for m in stats["imports"] if m.startswith("PhyslibFrontier.")]
             imports.update(local)
-            local_edges += len(local)
-            files_without_local_imports += not local
         if len(parts) == 3 and parts[0] == "Goals" and ID.fullmatch(parts[1]) and parts[2] == "Goal.md":
             goals.add(parts[1])
         if len(parts) == 4 and parts[0] == "Goals" and parts[2] == "Evidence":
@@ -113,6 +114,8 @@ def inventory(paths, read):
         if len(parts) == 2 and parts[0] == "Directions" and parts[1].endswith(".md") and ID.fullmatch(parts[1][:-3]):
             directions.add(parts[1])
         if len(parts) == 3 and parts[0] == "Papers" and PAPER.fullmatch(parts[1]):
+            if parts[1] not in approved_papers:
+                continue
             papers.add(parts[1])
             if parts[2] == "_defaults.json":
                 continue
@@ -124,14 +127,20 @@ def inventory(paths, read):
                     for record in records:
                         if isinstance(record, dict):
                             links += 1
+                            relation = record.get("relation")
+                            allowed = ("exactMatch", "closeMatch", "broadMatch", "narrowMatch",
+                                       "hasPart", "relatedMatch", "isCitedBy", "noMatch")
+                            relations[relation if relation in allowed else "unspecified"] += 1
                         else:
                             invalid_links += 1
                 except (ValueError, UnicodeError):
                     invalid_links += 1
-    states = Counter({"solution_evidence": 0, "partial_evidence": 0, "no_evidence": 0})
+    states = Counter({"solution_evidence": 0, "partial_evidence": 0, "no_evidence": 0, "complete_evidence": 0})
     for goal in goals:
         files = evidence.get(goal, set())
         if {"Challenge.lean", "Solution.lean", "Basic.md"} <= files:
+            states["complete_evidence"] += 1
+        if "Solution.lean" in files:
             states["solution_evidence"] += 1
         elif files & {"Challenge.lean", "Solution.lean", "Basic.md"}:
             states["partial_evidence"] += 1
@@ -139,14 +148,14 @@ def inventory(paths, read):
             states["no_evidence"] += 1
     return {"library": dict(totals), "subjects": {k: dict(v) for k, v in sorted(subjects.items())},
             "most_imported": dict(imports.most_common(15)),
-            "local_import_edges": local_edges, "files_without_local_imports": files_without_local_imports,
+            "literature_relations": dict(sorted(relations.items())),
             "science": {"goals": len(goals), **states, "directions": len(directions),
                         "papers": len(papers), "annotation_records": links,
                         "invalid_annotation_records_or_files": invalid_links}}
 
 
 def goal_files(paths):
-    """Return active goal IDs and IDs with all three regular evidence files."""
+    """Return active goal IDs and IDs with Solution.lean, as used by the Writer."""
     goals, evidence = set(), {}
     for path in paths:
         parts = path.split("/")
@@ -154,7 +163,7 @@ def goal_files(paths):
             goals.add(parts[1])
         elif len(parts) == 4 and parts[0] == "Goals" and parts[2] == "Evidence":
             evidence.setdefault(parts[1], set()).add(parts[3])
-    complete = {g for g in goals if {"Challenge.lean", "Solution.lean", "Basic.md"} <= evidence.get(g, set())}
+    complete = {g for g in goals if "Solution.lean" in evidence.get(g, set())}
     return goals, complete
 
 
