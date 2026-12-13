@@ -1,0 +1,24 @@
+# Fork-only scheduler. Do not include this file in an upstream PR.
+# The feature-branch version of this workflow builds and deploys the preview.
+name: Dashboard preview scheduler
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/dashboard-preview.yml'
+permissions:
+  actions: write
+jobs:
+  refresh:
+    if: github.repository == 'Sudo-RR/PhyslibFrontier-meta' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Request a fresh preview from the deployment branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run dashboard-preview.yml --ref feat/status-pipeline-statistics
