@@ -347,14 +347,35 @@ dialog .sign-in-note a { color: var(--accent); }
   .nav-menu-end .nav-menu-list { right: 0; }
 }
 
-/* ---- About: the editorial page ---------------------------------------- */
-.about-page { margin-inline: 0; padding-inline: 0; }
-.about-page .prose-physlib code { font-size: .8125rem; }
-.guide-cards { display: grid; gap: 1rem; margin: 1rem 0; padding: 0; list-style: none; }
-@media (min-width: 40rem) { .guide-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.guide-card { display: flex; flex-direction: column; gap: .375rem; padding: 1rem; border: 1px solid var(--border); background: var(--surface); }
-.guide-card h3 { margin: 0; font-size: 1rem; font-weight: 500; line-height: 1.5rem; }
-.guide-card p { margin: 0; color: var(--muted); font-size: .875rem; }
+/* ---- About: the editorial page, as on physlib-arena.com -------------- */
+.about-layout:not([hidden]) { display: flex; }
+.about-layout .page-editorial-sidebar nav { padding-left: 0; }
+.arena-guide { --guide-text: color-mix(in srgb, var(--foreground) 70%, var(--accent)); --text-base: .875rem; }
+.arena-guide.page-frame-editorial { max-width: 56rem; padding-top: 0; }
+.arena-guide .page-intro-editorial { max-width: 42rem; }
+.arena-guide .page-section-editorial { padding-top: 2.5rem; }
+.arena-guide .page-section-heading { gap: .75rem; margin-bottom: 1.5rem; }
+.arena-guide .page-section-heading h2 { font-size: 1.5rem; line-height: 2rem; }
+.arena-guide .page-section-heading > span { font-size: var(--text-base); line-height: 1.25rem; }
+.arena-guide .prose-physlib :is(p, li) { color: var(--guide-text); font-size: var(--text-base); line-height: 1.625; letter-spacing: -.01em; text-align: start; }
+.arena-guide .prose-physlib > :first-child { margin-top: 0; }
+.arena-guide .prose-physlib > :last-child { margin-bottom: 0; }
+.arena-guide .prose-physlib strong { color: var(--foreground); font-weight: 500; }
+.arena-guide .prose-physlib code { font-size: .8125rem; }
+.arena-guide .prose-physlib .guide-cards { display: grid; gap: 1rem; margin: 1rem 0; padding: 0; list-style: none; }
+.guide-card { display: flex; flex-direction: column; gap: .75rem; padding: 1rem; border: 1px solid var(--border); background: var(--surface); }
+.guide-card h3 { margin: 0; color: var(--foreground); font-size: var(--text-base); font-weight: 500; line-height: 1.5rem; }
+.arena-guide .prose-physlib .guide-card p { margin: 0; }
+.arena-guide .prose-physlib .guide-steps { display: block; margin: 1rem 0; padding: 0; list-style: none; counter-reset: guide-step; }
+.guide-steps > li { display: grid; grid-template-columns: 2.5rem minmax(0, 1fr); column-gap: 2rem; padding-block: 2rem; border-top: 1px solid var(--border); counter-increment: guide-step; }
+.guide-steps > li:last-child { padding-bottom: .5rem; }
+.guide-steps > li::before { content: counter(guide-step, lower-roman) "."; padding-top: .4rem; color: var(--accent); font: 500 .69rem/1 var(--mono); letter-spacing: .055em; }
+.guide-steps h3 { margin: 0 0 .5rem; color: var(--foreground); font-size: 1.125rem; font-weight: 500; line-height: 1.75rem; letter-spacing: -.025em; }
+.arena-guide .prose-physlib .guide-steps p { margin: 0; color: var(--muted); }
+@media (min-width: 48rem) {
+  .guide-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .guide-cards--three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 /* ---- Profile ----------------------------------------------------------- */
 [data-view="mine"] .arena-intro { align-items: end; }
 .goal-credit { margin-top: .5rem; }
