@@ -542,6 +542,18 @@ $("#submit-form").addEventListener("submit", async (event) => {
   }
 });
 
+// The landing page's grid ripples under the pointer. Without it the still grid stays.
+const ripple = $("[data-landing-ripple]");
+if (ripple) {
+  import("./landing-ripple.js").then(({ initLandingRipple }) => {
+    ripple.hidden = false;
+    initLandingRipple(ripple);
+  }).catch((error) => {
+    ripple.hidden = true;
+    console.error("Could not show the landing page's ripple.", error);
+  });
+}
+
 async function start() {
   try {
     state = await api("/api/state");
