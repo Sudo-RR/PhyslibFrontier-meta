@@ -127,18 +127,25 @@ async function showGoalSide() {
       .map((change) => ({ title: change.subject, href: change.url, note: `${change.author} · ${change.status_text}` }));
   }
   $("#goal-side-stages").replaceChildren(...STAGES.filter((stage) => entries[stage.status]).map((stage) => {
-    const section = element("section", undefined, "side-stage");
-    const heading = element("h2", stage.label);
-    heading.append(element("span", String(entries[stage.status].length)));
+    const items = entries[stage.status];
+    const section = element("section", undefined, `side-stage status-${stage.status}`);
+    const heading = element("h3", stage.label);
+    heading.append(element("span", String(items.length), "goal-side-count"));
+    section.append(heading);
+    // An empty stage is one line; its explanation is on the Activity page.
+    if (!items.length) {
+      section.classList.add("side-stage-empty");
+      return section;
+    }
     const list = element("ul");
-    list.append(...entries[stage.status].map(({ title, href, note }) => {
+    list.append(...items.map(({ title, href, note }) => {
       const item = element("li");
       item.append(href ? link(title, href) : element("span", title));
-      if (note) item.append(element("small", note));
+      // "Sent back: Code review" under a "Sent back" heading only needs the reason.
+      if (note) item.append(element("small", note.replace(`${stage.label}: `, "")));
       return item;
     }));
-    if (!entries[stage.status].length) list.append(element("li", stage.hint, "muted"));
-    section.append(heading, list);
+    section.append(list);
     return section;
   }));
 }
