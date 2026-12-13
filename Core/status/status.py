@@ -42,10 +42,11 @@ import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from dashboard import STYLE as DASHBOARD_STYLE, render_pipeline
+from dashboard import STYLE as DASHBOARD_STYLE, render_pipeline, render_observatory
 from metrics import aggregate
 from pipeline import fetch_changes
 from versions import pinned_versions
+from observatory import collect as collect_observatory
 
 GERRIT = os.environ.get("GERRIT_URL", "http://gerrit:8080").rstrip("/")
 PUBLIC_URL = os.environ.get("PUBLIC_URL", "").rstrip("/")
@@ -268,7 +269,8 @@ def review_activity() -> tuple[dict, list[dict], list[dict]]:
 
 STATE: dict = {"checked": None, "checks": {}, "reviewers": [], "merges": [],
                "pipeline": {"checked": None, "error": None},
-               "versions": {"checked": None, "error": None}}
+               "versions": {"checked": None, "error": None},
+               "observatory": {"checked": None, "error": None}}
 LOCK = threading.Lock()
 
 
@@ -331,6 +333,35 @@ def refresh_versions() -> None:
     with LOCK:
         STATE["versions"] = {"checked": now().isoformat(timespec="seconds"),
                              "error": None, **versions}
+
+
+def refresh_observatory() -> None:
+    """Read immutable merged source independently of pipeline and health checks."""
+    try:
+        branch = gerrit_get("/projects/" + urllib.parse.quote(PROJECT, safe="") + "/branches/main")
+        revision = branch["revision"]
+        with LOCK:
+            previous = dict(STATE["observatory"])
+        if previous.get("revision") == revision and previous.get("checked"):
+            checked = dt.datetime.fromisoformat(previous["checked"])
+            if not previous.get("error") and now() - checked < dt.timedelta(hours=1):
+                return
+        data = collect_observatory(f"{GERRIT}/{urllib.parse.quote(PROJECT, safe='')}",
+                                   now(), revision)
+    except Exception as error:
+        print(f"[status] observatory refresh failed: {type(error).__name__}", flush=True)
+        with LOCK:
+            STATE["observatory"]["error"] = "Source statistics unavailable on the last refresh"
+        return
+    with LOCK:
+        STATE["observatory"] = {"checked": now().isoformat(timespec="seconds"),
+                                 "error": None, **data}
+
+
+def observatory_loop() -> None:
+    while True:
+        refresh_observatory()
+        time.sleep(600)
 
 
 def pipeline_loop() -> None:
@@ -424,6 +455,7 @@ def render() -> str:
         body = (f'{banner}<div class="card">{checks}</div>'
                 + render_versions(state["versions"])
                 + render_pipeline(state["pipeline"])
+                + render_observatory(state["observatory"])
                 + f'<h2>Reviewer servers</h2><div class="card">{reviewers}</div>'
                 f'<h2>Recently merged</h2><div class="card">{merges}</div>')
     checked = state["checked"] or "not yet"
@@ -490,6 +522,7 @@ class Handler(BaseHTTPRequestHandler):
 def main() -> None:
     threading.Thread(target=loop, daemon=True).start()
     threading.Thread(target=pipeline_loop, daemon=True).start()
+    threading.Thread(target=observatory_loop, daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", 8000), Handler).serve_forever()
 
 

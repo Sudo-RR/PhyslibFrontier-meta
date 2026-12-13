@@ -168,3 +168,29 @@ sizes and caches the values until main changes. The result is available under
 `versions` in the JSON endpoint. Missing pins and stale snapshots are reported
 explicitly. These are configured versions, not installed versions on individual
 writers or reviewer servers.
+
+### Library and scientific observatory
+
+A separate collector reads anonymous Gerrit main with a bounded shallow bare Git
+fetch (256 commits). It does not check out files or execute Lean, hooks, package
+scripts or submodules. It samples up to six first-parent revisions at weekly
+boundaries over the last 30 days. It checks main every ten minutes and reuses an
+unchanged snapshot for up to an hour. Collection errors retain the last snapshot.
+
+- Counts cover regular Lean files beneath PhyslibFrontier/, excluding goal
+  evidence and the root aggregator. Lines include blanks and comments.
+  Declaration and import counts are lexical approximations, not elaborated
+  declarations. Attributes, macros and multiline imports can be missed.
+- Subjects are top-level source directories, not a curated physics taxonomy.
+  Import counts measure files with direct local imports.
+- Added and removed lines and modified files count observed first-parent diffs
+  within retained 30-day history; shallow history may limit coverage.
+- Goal states measure presence of merged evidence files, not proof verification.
+  Literature counts measure parseable annotation objects, including noMatch,
+  not the fraction of a paper formalised.
+- The observatory JSON object includes revision, history and coverage flags.
+  Exact declaration counts, completion times, dependency graphs, curated
+  coverage and computational telemetry require further work.
+
+File, byte and history limits bound analysis. Source collection runs in a
+separate thread and cannot alter the health verdict.

@@ -112,3 +112,49 @@ def render_pipeline(pipeline):
     body += '<h2>Outcomes by task</h2>' + table(("Task", "Merged", "Abandon events"), [
         (k, v.get("merged", 0), v.get("abandoned_events", 0)) for k, v in pipeline["task_outcomes"].items()])
     return body
+
+
+def render_observatory(state):
+    """Use the original Core theme for revision-pinned source observations."""
+    heading = '<h2 id="library">Library growth</h2>'
+    if not state.get("revision"):
+        return heading + '<p class="sub">Merged source statistics unavailable.</p>'
+    note = ("Merged source only; declaration counts are approximate lexical counts. "
+            "Goal evidence is excluded from reusable library counts.")
+    if state.get("error"):
+        note += " Last refresh failed; showing previously collected data."
+    checked = html.escape(state["checked"])
+    revision = html.escape(state["revision"])
+    body = heading + f'<p class="sub">{note} Revision <code>{revision}</code>. Collected {checked}.</p>'
+    lib = state["library"]
+    body += '<div class="metrics">' + "".join(card(label, lib[key]) for key, label in (
+        ("files", "Lean files"), ("lines", "Source lines"), ("definitions", "Definitions / abbreviations"),
+        ("results", "Lemmas / theorems"), ("types", "Structures / classes / inductives"))) + '</div>'
+    body += '<h2>Source by directory</h2>' + table(("Directory", "Files", "Lines", "Definitions", "Results", "Types"), [
+        (k, v["files"], v["lines"], v["definitions"], v["results"], v["types"])
+        for k, v in state["subjects"].items()])
+    body += '<h2>Historical source snapshots</h2>'
+    if not state["history_covers_30_days"]:
+        body += '<p class="sub">No retained 30-day baseline; historical coverage is limited.</p>'
+    body += '<p class="sub">Sampled first-parent main revisions, not daily declaration counts.</p>'
+    body += table(("Commit date (UTC)", "Revision", "Files", "Lines", "Definitions", "Results"), [
+        (r["committed_at"][:10], r["revision"][:12], r["files"], r["lines"], r["definitions"], r["results"])
+        for r in state["history"]])
+    body += '<h2>Observed library changes</h2><div class="metrics">' + card(
+        "Lines added", state["lines_added_observed"], "Retained 30-day first-parent diffs") + card(
+        "Lines removed", state["lines_removed_observed"], "Retained 30-day first-parent diffs") + '</div>'
+    body += '<details><summary>Most modified Lean files</summary>' + table(("File", "Observed commits"), state["most_modified"].items()) + '</details>'
+    body += '<details><summary>Most imported local modules</summary>' + table(("Module", "Importing files"), state["most_imported"].items()) + '</details>'
+    science = state["science"]
+    body += '<h2 id="science">Scientific progress</h2><div class="metrics">' + "".join(card(label, science[key]) for key, label in (
+        ("goals", "Approved goals"), ("solution_evidence", "Goals with all evidence files"),
+        ("partial_evidence", "Goals with partial evidence"), ("no_evidence", "Goals without evidence"),
+        ("directions", "Directions"), ("papers", "Paper folders"), ("annotation_records", "Literature annotation records"))) + '</div>'
+    body += ('<p class="sub">Evidence classification is based on merged file presence, not an independent proof check. '
+             'Annotation records are not counts of formalised paper results.</p>')
+    if science["invalid_annotation_records_or_files"]:
+        body += '<p class="sub">Some literature records could not be parsed; annotation counts may be incomplete.</p>'
+    body += '<h2>Historical goal inventory</h2>' + table(("Commit date (UTC)", "Goals", "All evidence", "Partial", "None", "Papers"), [
+        (r["committed_at"][:10], r["goals"], r["solution_evidence"], r["partial_evidence"], r["no_evidence"], r["papers"])
+        for r in state["history"]])
+    return body
