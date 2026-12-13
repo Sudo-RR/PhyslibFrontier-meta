@@ -379,9 +379,15 @@
   </dialog>
   <template id="goal-row-template">
     <article class="goal-row">
-      <h3></h3>
-      <p class="goal-summary"></p>
-      <div class="goal-footer"><div class="goal-tags"></div><p class="goal-activity"></p></div>
+      <div class="goal-vote">
+        <button type="button" class="vote-button" aria-pressed="false" aria-label="Upvote">▲</button>
+        <span class="vote-score">0</span>
+      </div>
+      <div class="goal-main">
+        <h3></h3>
+        <p class="goal-summary"></p>
+        <div class="goal-footer"><div class="goal-tags"></div><p class="goal-activity"></p></div>
+      </div>
     </article>
   </template>
   <template id="item-template">
