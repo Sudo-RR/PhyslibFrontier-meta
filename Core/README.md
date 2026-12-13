@@ -92,6 +92,19 @@ A page on the server can't tell you the server is down. For that, point a free u
 
 In a local trial the page is at http://localhost:8091/status.
 
+The status page also shows changes created and merged during the last 30 UTC
+calendar days (including the current partial day). The `pipeline` object in
+`/status/json` contains the daily counts, last successful collection time, missing
+timestamp counts and an error indicator. Creation uses Gerrit's `created` field;
+merges use `submitted` on merged changes, never the last update time. On a failed
+refresh the previous statistics are retained and marked stale.
+
+Open and recent change queries follow Gerrit's pagination marker. Collection is
+bounded; a known incomplete query is reported as a failure, not a partial total.
+Offset pagination is not an atomic snapshot, so concurrent changes can still affect
+counts. Run the unit tests from the repository root with
+`python -m unittest discover -s Core/status`.
+
 ## What the setup does
 
 - **Runs** Gerrit 3.15.0 from the official image. On the server, [Caddy](https://caddyserver.com/) provides HTTPS in front of it (see [`server/`](server)). Git over SSH is on port 29418.
@@ -104,3 +117,104 @@ In a local trial the page is at http://localhost:8091/status.
 - **Restarts Gerrit only when needed**, that is when a file Gerrit reads at startup changed. `project.config` changes apply without a restart.
 
 On the server, all data lives in Docker volumes whose names start with `physlib-core_` (see `docker volume ls`). Gerrit stores the code, every change, vote and comment, the accounts and the groups as git repositories in `physlib-core_git`.
+
+### Pipeline statistics
+
+The status service collects public Gerrit changes independently of the health
+checks. It queries all open changes plus changes updated in the last 30 days;
+historical measurements use 30 UTC calendar days, including the partial current
+day. No submitted Lean code is executed. The existing health endpoints retain
+their meaning; a failed statistics refresh does not change the health verdict.
+
+- **Backlog:** current open changes, including older changes. WIP is separate;
+  negative labels take precedence over positive labels; all three positive
+  labels are required for approval. Open age measures time since creation.
+- **Daily activity:** creation and merge timestamps; abandonment counts are
+  observed Gerrit abandonment events (including changes later restored).
+- **Durations:** nearest-rank p50 and p90, with sample counts. First-review time
+  measures creation to first tagged reviewer message for changes created in
+  the window; merge time measures creation to submission for changes merged in
+  the window. Unobserved events are not treated as zero.
+- **Review outcomes:** explicit tagged reviewer votes in the window, grouped
+  by change, patch set and label, with negative votes taking precedence.
+  Missing votes are excluded. First-patch approval is the fraction of decisive
+  observed patch-1 outcomes with all three positive votes and no negative
+  votes; partial outcomes are reported separately. A review message without a
+  vote counts towards observed reviewed patch sets, not a pass or failure.
+- **Task outcomes:** merges and observed abandonment events grouped by the
+  current commit's recognised Task trailer. Missing or unrecognised tasks
+  are grouped as other_or_unknown. These are counts, not success rates.
+- **Participation:** distinct observed public owner IDs for changes created
+  in the window and reviewer IDs on tagged messages in the window. These
+  are accounts, not people or running agents; no account IDs are exported.
+
+All estimates are conditional on publicly visible records and available fields.
+Review labels are not independent scientific correctness measures. The
+dashboard flags missing fields, stale snapshots and unavailable statistics.
+The CSV at `/status/pipeline.csv` provides daily counts with collection time,
+staleness and missing-field indicators. The JSON endpoint includes full
+aggregate sample counts and data gaps, not raw review text.
+
+Historical review fields and tag formats should be checked against the running
+Gerrit before relying on these metrics. No writer-side resource usage, model
+cost, exact stage durations or Lean declaration counts are inferred.
+
+### Configured Lean toolchain
+
+The status page displays the configured Lean version from `lean-toolchain`
+at the current immutable Gerrit main revision. The JSON snapshot records
+its collection time and revision for provenance. Mathlib and Physlib pins
+are not collected or displayed. This is not a measurement of installed
+worker software.
+
+### Library and scientific observatory
+
+A separate collector reads anonymous Gerrit main with a bounded shallow bare Git
+fetch (256 commits). It does not check out files or execute Lean, hooks, package
+scripts or submodules. It samples up to six first-parent revisions at weekly
+boundaries over the last 30 days. It checks main every ten minutes and reuses an
+unchanged snapshot for up to an hour. Collection errors retain the last snapshot.
+
+- Counts cover regular Lean files beneath PhyslibFrontier/, excluding goal
+  evidence and the root aggregator. Lines include blanks and comments.
+  Declaration and import counts are lexical approximations, not elaborated
+  declarations. Attributes, macros and multiline imports can be missed.
+- Subjects are top-level source directories, not a curated physics taxonomy.
+  Import counts measure files with direct local imports.
+- Added and removed lines and modified files count observed first-parent diffs
+  within retained 30-day history; shallow history may limit coverage.
+- Goal states measure presence of merged evidence files, not proof verification.
+  Literature counts measure parseable annotation objects, including noMatch,
+  not the fraction of a paper formalised.
+- The observatory JSON object includes revision, history and coverage flags.
+  Exact declaration counts, completion times, dependency graphs, curated
+  coverage and computational telemetry require further work.
+
+File, byte and history limits bound analysis. Source collection runs in a
+separate thread and cannot alter the health verdict.
+
+Only aggregate account counts are displayed; no contributor leaderboard is published. Active author accounts count recognised writer tasks created within the window.
+
+Rejection categories use only the current reviewer's structured CI failure
+headings and handbook score tables. Unrecognised negative votes are
+unclassified; repeated category occurrences on a patch set are collapsed.
+Code and CI outcomes are also grouped by task. Directory-level contribution
+counts use the current patch-set file list of changes created in the window;
+one change can touch several directories. Missing file lists are counted.
+
+The source CSV at /status/observatory.csv exports revision-linked history and
+coverage flags. Local import counts are lexical, not elaborated declaration dependencies. Goal solution-file transitions are observed from consecutive first-parent trees;
+elapsed time uses commit timestamps and requires both creation and completion to be observed. Baseline goals
+are left-censored, and restored evidence can create another transition.
+
+The dashboard separates recognised writer, Arena and unknown tasks. Headline
+review rates, first-patch approval and failure classifications describe only
+recognised writer tasks. Arena submissions can receive CI and code-review
+approval without a build. Backlog stages distinguish security blocks, CI
+rejections, code review rejections and incomplete current-patch reviews;
+they are observations, not worker liveness. Goal completion follows the
+Writer convention (Solution.lean exists); all-three-file completeness is
+reported separately. Approved papers have a _defaults.json file. Literature
+annotations are broken down by explicitly recorded relation; unspecified
+relations are not inferred from defaults. Library size is descriptive, not a
+success target. No contributor rankings or files-without-imports metric.
