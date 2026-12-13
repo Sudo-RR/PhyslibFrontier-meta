@@ -571,4 +571,4 @@ details[open] > .site-disclosure > .site-chevron { transform: rotate(90deg); }
   .goal-row h3 { font-size: 1rem; }
 }
 
-.about-subsection { margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid var(--border); }
+.about-subsection { margin-top: 1.25rem; }
