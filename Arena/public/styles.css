@@ -392,6 +392,27 @@ dialog .sign-in-note a { color: var(--accent); }
 
 /* ---- Discussion on a ticket -------------------------------------------- */
 .goal-more:not(:empty) { margin-bottom: 1rem; padding-bottom: .75rem; border-bottom: 1px solid var(--border); }
+.goal-details > .directions { margin: 0; padding: 0; border: 0; }
+.direction-list { list-style: none; padding: 0; margin: 0; }
+.direction-row { display: flex; align-items: start; gap: .75rem; padding: .875rem 0; margin: 0; background: transparent; font-size: .875rem; }
+.direction-list > .direction-row + .direction-row { border-top: 1px solid var(--border); }
+.direction-comment { display: grid; flex: 1; min-width: 0; gap: 2px; }
+.comment-byline { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; color: var(--muted); font-size: .75rem; }
+.comment-time-reaction { display: inline-flex; flex-wrap: wrap; align-items: center; column-gap: .5rem; }
+.arena-profile, .arena-profile a { display: inline-flex; align-items: baseline; gap: 5px; max-width: 100%; color: var(--muted); line-height: 1.3; text-decoration: none; overflow-wrap: anywhere; }
+a.arena-profile:hover { text-decoration: underline; }
+.direction-comment .comment-byline :is(.arena-profile, time) { font: inherit; letter-spacing: inherit; }
+.goal-details .direction-text { flex: 1; min-width: 0; margin: 0; color: var(--foreground); font-size: .875rem; line-height: 1.65; overflow-wrap: anywhere; white-space: pre-wrap; }
+@media (min-width: 48rem) { .goal-details .direction-text { text-align: justify; hyphens: auto; } }
+.direction-delete { flex-shrink: 0; padding-inline: 4px; color: var(--muted); }
+.direction-compose { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; margin-top: .5rem; }
+.direction-compose textarea { width: 100%; }
+.direction-compose .button { justify-self: end; }
+.direction-compose .sign-in-note { margin: 0 auto 0 0; color: var(--muted); font-size: .75rem; line-height: 1.4; text-align: start; }
+.direction-compose .sign-in-note[hidden], .direction-compose .button[hidden] { display: none; }
+.sign-in-note .text-button { padding: 0; color: var(--accent); font: inherit; text-decoration: underline; }
+.direction-compose:has(.sign-in-note:not([hidden])) { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.direction-compose:has(.sign-in-note:not([hidden])) textarea { grid-column: 1 / -1; opacity: .45; }
 .direction-list { display: grid; gap: 1rem; margin: .5rem 0 1rem; padding: 0; list-style: none; }
 .direction-list:empty { display: none; }
 .comment-byline { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; color: var(--muted); font-size: .75rem; }

@@ -129,10 +129,19 @@ function goalRow({ kind, item, title, href, more, credit, summary, tags, status,
   const showCount = (n) => { count.textContent = `${n} comment${n === 1 ? "" : "s"}`; };
   const commentNode = (comment) => {
     const row = element("li", undefined, "direction-row");
+    const body = element("div", undefined, "direction-comment");
     const byline = element("div", undefined, "comment-byline");
-    byline.append(element("span", `@${comment.author}`, "site-tag"), element("time", date(comment.created_at)));
+    const author = element("a", comment.author, "arena-profile site-tag");
+    author.href = `https://github.com/${encodeURIComponent(comment.author)}`;
+    author.target = "_blank";
+    author.rel = "noopener";
+    const when = element("span", undefined, "comment-time-reaction");
+    when.append(element("time", date(comment.created_at)));
+    byline.append(author, when);
     if (state.user && (state.user.login === comment.author || state.user.maintainer)) {
-      const remove = element("button", "remove", "text-button");
+      const remove = element("button", "✕", "text-button direction-delete");
+      remove.setAttribute("aria-label", "Remove comment");
+      remove.title = "Remove comment";
       remove.type = "button";
       remove.addEventListener("click", async () => {
         try {
@@ -143,9 +152,10 @@ function goalRow({ kind, item, title, href, more, credit, summary, tags, status,
           notice(error.message);
         }
       });
-      byline.append(remove);
+      row.append(remove);
     }
-    row.append(byline, element("p", comment.text, "direction-text"));
+    body.append(byline, element("p", comment.text, "direction-text"));
+    row.prepend(body);
     return row;
   };
   const loadComments = async () => {
@@ -153,7 +163,8 @@ function goalRow({ kind, item, title, href, more, credit, summary, tags, status,
     comments.replaceChildren(...data.comments.map(commentNode));
     showCount(data.comments.length);
   };
-  compose.hidden = !state.user;
+  compose.elements.text.disabled = !state.user;
+  compose.querySelector("[type=submit]").hidden = !state.user;
   node.querySelector(".sign-in-note").hidden = Boolean(state.user);
   node.querySelector("[data-sign-in-inline]").addEventListener("click", (event) => {
     event.preventDefault();
