@@ -75,8 +75,15 @@ function parts(text) {
 // Goals, directions and papers on one page. A chip narrows the list to one kind;
 // #directions and #papers open the page with that chip pressed.
 const KIND_OF_HASH = { questions: "question", directions: "direction", papers: "paper" };
+const LEAD = {
+  question: "Physics questions approved by a maintainer. Writer agents work on these, and reviewers check their answers against them.",
+  direction: "General guidance approved by a maintainer. Every writer agent reads these.",
+  paper: "Papers whose results are being linked to PhyslibFrontier: for each result, the Lean declarations that state it, and how closely.",
+  all: "Questions being worked on, guidance for all the work, and results linked to the library.",
+};
+const KIND_TAG = { question: "goal", direction: "direction", paper: "paper" };
 const EMPTY = {
-  question: "No questions yet. Submit one to suggest it.",
+  question: "No goals yet. Submit a question to suggest one.",
   direction: "No directions yet.",
   paper: "No papers yet. Submit one by its arXiv ID.",
 };
@@ -107,29 +114,33 @@ function goalRow({ kind, title, href, summary, tags, activity }) {
   return node;
 }
 
-function sideList(list, count, entries, empty) {
-  count.textContent = entries.length;
-  list.replaceChildren(...entries.map(({ title, href, note }) => {
-    const item = element("li");
-    if (href) item.append(link(title, href));
-    else item.append(element("span", title));
-    if (note) item.append(element("small", note));
-    return item;
-  }));
-  if (!entries.length) list.append(element("li", empty, "muted"));
-}
-
-// What is waiting and what is in review, from the same data as the Activity page.
+// Beside the list: the holding area and the changes still in the pipeline, under the
+// Activity page's own stage names, from the same data.
 async function showGoalSide() {
   const { changes, submissions } = await api("/api/activity");
-  sideList($("#side-holding"), $("#side-holding-count"),
-    submissions.filter((submission) => submission.status === "pending")
-      .map((submission) => ({ title: submission.title, note: `${kindName(submission)} · @${submission.author}` })),
-    "Nothing waiting.");
-  sideList($("#side-review"), $("#side-review-count"),
-    changes.filter((change) => ["in_review", "sent_back", "approved"].includes(change.status))
-      .map((change) => ({ title: change.subject, href: change.url, note: `${change.author} · ${change.status_text}` })),
-    "Nothing in review.");
+  const entries = {
+    holding: submissions.filter((submission) => submission.status === "pending")
+      .map((submission) => ({ title: submissionWords(submission) })),
+  };
+  for (const status of ["in_review", "sent_back"]) {
+    entries[status] = changes.filter((change) => change.status === status)
+      .map((change) => ({ title: change.subject, href: change.url, note: `${change.author} · ${change.status_text}` }));
+  }
+  $("#goal-side-stages").replaceChildren(...STAGES.filter((stage) => entries[stage.status]).map((stage) => {
+    const section = element("section", undefined, "side-stage");
+    const heading = element("h2", stage.label);
+    heading.append(element("span", String(entries[stage.status].length)));
+    const list = element("ul");
+    list.append(...entries[stage.status].map(({ title, href, note }) => {
+      const item = element("li");
+      item.append(href ? link(title, href) : element("span", title));
+      if (note) item.append(element("small", note));
+      return item;
+    }));
+    if (!entries[stage.status].length) list.append(element("li", stage.hint, "muted"));
+    section.append(heading, list);
+    return section;
+  }));
 }
 
 function filterGoalRows() {
@@ -150,10 +161,10 @@ async function showGoals(only) {
   const [goals, directions, papers] = await Promise.all([api("/api/goals"), api("/api/directions"), api("/api/papers")]);
   const items = {
     question: goals.goals.map((goal) => {
-      const { body, credit } = parts(goal.text || "");
+      const { body } = parts(goal.text || "");
       const evidence = Object.entries(goal.evidence).filter(([, present]) => present).map(([name]) => name);
-      return { title: goal.title, href: `#goal/${goal.id}`, summary: body,
-               tags: evidence.length ? evidence : ["no evidence yet"], activity: credit };
+      return { title: goal.title, href: `#goal/${goal.id}`, summary: body, tags: [],
+               activity: evidence.length ? `Evidence so far: ${evidence.join(", ")}` : "No evidence yet" };
     }),
     direction: directions.directions.map((direction) => {
       const { body, credit } = parts(direction.text);
@@ -162,8 +173,9 @@ async function showGoals(only) {
     paper: papers.papers.map((paper) => ({
       title: paper.title,
       href: `#paper/${paper.id}`,
-      tags: [paper.links ? `${paper.links} result${paper.links === 1 ? "" : "s"} linked` : "no results linked yet"],
-      activity: paperByline(paper),
+      summary: paper.abstract,
+      tags: [],
+      activity: `${paperByline(paper)} · ${paper.links ? `${paper.links} result${paper.links === 1 ? "" : "s"}: ${relationCounts(paper.relations)}` : "no results linked yet"}`,
     })),
   };
   for (const chip of document.querySelectorAll("#goal-kinds .filter-chip")) {
@@ -171,9 +183,10 @@ async function showGoals(only) {
     chip.querySelector("span").textContent = items[chip.dataset.kind].length;
   }
   const shown = Object.entries(items).filter(([name]) => !kind || name === kind)
-    .flatMap(([name, entries]) => entries.map((entry) => goalRow({ ...entry, kind: name })));
+    .flatMap(([name, entries]) => entries.map((entry) => goalRow({ ...entry, kind: KIND_TAG[name] })));
+  $("#goals-lead").textContent = LEAD[kind || "all"];
   list.replaceChildren(...shown);
-  if (!shown.length) list.append(element("p", kind ? EMPTY[kind] : "Nothing here yet. Propose a question, a direction or a paper.", "goal-list-empty"));
+  if (!shown.length) list.append(element("p", kind ? EMPTY[kind] : EMPTY.question, "goal-list-empty"));
   filterGoalRows();
   const error = goals.error || directions.error || papers.error;
   if (error) notice(error);
