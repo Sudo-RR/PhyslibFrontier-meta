@@ -1,0 +1,49 @@
+#!/usr/bin/env python3
+"""Check that every changed library file sits in one of Physlib's areas.
+
+PhyslibFrontier is organized like Physlib (handbook page Location.md): a file
+goes where Physlib would put it, with `PhyslibFrontier/` in place of
+`Physlib/`. This checks the part a script can decide: every Lean file under
+`PhyslibFrontier/` that the change adds or modifies is at least one folder
+deep, and that first folder is one of Physlib's top-level folders (such as
+`QuantumMechanics`), read from the Physlib the project builds against. The
+code review checks the rest of the path.
+
+The placeholder `PhyslibFrontier/Basic.lean` is the one file allowed directly
+in `PhyslibFrontier/`.
+"""
+
+import os
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
+from common import LIBRARY, changed_library_files, finish  # noqa: E402
+
+# Physlib's own folders, from the dependencies the build uses.
+PHYSLIB = Path(os.environ.get("CI_PHYSLIB", "/work/.lake/packages/Physlib/Physlib"))
+ALLOWED_AT_TOP = {f"{LIBRARY}/Basic.lean"}
+
+
+def main() -> int:
+    if not PHYSLIB.is_dir():
+        print(f"45-file-location: can't find Physlib's folders at {PHYSLIB}.")
+        return 1
+    areas = sorted(p.name for p in PHYSLIB.iterdir() if p.is_dir() and not p.name.startswith("."))
+    errors = []
+    for path in changed_library_files():
+        if path in ALLOWED_AT_TOP:
+            continue
+        parts = path.split("/")
+        if len(parts) < 3:
+            errors.append((path, 1, f"A file can't sit directly in {LIBRARY}/. Put it where Physlib would, "
+                                    f"under {LIBRARY}/<area>/, with the same folders as Physlib."))
+        elif parts[1] not in areas:
+            errors.append((path, 1, f"`{parts[1]}` isn't one of Physlib's areas. Use the folder Physlib has for "
+                                    f"this subject: {LIBRARY}/<area>/…"))
+    return finish("File location", errors,
+                  "Physlib's areas: " + ", ".join(areas) + ". See the handbook page Location.md.")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -15,7 +15,7 @@ Choose one file, or a few related ones, and make their attribution complete.
 
 You have no network, so you can't look anything up. A wrong reference is worse than none. Cite a source only when you are certain it exists, and that its authors, title, edition and the section or page you give are right.
 
-- **Use the references Physlib already checked first**: `.lake/packages/physlib/docs/references.bib` has their full entries. When a result is in one of those sources, use the same entry, with the same key.
+- **Use the references Physlib already checked first**: `.lake/packages/Physlib/docs/references.bib` has their full entries. When a result is in one of those sources, use the same entry, with the same key.
 - **For any other source**, use only details you are certain of. Standard textbooks are usually safe; give a section or page only when you are sure of it. Leave out a DOI or arXiv number unless you are certain of it.
 - **When you can't attribute something with certainty**, don't guess. List it in your description, saying what you believe the source is and what you couldn't confirm, so a person can check.
 

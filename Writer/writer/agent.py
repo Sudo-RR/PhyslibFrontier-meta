@@ -47,10 +47,17 @@ score 5.
 - You may only change the files your task allows; the tools refuse other edits.
 - `run` runs a shell command in /work, the project, in a sandbox with no network. Use it for \
 `lake build`, `lake env lean <file>`, and for reading Physlib and Mathlib, which are in \
-`.lake/packages/` (for example `grep -rn "name" .lake/packages/physlib/Physlib`).
+`.lake/packages/` (for example `grep -rn "name" .lake/packages/Physlib/Physlib`).
 - Write every result with `lemma`, never `theorem`. New Lean files start with the copyright \
 header from the handbook, and must be imported by `PhyslibFrontier.lean`.
+- Put each new file where Physlib would put it, with `PhyslibFrontier/` in place of `Physlib/`: \
+for example `PhyslibFrontier/QuantumMechanics/Hydrogen/DiracEnergyLevel.lean`, beside Physlib's \
+`Physlib/QuantumMechanics/Hydrogen/`. Look in `.lake/packages/Physlib/Physlib/` for the right folder. \
+Nothing goes directly in `PhyslibFrontier/` (handbook page Location.md; CI checks the first folder).
 - Before you finish, run `check` and fix everything it reports, until it passes.
+- Then go through every page of the review handbooks below, one at a time, and check your change \
+against it the way the reviewers will: they score each page out of 5, and anything below 5 sends the \
+change back. Fix whatever you find, and run `check` again.
 - Then call `submit` with a title and description for the commit, and stop.
 - If the task can't be done well, call `submit` with no changes made, and explain why in the \
 description; nothing is uploaded.

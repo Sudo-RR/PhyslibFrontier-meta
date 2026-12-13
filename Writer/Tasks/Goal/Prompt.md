@@ -12,7 +12,7 @@ The evidence for the goal lives in `Goals/<goal ID>/Evidence/`, and these three 
 | `Solution.lean` | A proof of the challenge, `lemma solution : challenge := ...`, built from results in `PhyslibFrontier/`. Only once it is fully proved. |
 | `Basic.md` | The evidence for a physicist: what is proved, under which assumptions, why the Lean statement captures the goal, and references. It ends with a short **Status** section: what is done, what was tried and didn't work, and the next steps, so the next run can carry on. |
 
-Results that could be reused belong in the library, `PhyslibFrontier/`, with full documentation, not in the goal's files. `Solution.lean` should be short: it puts library results together.
+Results that could be reused belong in the library, `PhyslibFrontier/`, with full documentation, not in the goal's files, and each library file goes in the folder Physlib would use (for example `PhyslibFrontier/QuantumMechanics/Hydrogen/`; handbook page Location.md). `Solution.lean` should be short: it puts library results together.
 
 The files in `Goals/` aren't part of the library, so `lake build` doesn't compile them, although CI's copyright, style and no-`theorem` checks still apply. Compile every Lean file in `Goals/` you change yourself, with `lake env lean Goals/<goal ID>/Evidence/Challenge.lean` (and the same for `Solution.lean`): it must compile with no errors, no warnings and no `sorry`. Each starts with the copyright header and `import PhyslibFrontier`.
 
