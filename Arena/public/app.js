@@ -273,7 +273,9 @@ async function showGoalSide() {
   $("#goal-side-stages").replaceChildren(...STAGES.filter((stage) => entries[stage.status]).map((stage) => {
     const items = entries[stage.status];
     const section = element("section", undefined, `side-stage status-${stage.status}`);
-    const heading = element("h3", stage.label);
+    // The holding area is where maintainers approve proposals, so for them its name leads there.
+    const heading = element("h3");
+    heading.append(stage.status === "holding" && state.user?.maintainer ? link(stage.label, "#review") : stage.label);
     heading.append(element("span", String(items.length), "goal-side-count"));
     section.append(heading);
     // An empty stage is one line; its explanation is on the Activity page.
@@ -511,6 +513,21 @@ function statusText(submission) {
 
 async function showMine() {
   const list = $("#mine-list");
+  // What the reader upvoted, by title.
+  const [votes, goals, directions, papers] = await Promise.all(
+    ["/api/votes", "/api/goals", "/api/directions", "/api/papers"].map((path) => api(path)));
+  const titles = new Map([
+    ...goals.goals.map((goal) => [`goal/${goal.id}`, goal.title]),
+    ...directions.directions.map((direction) => [`direction/${direction.id}`, direction.title]),
+    ...papers.papers.map((paper) => [`paper/${paper.id}`, paper.title]),
+  ]);
+  const upvoted = Object.entries(votes.mine).filter(([item, value]) => value > 0 && titles.has(item));
+  $("#mine-votes").replaceChildren(...upvoted.map(([item]) => {
+    const row = element("li");
+    row.append(link(titles.get(item), "#goals"));
+    return row;
+  }));
+  if (!upvoted.length) $("#mine-votes").append(emptyNode("You haven't upvoted anything yet."));
   const { submissions } = await api("/api/submissions/mine");
   list.replaceChildren(...submissions.map((submission) => {
     const node = itemNode({
