@@ -550,3 +550,23 @@ details[open] > .site-disclosure > .site-chevron { transform: rotate(90deg); }
 
 .goal-folders { margin: 0 0 1rem; padding: 0; border: 0; }
 .goal-folders[hidden] { display: none; }
+
+/* Ticket rows: the remaining rules of physlib-arena.com that this page lacked. */
+.goal-vote { gap: 0; }
+.goal-row h3 { text-wrap: wrap; }
+.goal-title:focus-visible { outline: none; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.goal-details { margin-top: 1.25rem; margin-bottom: .25rem; }
+.goal-details a { font-size: inherit; text-align: start; }
+.discussion-heading a { font-size: .8125rem; text-align: end; }
+.goal-details p { color: inherit; }
+.goal-reference { margin: .5rem 0 0; font-size: .75rem; overflow-wrap: anywhere; }
+.goal-row:not(.goal-open) .goal-reference { display: none; }
+.link-host { color: var(--muted); font-size: .75rem; }
+.direction-compose { margin-top: .4375rem; }
+.goal-activity .status-chip { border-color: #0056b3; background: #0056b3; }
+[data-theme="dark"] .goal-activity .status-chip { border-color: color-mix(in srgb, #0056b3 75%, var(--accent)); }
+@media (max-width: 600px) {
+  .goal-row { grid-template-columns: 2.75rem minmax(0, 1fr); column-gap: .75rem; padding-block: 1.125rem; }
+  .vote-button { width: 2.75rem; min-height: 2.75rem; }
+  .goal-row h3 { font-size: 1rem; }
+}
