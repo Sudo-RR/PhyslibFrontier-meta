@@ -298,8 +298,8 @@ async function showGoals(only) {
       const evidence = Object.entries(goal.evidence).filter(([, present]) => present).map(([name]) => name);
       const chosen = facets(body);
       return { item: `goal/${goal.id}`, title: goal.title, href: `#goal/${goal.id}`, summary: chosen.summary, credit,
-               tags: [...chosen.tags, ...evidence],
-               status: evidence.length ? "evidence" : "no evidence yet", activity: creditFacts(credit),
+               tags: [...chosen.tags, ...(evidence.length ? evidence : ["no evidence yet"])],
+               status: "Merged", statusKey: "merged", activity: creditFacts(credit),
                more: { heading: "Evidence", label: "View the goal and its evidence",
                        text: evidence.length ? `Evidence so far: ${evidence.join(", ")}` : "No evidence yet" } };
     }),
@@ -307,16 +307,16 @@ async function showGoals(only) {
       const { body, credit } = parts(direction.text);
       const chosen = facets(body);
       return { item: `direction/${direction.id}`, title: direction.title, summary: chosen.summary, credit, tags: chosen.tags,
-               status: "approved", activity: creditFacts(credit) };
+               status: "Merged", statusKey: "merged", activity: creditFacts(credit) };
     }),
     paper: papers.papers.map((paper) => ({
       item: `paper/${paper.id}`,
       title: paper.title,
       href: `#paper/${paper.id}`,
       summary: paper.abstract,
-      tags: [],
-      status: paper.links ? `${paper.links} result${paper.links === 1 ? "" : "s"}` : "no results linked yet",
-      statusKey: paper.links ? "results linked" : "no results linked yet",
+      tags: [paper.links ? `${paper.links} result${paper.links === 1 ? "" : "s"}` : "no results linked yet"],
+      // Everything listed here is in PhyslibFrontier: the change that added it was merged.
+      status: "Merged", statusKey: "merged",
       activity: [paperByline(paper)],
       more: { heading: "Results", label: "View the paper and its results",
               text: paper.links ? relationCounts(paper.relations) : "no results linked yet" },
