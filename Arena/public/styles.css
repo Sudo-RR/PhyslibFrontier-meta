@@ -522,3 +522,20 @@ details[open] > .site-disclosure > .site-chevron { transform: rotate(90deg); }
 .site-chevron[data-direction="left"] { transform: rotate(180deg); }
 .site-chevron[data-direction="up"] { transform: rotate(-90deg); }
 .site-chevron[data-direction="down"] { transform: rotate(90deg); }
+
+/* Goals intro: the two-column heading of physlib-arena.com (its rules, with this page's name). */
+[data-view="goals"] .arena-intro { display: grid; align-items: start; padding-bottom: 0; }
+@media (min-width: 48rem) {
+  [data-view="goals"] .arena-intro { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); column-gap: 24px; }
+  [data-view="goals"] .arena-intro > div:first-child { align-self: stretch; display: flex; flex-direction: column; padding-bottom: 21px; }
+  [data-view="goals"] .arena-intro p { margin-top: auto; padding-top: 7px; }
+}
+@media (min-width: 64rem) {
+  [data-view="goals"] .arena-intro { grid-template-columns: minmax(0, 9fr) minmax(0, 11fr); }
+}
+/* The site's link blue on this page, in the light theme. */
+:root:not([data-theme="dark"]) [data-view="goals"] { --accent: #0056b3; }
+
+/* Long lists scroll inside their own box instead of stretching the page. */
+.activity-feed { max-height: 34rem; overflow-y: auto; overscroll-behavior: contain; }
+.side-stage ul { max-height: 16rem; overflow-y: auto; overscroll-behavior: contain; }
