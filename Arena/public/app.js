@@ -424,9 +424,12 @@ function showSubmit() {
     closed.textContent = "Submissions are closed on this Arena for now.";
   }
   const signedOut = state.submissions_open && !state.user;
+  const locked = !(state.submissions_open && state.user);
   closed.hidden = state.submissions_open;
   $("#submit-sign-in").hidden = !signedOut;
-  form.hidden = !(state.submissions_open && state.user);
+  // Signed out, the form is shown but locked, with the way to sign in beside its button.
+  form.toggleAttribute("data-locked", locked);
+  form.querySelector("button[type=submit]").disabled = locked;
   $("#submit-status").hidden = true;
   // The form opens over the Goals page, which is where a submission ends up.
   const dialog = $("#submit-dialog");
@@ -739,7 +742,8 @@ function showKindFields() {
   }
   const text = $("#submit-form").elements.text;
   text.required = kind !== "paper";
-  $("#text-label").textContent = kind === "paper" ? "Why this paper? (optional)" : "Description";
+  $("#text-label").textContent = kind === "paper" ? "Why this paper? (optional)" : "Proposal";
+  $("[data-reference]").hidden = kind === "paper";
   $("#kind-help").textContent = $("#submit-form").querySelector("input[name=kind]:checked").closest("label").dataset.help;
 }
 showKindFields();
@@ -753,7 +757,15 @@ for (const radio of $("#submit-form").elements.kind) radio.addEventListener("cha
 $("#submit-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.currentTarget;
-  const data = Object.fromEntries(new FormData(form));
+  const fields = new FormData(form);
+  // The subfields and the reference travel in the text, which is what the repository keeps.
+  const extra = [];
+  if (fields.getAll("subject").length) extra.push(`Subfield: ${fields.getAll("subject").join(", ")}`);
+  if (fields.get("reference")) extra.push(`Reference: ${fields.get("reference")}`);
+  const text = [String(fields.get("text") || "").trim(), extra.join("\n")].filter(Boolean).join("\n\n");
+  const data = { kind: fields.get("kind"), text };
+  if (fields.get("title") !== null) data.title = fields.get("title");
+  if (fields.get("arxiv") !== null) data.arxiv = fields.get("arxiv");
   const button = form.querySelector("button[type=submit]");
   button.disabled = true;
   try {
