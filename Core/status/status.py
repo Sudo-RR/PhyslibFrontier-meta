@@ -24,7 +24,9 @@ config files or secrets.
 
 from __future__ import annotations
 
+import csv
 import datetime as dt
+import io
 import html
 import json
 import os
@@ -40,7 +42,9 @@ import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from pipeline import daily_activity, fetch_changes
+from dashboard import STYLE as DASHBOARD_STYLE, render_pipeline
+from metrics import aggregate
+from pipeline import fetch_changes
 
 GERRIT = os.environ.get("GERRIT_URL", "http://gerrit:8080").rstrip("/")
 PUBLIC_URL = os.environ.get("PUBLIC_URL", "").rstrip("/")
@@ -213,8 +217,8 @@ def check_mirror() -> dict:
             "summary": f"GitHub mirror is behind (Gerrit {ours[:7]}, mirror {theirs[:7] or 'empty'}); first noticed {ago(_mirror_mismatch_since)}"}
 
 
-def review_activity() -> tuple[dict, list[dict], list[dict], list[dict]]:
-    """Waiting changes, last vote per reviewer server, recent merges and activity."""
+def review_activity() -> tuple[dict, list[dict], list[dict]]:
+    """Waiting changes, last vote per reviewer server, recent merges."""
     options = ("DETAILED_LABELS", "DETAILED_ACCOUNTS")
     open_changes = fetch_changes(gerrit_get, f"project:{PROJECT} status:open", options)
     waiting = []
@@ -248,7 +252,7 @@ def review_activity() -> tuple[dict, list[dict], list[dict], list[dict]]:
     merges = [{"number": c["_number"], "subject": c["subject"],
                "ago": ago(gerrit_time(c.get("submitted") or c["updated"])),
                "url": f"{PUBLIC_URL}/c/{PROJECT}/+/{c['_number']}"} for c in merged]
-    return waiting_check, reviewers, merges, recent
+    return waiting_check, reviewers, merges
 
 
 # --- State ----------------------------------------------------------------------------
@@ -270,28 +274,43 @@ def refresh() -> None:
     if ARENA_URL:
         checks["Arena"] = check_arena()
         checks["Arena updates"] = check_updates(read_arena_update_record)
-    reviewers, merges, recent = [], [], None
+    reviewers, merges = [], []
     if checks["Gerrit"]["state"] == OK:
         try:
-            checks["Review queue"], reviewers, merges, recent = review_activity()
+            checks["Review queue"], reviewers, merges = review_activity()
         except (urllib.error.URLError, OSError, ValueError, KeyError) as error:
             checks["Review queue"] = {"state": WARN, "summary": f"Could not read changes ({type(error).__name__})"}
     else:
         checks["Review queue"] = {"state": WARN, "summary": "Unknown while Gerrit is down"}
-    checked = now()
-    activity = None
-    if recent is not None:
-        try:
-            activity = daily_activity(recent, checked)
-        except (ValueError, TypeError, KeyError):
-            pass
     with LOCK:
-        STATE.update(checked=checked.isoformat(timespec="seconds"), checks=checks,
+        STATE.update(checked=now().isoformat(timespec="seconds"), checks=checks,
                      reviewers=reviewers, merges=merges)
-        if activity is None:
+
+
+def refresh_pipeline() -> None:
+    """Collect statistics independently of health checks; retain the last good sample."""
+    try:
+        options = ("DETAILED_LABELS", "DETAILED_ACCOUNTS", "MESSAGES",
+                   "CURRENT_REVISION", "CURRENT_COMMIT")
+        changes = fetch_changes(gerrit_get,
+                                f"project:{PROJECT} (status:open OR -age:30d)", options)
+        checked = now()
+        activity = aggregate(changes, checked)
+    except Exception as error:
+        # Do not publish raw review messages or error details.
+        print(f"[status] pipeline refresh failed: {type(error).__name__}", flush=True)
+        with LOCK:
             STATE["pipeline"]["error"] = "Pipeline statistics unavailable on the last refresh"
-        else:
-            STATE["pipeline"] = {"checked": STATE["checked"], "error": None, **activity}
+        return
+    with LOCK:
+        STATE["pipeline"] = {"checked": checked.isoformat(timespec="seconds"),
+                             "error": None, **activity}
+
+
+def pipeline_loop() -> None:
+    while True:
+        refresh_pipeline()
+        time.sleep(INTERVAL)
 
 
 def loop() -> None:
@@ -316,7 +335,7 @@ STYLE = """
 @media (prefers-color-scheme:dark){:root{--bg:#161614;--card:#1F1F1C;--ink:#ECEAE4;--muted:#A3A19A;--line:#34332F;
 --ok:#5DCAA5;--ok-bg:#0D2A22;--warn:#E8B85C;--warn-bg:#2E2412;--fail:#F0997B;--fail-bg:#33180F;--off-bg:#2A2926}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,sans-serif}
-main{max-width:860px;margin:0 auto;padding:32px 20px 48px}
+main{max-width:1100px;margin:0 auto;padding:32px 20px 48px}
 h1{font-size:22px;margin:0 0 4px}h2{font-size:15px;margin:28px 0 10px}
 .sub{color:var(--muted);margin:0 0 20px;font-size:14px}
 .banner{padding:14px 18px;border-radius:10px;font-weight:600;margin-bottom:20px}
@@ -335,26 +354,6 @@ footer{margin-top:28px;color:var(--muted);font-size:13px}
 """
 
 LABELS = {OK: "OK", WARN: "Check", FAIL: "Down", OFF: "Off"}
-
-
-def render_pipeline(pipeline: dict) -> str:
-    """A first summary; daily observations are available in /status/json."""
-    heading = '<h2>Pipeline activity</h2>'
-    days = pipeline.get("days")
-    if days is None:
-        return heading + '<p class="sub">Pipeline statistics unavailable.</p>'
-    created = sum(day["created"] for day in days)
-    merged = sum(day["merged"] for day in days)
-    checked = html.escape(pipeline["checked"])
-    note = "Last 30 UTC calendar days, including the current partial day."
-    if any(pipeline["missing_timestamps"].values()):
-        note += " Some records lack timestamps; counts may be incomplete."
-    if pipeline["error"]:
-        note += " Last refresh failed; showing previously collected data."
-    return (heading + '<div class="card">'
-            f'<div class="row"><span class="name">Changes created</span><span>{created}</span></div>'
-            f'<div class="row"><span class="name">Changes merged</span><span>{merged}</span></div></div>'
-            f'<p class="sub">{note} Last collected {checked}.</p>')
 
 
 def render() -> str:
@@ -385,13 +384,28 @@ def render() -> str:
     checked = state["checked"] or "not yet"
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="60">
-<title>Server status · PhyslibFrontier</title><style>{STYLE}</style></head><body>
+<title>Server status · PhyslibFrontier</title><style>{STYLE}{DASHBOARD_STYLE}</style></head><body>
 <p class="experimental" role="note"><strong>Experimental.</strong> PhyslibFrontier is an early-stage experiment. Features may change or break without notice.</p><main>
 <h1>Server status</h1><p class="sub">PhyslibFrontier · <a href="{esc(PUBLIC_URL or '/')}">open Gerrit</a></p>
 {body}
-<footer>Checked {esc(checked)} UTC, every minute. Machine-readable: <a href="/status/json">/status/json</a> ·
+<footer>Checked {esc(checked)} UTC, every minute. Machine-readable: <a href="/status/json">/status/json</a> · <a href="/status/pipeline.csv">Daily CSV</a> ·
 uptime monitors: <a href="/status/health">/status/health</a></footer>
 </main></body></html>"""
+
+
+def pipeline_csv(pipeline: dict) -> str | None:
+    """Daily counts with the collection timestamp and completeness indicators."""
+    if not pipeline.get("days"):
+        return None
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(("date_utc", "created", "merged", "abandon_events",
+                     "collected_at", "stale", "missing_fields"))
+    missing = any(pipeline.get("missing_timestamps", {}).values()) or any(pipeline.get("data_gaps", {}).values())
+    for day in pipeline["days"]:
+        writer.writerow((day["date"], day["created"], day["merged"], day.get("abandoned", ""),
+                         pipeline["checked"], bool(pipeline.get("error")), missing))
+    return output.getvalue()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -414,6 +428,13 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/status/json":
             with LOCK:
                 self.send(200, json.dumps(STATE, indent=1), "application/json")
+        elif path == "/status/pipeline.csv":
+            with LOCK:
+                body = pipeline_csv(STATE["pipeline"])
+            if body is None:
+                self.send(503, "Pipeline statistics unavailable\n", "text/plain")
+            else:
+                self.send(200, body, "text/csv; charset=utf-8")
         else:
             self.send(404, "not found\n", "text/plain")
 
@@ -423,6 +444,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def main() -> None:
     threading.Thread(target=loop, daemon=True).start()
+    threading.Thread(target=pipeline_loop, daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", 8000), Handler).serve_forever()
 
 

@@ -13,6 +13,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Core status unit tests
+        run: python3 -m unittest discover -s Core/status
       - name: Shared files are identical in every part's server folder
         run: |
           for copy in Arena/server/lib/common.sh Arena/server/update Arena/server/compose.ports.yaml \

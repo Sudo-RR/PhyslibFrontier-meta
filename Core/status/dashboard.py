@@ -1,0 +1,114 @@
+"""Render the public pipeline aggregates using only the standard library."""
+import html
+
+
+STYLE = """
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:10px}
+.metric{padding:12px 16px;background:var(--card);border:1px solid var(--line);border-radius:10px}
+.metric strong{display:block;font-size:24px;font-variant-numeric:tabular-nums}
+.metric small,.metric span{color:var(--muted)}.metric small{display:block}
+.trend{width:100%;height:auto;display:block;padding:12px;color:var(--muted)}
+.legend{display:flex;gap:18px;flex-wrap:wrap;padding:8px 16px;font-size:13px}
+.created-key{color:var(--ink)}.merged-key{color:var(--ok)}
+.scroll-table{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:8px 12px;border-top:1px solid var(--line);white-space:nowrap}
+thead th{border-top:0;color:var(--muted)}.number{text-align:right;font-variant-numeric:tabular-nums}
+summary{cursor:pointer;padding:10px 16px;color:var(--muted)}
+"""
+
+
+def duration(seconds):
+    if seconds is None:
+        return "—"
+    if seconds < 60:
+        return f"{seconds} s"
+    if seconds < 3600:
+        return f"{seconds / 60:.1f} min"
+    if seconds < 86400:
+        return f"{seconds / 3600:.1f} h"
+    return f"{seconds / 86400:.1f} d"
+
+
+def rate(passed, failed):
+    return f"{100 * passed / (passed + failed):.0f}%" if passed + failed else "—"
+
+
+def card(label, value, note=""):
+    return (f'<div class="metric"><span>{html.escape(str(label))}</span>'
+            f'<strong>{html.escape(str(value))}</strong><small>{html.escape(str(note))}</small></div>')
+
+
+def table(headers, rows):
+    head = "".join(f'<th scope="col">{html.escape(str(value))}</th>' for value in headers)
+    body = "".join('<tr>' + "".join(f'<td>{html.escape(str(value))}</td>' for value in row) + '</tr>'
+                   for row in rows)
+    return f'<div class="card scroll-table"><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>'
+
+
+def daily_chart(days):
+    """Responsive SVG with an accessible table containing the exact observations."""
+    high = max(1, *(max(row["created"], row["merged"]) for row in days))
+    step = 620 / max(1, len(days))
+    paths = []
+    for key, color, dash in (("created", "var(--ink)", ' stroke-dasharray="5 4"'),
+                             ("merged", "var(--ok)", "")):
+        points = " ".join(f'{46 + (i + .5) * step:.2f},{180 - 156 * row[key] / high:.2f}'
+                          for i, row in enumerate(days))
+        paths.append(f'<polyline points="{points}" fill="none" stroke="{color}" stroke-width="2.5"{dash}/>')
+        if len(days) == 1:
+            paths.append(f'<circle cx="356" cy="{180 - 156 * days[0][key] / high:.2f}" r="3" fill="{color}"/>')
+    last = html.escape(days[-1]["date"])
+    first = html.escape(days[0]["date"])
+    svg = ('<svg class="trend" viewBox="0 0 690 210" role="img" aria-label="Daily changes created and merged; exact values in table below">'
+           '<path d="M46 24 V180 H666" stroke="currentColor" opacity=".45" fill="none"/>'
+           f'<text x="39" y="28" font-size="11" text-anchor="end" fill="currentColor">{high}</text>'
+           '<text x="39" y="184" font-size="11" text-anchor="end" fill="currentColor">0</text>'
+           + "".join(paths) + f'<text x="46" y="200" font-size="11" fill="currentColor">{first}</text>'
+           f'<text x="666" y="200" text-anchor="end" font-size="11" fill="currentColor">{last}</text></svg>')
+    legend = '<div class="legend"><span class="created-key">Dashed: created</span><span class="merged-key">Solid: merged</span></div>'
+    values = table(("UTC date", "Created", "Merged", "Abandon events"),
+                   [(d["date"], d["created"], d["merged"], d.get("abandoned", "—")) for d in days])
+    return '<div class="card">' + svg + legend + '</div><details><summary>Daily values</summary>' + values + '</details>'
+
+
+def render_pipeline(pipeline):
+    heading = '<h2>Pipeline activity</h2>'
+    days = pipeline.get("days")
+    if not days:
+        return heading + '<p class="sub">Pipeline statistics unavailable.</p>'
+    backlog = pipeline.get("backlog", {})
+    first = pipeline.get("first_patch", {})
+    p, f = first.get("pass", 0), first.get("fail", 0)
+    cards = [card("Changes created", sum(d["created"] for d in days)),
+             card("Changes merged", sum(d["merged"] for d in days))]
+    if backlog:
+        cards.append(card("Open changes", sum(backlog.values()), "All ages"))
+        cards.append(card("First-patch approval", rate(p, f), f"{p + f} decisive; {first.get('undecided', 0)} partial"))
+        for key, label in (("first_review_seconds", "Time to first review"), ("merge_seconds", "Time to merge"),
+                           ("open_age_seconds", "Open change age")):
+            values = pipeline[key]
+            cards.append(card(label, duration(values["p50"]), f"p90 {duration(values['p90'])}; n={values['n']}"))
+        cards.extend((card("Observed author accounts", pipeline["observed_author_accounts"]),
+                      card("Observed reviewer accounts", pipeline["observed_reviewer_accounts"])))
+    note = "Last 30 UTC calendar days, including today (partial); public Gerrit records only."
+    if pipeline.get("error"):
+        note += " Last refresh failed; showing previously collected data."
+    if any(pipeline.get("missing_timestamps", {}).values()) or any(pipeline.get("data_gaps", {}).values()):
+        note += " Some records are missing fields; affected counts and samples may be incomplete."
+    checked = html.escape(str(pipeline.get("checked", "unknown")))
+    body = heading + f'<p class="sub">{note} Last collected {checked}.</p>'
+    body += '<div class="metrics">' + "".join(cards) + '</div>'
+    body += '<h2>Daily activity</h2>' + daily_chart(days)
+    if not backlog:
+        return body
+    body += '<h2>Open changes by stage</h2>' + table(("Stage", "Changes"), [(k.replace("_", " "), v) for k, v in backlog.items()])
+    body += '<h2>Review outcomes</h2>' + table(("Check", "Pass", "Fail", "Pass rate"), [
+        (label, values.get("pass", 0), values.get("fail", 0), rate(values.get("pass", 0), values.get("fail", 0)))
+        for label, values in pipeline["review_outcomes"].items()])
+    body += '<p class="sub">Explicit tagged votes per change and patch set; a negative vote takes precedence. Unrun checks are excluded. These are review outcomes, not scientific correctness.</p>'
+    for key, label in (("merged_patch_sets", "Patch sets per merged change"),
+                       ("reviewed_patch_sets_per_change", "Reviewed patch sets per change")):
+        body += f'<h2>{label}</h2>' + table(("Patch sets", "Changes"), sorted(pipeline[key].items(), key=lambda item: int(item[0])))
+    body += '<h2>Outcomes by task</h2>' + table(("Task", "Merged", "Abandon events"), [
+        (k, v.get("merged", 0), v.get("abandoned_events", 0)) for k, v in pipeline["task_outcomes"].items()])
+    return body
