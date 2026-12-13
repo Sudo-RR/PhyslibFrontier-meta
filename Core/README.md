@@ -92,6 +92,19 @@ A page on the server can't tell you the server is down. For that, point a free u
 
 In a local trial the page is at http://localhost:8091/status.
 
+The status page also shows changes created and merged during the last 30 UTC
+calendar days (including the current partial day). The `pipeline` object in
+`/status/json` contains the daily counts, last successful collection time, missing
+timestamp counts and an error indicator. Creation uses Gerrit's `created` field;
+merges use `submitted` on merged changes, never the last update time. On a failed
+refresh the previous statistics are retained and marked stale.
+
+Open and recent change queries follow Gerrit's pagination marker. Collection is
+bounded; a known incomplete query is reported as a failure, not a partial total.
+Offset pagination is not an atomic snapshot, so concurrent changes can still affect
+counts. Run the unit tests from the repository root with
+`python -m unittest discover -s Core/status`.
+
 ## What the setup does
 
 - **Runs** Gerrit 3.15.0 from the official image. On the server, [Caddy](https://caddyserver.com/) provides HTTPS in front of it (see [`server/`](server)). Git over SSH is on port 29418.

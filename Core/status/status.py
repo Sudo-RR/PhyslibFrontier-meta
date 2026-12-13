@@ -40,6 +40,8 @@ import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from pipeline import daily_activity, fetch_changes
+
 GERRIT = os.environ.get("GERRIT_URL", "http://gerrit:8080").rstrip("/")
 PUBLIC_URL = os.environ.get("PUBLIC_URL", "").rstrip("/")
 PROJECT = os.environ.get("PROJECT_NAME", "PhyslibFrontier")
@@ -211,10 +213,10 @@ def check_mirror() -> dict:
             "summary": f"GitHub mirror is behind (Gerrit {ours[:7]}, mirror {theirs[:7] or 'empty'}); first noticed {ago(_mirror_mismatch_since)}"}
 
 
-def review_activity() -> tuple[dict, list[dict], list[dict]]:
-    """Waiting changes, last vote per reviewer server, recent merges."""
-    query = urllib.parse.quote(f"project:{PROJECT} status:open")
-    open_changes = gerrit_get(f"/changes/?q={query}&n=200&o=DETAILED_LABELS&o=DETAILED_ACCOUNTS") or []
+def review_activity() -> tuple[dict, list[dict], list[dict], list[dict]]:
+    """Waiting changes, last vote per reviewer server, recent merges and activity."""
+    options = ("DETAILED_LABELS", "DETAILED_ACCOUNTS")
+    open_changes = fetch_changes(gerrit_get, f"project:{PROJECT} status:open", options)
     waiting = []
     for change in open_changes:
         votes = change.get("labels", {}).get("Verified", {}).get("all", [])
@@ -228,8 +230,7 @@ def review_activity() -> tuple[dict, list[dict], list[dict]]:
         state, summary = OK, "No changes waiting for a reviewer server"
     waiting_check = {"state": state, "summary": summary}
 
-    query = urllib.parse.quote(f"project:{PROJECT} -age:30d")
-    recent = gerrit_get(f"/changes/?q={query}&n=200&o=DETAILED_LABELS&o=DETAILED_ACCOUNTS") or []
+    recent = fetch_changes(gerrit_get, f"project:{PROJECT} -age:30d", options)
     last_vote: dict[str, dt.datetime] = {}
     for change in recent:
         for vote in change.get("labels", {}).get("Verified", {}).get("all", []):
@@ -247,12 +248,13 @@ def review_activity() -> tuple[dict, list[dict], list[dict]]:
     merges = [{"number": c["_number"], "subject": c["subject"],
                "ago": ago(gerrit_time(c.get("submitted") or c["updated"])),
                "url": f"{PUBLIC_URL}/c/{PROJECT}/+/{c['_number']}"} for c in merged]
-    return waiting_check, reviewers, merges
+    return waiting_check, reviewers, merges, recent
 
 
 # --- State ----------------------------------------------------------------------------
 
-STATE: dict = {"checked": None, "checks": {}, "reviewers": [], "merges": []}
+STATE: dict = {"checked": None, "checks": {}, "reviewers": [], "merges": [],
+               "pipeline": {"checked": None, "error": None}}
 LOCK = threading.Lock()
 
 
@@ -268,16 +270,28 @@ def refresh() -> None:
     if ARENA_URL:
         checks["Arena"] = check_arena()
         checks["Arena updates"] = check_updates(read_arena_update_record)
-    reviewers, merges = [], []
+    reviewers, merges, recent = [], [], None
     if checks["Gerrit"]["state"] == OK:
         try:
-            checks["Review queue"], reviewers, merges = review_activity()
+            checks["Review queue"], reviewers, merges, recent = review_activity()
         except (urllib.error.URLError, OSError, ValueError, KeyError) as error:
             checks["Review queue"] = {"state": WARN, "summary": f"Could not read changes ({type(error).__name__})"}
     else:
         checks["Review queue"] = {"state": WARN, "summary": "Unknown while Gerrit is down"}
+    checked = now()
+    activity = None
+    if recent is not None:
+        try:
+            activity = daily_activity(recent, checked)
+        except (ValueError, TypeError, KeyError):
+            pass
     with LOCK:
-        STATE.update(checked=now().isoformat(timespec="seconds"), checks=checks, reviewers=reviewers, merges=merges)
+        STATE.update(checked=checked.isoformat(timespec="seconds"), checks=checks,
+                     reviewers=reviewers, merges=merges)
+        if activity is None:
+            STATE["pipeline"]["error"] = "Pipeline statistics unavailable on the last refresh"
+        else:
+            STATE["pipeline"] = {"checked": STATE["checked"], "error": None, **activity}
 
 
 def loop() -> None:
@@ -323,6 +337,26 @@ footer{margin-top:28px;color:var(--muted);font-size:13px}
 LABELS = {OK: "OK", WARN: "Check", FAIL: "Down", OFF: "Off"}
 
 
+def render_pipeline(pipeline: dict) -> str:
+    """A first summary; daily observations are available in /status/json."""
+    heading = '<h2>Pipeline activity</h2>'
+    days = pipeline.get("days")
+    if days is None:
+        return heading + '<p class="sub">Pipeline statistics unavailable.</p>'
+    created = sum(day["created"] for day in days)
+    merged = sum(day["merged"] for day in days)
+    checked = html.escape(pipeline["checked"])
+    note = "Last 30 UTC calendar days, including the current partial day."
+    if any(pipeline["missing_timestamps"].values()):
+        note += " Some records lack timestamps; counts may be incomplete."
+    if pipeline["error"]:
+        note += " Last refresh failed; showing previously collected data."
+    return (heading + '<div class="card">'
+            f'<div class="row"><span class="name">Changes created</span><span>{created}</span></div>'
+            f'<div class="row"><span class="name">Changes merged</span><span>{merged}</span></div></div>'
+            f'<p class="sub">{note} Last collected {checked}.</p>')
+
+
 def render() -> str:
     esc = html.escape
     with LOCK:
@@ -345,7 +379,8 @@ def render() -> str:
             f'<span class="what">{esc(m["subject"])}</span><span class="muted">{esc(m["ago"])}</span></div>'
             for m in state["merges"]) or '<div class="row"><span class="what muted">Nothing merged through review yet</span></div>'
         body = (f'{banner}<div class="card">{checks}</div>'
-                f'<h2>Reviewer servers</h2><div class="card">{reviewers}</div>'
+                + render_pipeline(state["pipeline"])
+                + f'<h2>Reviewer servers</h2><div class="card">{reviewers}</div>'
                 f'<h2>Recently merged</h2><div class="card">{merges}</div>')
     checked = state["checked"] or "not yet"
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
