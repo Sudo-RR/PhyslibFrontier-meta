@@ -64,6 +64,15 @@ class Gerrit:
     def post_review(self, change: dict, revision: str, review: dict) -> None:
         self.post(f"changes/{self.change_id(change)}/revisions/{revision}/review", review)
 
+    def stale_changes(self, project: str, branch: str, days: int) -> list[dict]:
+        """Open changes with no activity (patch set, vote or comment) for `days` days."""
+        query = f"status:open project:{project} branch:{branch} age:{days}d"
+        params = [("q", query), ("o", "CURRENT_REVISION"), ("n", "100")]
+        return self.get("changes/?" + urllib.parse.urlencode(params)) or []
+
+    def abandon(self, change: dict, message: str) -> None:
+        self.post(f"changes/{self.change_id(change)}/abandon", {"message": message})
+
     def submit_if_ready(self, change: dict) -> bool:
         info = self.get(f"changes/{self.change_id(change)}?o=SUBMITTABLE")
         if not info.get("submittable"):

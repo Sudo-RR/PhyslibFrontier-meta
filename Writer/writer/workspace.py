@@ -15,6 +15,7 @@ from __future__ import annotations
 import fnmatch
 import hashlib
 import os
+import re
 import shutil
 import subprocess
 import uuid
@@ -63,6 +64,21 @@ class Workspace:
         # Remove everything git doesn't track, except ignored files such as .lake, the build.
         self.git("clean", "-q", "-ffd")
         return self.git("rev-parse", "HEAD").strip()
+
+    def reset_to_change(self, url: str, branch: str, ref: str) -> tuple[str, str]:
+        """Make the workspace exactly a change's latest patch set (ref, e.g. refs/changes/21/21/2).
+
+        Also fetches the branch, for reading goals and directions from it.
+        Returns (the patch set's commit, its parent).
+        """
+        if not re.fullmatch(r"refs/changes/\d{2}/\d+/\d+", ref):
+            raise ValueError(f"Not a change ref: {ref}")
+        self.reset(url, branch)
+        self.git("fetch", "-q", "--no-tags", url, f"+{ref}:refs/remotes/core/change")
+        self.git("checkout", "-q", "-f", "--detach", "core/change")
+        self.git("clean", "-q", "-ffd")
+        head = self.git("rev-parse", "HEAD").strip()
+        return head, self.git("rev-parse", "HEAD~1").strip()
 
     def committed_file(self, rev: str, path: str) -> str | None:
         """A regular file's text as committed at rev, or None. Read through git, so no link is followed."""
@@ -127,6 +143,13 @@ class Workspace:
         self.git("add", "-A", "--", *files)
         self.git("-c", f"user.name={name}", "-c", f"user.email={email}",
                  "commit", "-q", "--no-verify", "-F", "-", stdin=f"{message.rstrip()}\n\nChange-Id: {change_id}\n")
+        return self.git("rev-parse", "HEAD").strip()
+
+    def amend(self, files: list[str], message: str, name: str, email: str) -> str:
+        """Replace the checked-out patch set with a new one: same parent, same Change-Id (in message)."""
+        self.git("add", "-A", "--", *files)
+        self.git("-c", f"user.name={name}", "-c", f"user.email={email}",
+                 "commit", "-q", "--amend", "--no-verify", "-F", "-", stdin=message.rstrip() + "\n")
         return self.git("rev-parse", "HEAD").strip()
 
     def push(self, url: str, user: str, password_file: Path, branch: str) -> str:
