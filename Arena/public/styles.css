@@ -350,6 +350,14 @@ dialog .sign-in-note a { color: var(--accent); }
 /* ---- About: the editorial page, as on physlib-arena.com -------------- */
 .about-layout:not([hidden]) { display: flex; }
 .about-layout .page-editorial-sidebar nav { padding-left: 0; }
+/* The section list stays beside the text down to tablet width; below that it sits above it. */
+@media (min-width: 44rem) { .about-layout .page-editorial-sidebar { display: block; flex-basis: 11rem; } }
+@media (max-width: 43.99rem) {
+  .about-layout:not([hidden]) { display: block; }
+  .about-layout .page-editorial-sidebar { display: block; padding: 0 0 1rem; }
+  .about-layout .page-editorial-sidebar nav { position: static; max-height: none; padding: 0; }
+  .about-layout .page-editorial-sidebar ul { display: flex; flex-wrap: wrap; gap: .25rem; }
+}
 .arena-guide { --guide-text: color-mix(in srgb, var(--foreground) 70%, var(--accent)); --text-base: .875rem; }
 .arena-guide.page-frame-editorial { max-width: 56rem; padding-top: 0; }
 .arena-guide .page-intro-editorial { max-width: 42rem; }
