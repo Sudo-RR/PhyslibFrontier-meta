@@ -100,15 +100,19 @@ function creditFacts(credit) {
 // ("Subfield: hep-th, gr-qc"); a row shows them as chips and the rest as its summary.
 function facets(body) {
   const tags = [];
+  let reference = null;
   const kept = (body || "").split("\n").filter((line) => {
+    const link = /^Reference:\s*(https:\/\/\S+)$/.exec(line.trim());
+    if (link) reference = link[1];
+    if (link) return false;
     const match = /^(Subfield|Physlib folder):\s*(.+)$/.exec(line.trim());
     if (match) tags.push(...match[2].split(",").map((tag) => tag.trim()).filter(Boolean));
     return !match;
   });
-  return { summary: kept.join("\n").trim(), tags };
+  return { summary: kept.join("\n").trim(), tags, reference };
 }
 
-function goalRow({ kind, item, title, href, more, credit, summary, tags, status, statusKey, activity = [] }, votes) {
+function goalRow({ kind, item, title, href, more, credit, summary, tags, status, statusKey, reference, activity = [] }, votes) {
   const node = $("#goal-row-template").content.firstElementChild.cloneNode(true);
   const score = node.querySelector(".vote-score");
   const buttons = [...node.querySelectorAll(".vote-button")];
@@ -234,6 +238,14 @@ function goalRow({ kind, item, title, href, more, credit, summary, tags, status,
   const text = node.querySelector(".goal-summary");
   text.textContent = summary || "";
   text.hidden = !summary;
+  if (reference) {
+    const line = element("p", undefined, "goal-reference");
+    const anchor = element("a", `${reference} ↗`);
+    anchor.href = reference;
+    anchor.rel = "noopener nofollow";
+    line.append(anchor, " ", element("span", new URL(reference).hostname, "link-host"));
+    text.after(line);
+  }
   node.querySelector(".goal-tags").append(...[kind, ...tags].map((tag) => element("span", tag, "filter-chip")));
   const chip = node.querySelector(".status-chip");
   chip.textContent = status || "";
@@ -318,7 +330,7 @@ async function showGoals(only) {
       const { body, credit } = parts(goal.text || "");
       const evidence = Object.entries(goal.evidence).filter(([, present]) => present).map(([name]) => name);
       const chosen = facets(body);
-      return { item: `goal/${goal.id}`, title: goal.title, href: `#goal/${goal.id}`, summary: chosen.summary, credit,
+      return { item: `goal/${goal.id}`, title: goal.title, href: `#goal/${goal.id}`, summary: chosen.summary, reference: chosen.reference, credit,
                tags: [...chosen.tags, ...(evidence.length ? evidence : ["no evidence yet"])],
                status: "Merged", statusKey: "merged", activity: creditFacts(credit),
                more: { heading: "Evidence", label: "View the goal and its evidence",
@@ -327,7 +339,7 @@ async function showGoals(only) {
     direction: directions.directions.map((direction) => {
       const { body, credit } = parts(direction.text);
       const chosen = facets(body);
-      return { item: `direction/${direction.id}`, title: direction.title, summary: chosen.summary, credit, tags: chosen.tags,
+      return { item: `direction/${direction.id}`, title: direction.title, summary: chosen.summary, reference: chosen.reference, credit, tags: chosen.tags,
                status: "Merged", statusKey: "merged", activity: creditFacts(credit) };
     }),
     paper: papers.papers.map((paper) => ({
