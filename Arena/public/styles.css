@@ -281,3 +281,11 @@ html { scroll-padding-top: 66px; }
 
 /* Chips are square everywhere, as on physlib.io. */
 .filter-chip, .site-tag, .pill, .vote, .relation, .goal-tags > *, .kind-tag, .tag { border-radius: 0; }
+
+/* One scheme for the whole site: square panels with a hairline border, and notes
+   in the same yellow as the "needs attention" status rather than a separate amber. */
+.goal-side, .pipeline, dialog, .human-written { border-radius: 0; box-shadow: none; border: 1px solid var(--border); }
+[data-theme="dark"] .pipeline, [data-theme="dark"] .goal-side { box-shadow: none; }
+.human-written { border-left: 3px solid var(--status-yellow-edge); background: color-mix(in oklab, var(--status-yellow) 14%, var(--surface)); }
+.experimental-banner { border-bottom-color: var(--border); background: color-mix(in oklab, var(--status-yellow) 14%, var(--background)); }
+.experimental-banner strong { color: var(--foreground); }
