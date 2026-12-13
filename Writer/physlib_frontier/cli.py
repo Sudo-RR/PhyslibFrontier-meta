@@ -156,11 +156,13 @@ def main() -> int:
             return 1
         say("First, a one-off setup: your account on the Core server, then the sandbox.")
         if run_setup() != 0:
+            say("Setup didn't finish. Run `physlib-frontier setup` to carry on.")
             return 1
         write_state(needs_refresh=False, requirements=requirements_hash())
     elif read_state().get("needs_refresh") or read_state().get("requirements") != requirements_hash():
         say("Refreshing the writer's packages and sandbox after the update.")
         if run_setup("--refresh") != 0:
+            say("Refreshing didn't finish. Run `physlib-frontier setup` to check and repair the writer.")
             return 1
         write_state(needs_refresh=False, requirements=requirements_hash())
     launcher = shutil.which(sys.argv[0]) or os.path.abspath(sys.argv[0])

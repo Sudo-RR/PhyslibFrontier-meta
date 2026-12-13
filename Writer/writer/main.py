@@ -155,20 +155,29 @@ def load_toml(path: Path) -> dict:
         return tomllib.load(f)
 
 
-def load_env(agent: str) -> dict[str, str]:
+def read_settings() -> dict[str, str]:
+    """Writer/.env: KEY="value" lines, as setup writes them (older files have no quotes)."""
     env = {}
     path = WRITER / ".env"
     if path.exists():
         for line in path.read_text().splitlines():
             if "=" in line and not line.lstrip().startswith("#"):
                 key, value = line.split("=", 1)
-                env[key.strip()] = value.strip()
+                value = value.strip()
+                if len(value) >= 2 and value[0] == value[-1] == '"':
+                    value = re.sub(r"\\(.)", r"\1", value[1:-1])
+                env[key.strip()] = value
+    return env
+
+
+def load_env(agent: str) -> dict[str, str]:
+    env = read_settings()
     missing = [key for key in ("GERRIT_USER", "GIT_NAME", "GIT_EMAIL") if not env.get(key)]
     needed = ["gerrit-http-password"] + (["anthropic-api-key"] if agent == "api" else [])
     secrets = [name for name in needed if not (SECRETS / name).is_file()]
     if missing or secrets:
-        raise SystemExit("The writer isn't set up yet. Run ./Writer/setup first"
-                         + (" (with --api, to store an API key)." if "anthropic-api-key" in secrets else "."))
+        raise SystemExit("The writer isn't set up yet. Run `physlib-frontier setup` (or ./Writer/setup from a clone)"
+                         + (" with --api, to store an API key." if "anthropic-api-key" in secrets else "."))
     return env
 
 
@@ -504,12 +513,7 @@ def doctor(cfg: dict, asked_agent: str | None) -> int:
     if docker.returncode == 0:
         image = subprocess.run(["docker", "image", "inspect", cfg["sandbox"]["image"]], capture_output=True)
         report(image.returncode == 0, "the sandbox image is built", "Run ./Writer/setup to build it.")
-    env = {}
-    if (WRITER / ".env").exists():
-        for line in (WRITER / ".env").read_text().splitlines():
-            if "=" in line and not line.lstrip().startswith("#"):
-                key, value = line.split("=", 1)
-                env[key.strip()] = value.strip()
+    env = read_settings()
     password = SECRETS / "gerrit-http-password"
     if env.get("GERRIT_USER") and password.is_file():
         token = b64.b64encode(f"{env['GERRIT_USER']}:{password.read_text().strip()}".encode()).decode()
