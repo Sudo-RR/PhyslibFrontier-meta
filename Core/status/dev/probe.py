@@ -7,6 +7,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from versions import pinned_versions
+from pipeline import fetch_changes
+from metrics import aggregate
+from observatory import collect
+import datetime as dt
 
 BASE = "https://frontier.physlib.io"
 PROJECT = "PhyslibFrontier"
@@ -55,3 +59,17 @@ if __name__ == "__main__":
         print("::warning::This limited sample does not establish review history availability.")
     if not report["tagged_reviewer_messages"]:
         print("::warning::No tagged reviewer messages in the five-change sample; historical metrics remain unverified.")
+
+    # A bounded real aggregate, independent of the synthetic HTTP smoke test.
+    options = ("DETAILED_LABELS", "DETAILED_ACCOUNTS", "MESSAGES", "CURRENT_REVISION", "CURRENT_COMMIT")
+    changes = fetch_changes(get_json, f"project:{PROJECT} (status:open OR -age:30d)",
+                            options, page_size=50, max_pages=12, budget_seconds=45)
+    data = aggregate(changes, dt.datetime.now(dt.timezone.utc))
+    print("Live aggregate:", json.dumps({
+        "records": len(changes), "backlog": data["backlog"], "review_outcomes": data["review_outcomes"],
+        "first_patch": data["first_patch"], "missing_timestamps": data["missing_timestamps"],
+        "data_gaps": data["data_gaps"]}, indent=2))
+    source = collect(BASE + "/" + PROJECT, dt.datetime.now(dt.timezone.utc))
+    print("Live source inventory:", json.dumps({
+        "revision": source["revision"], "library": source["library"], "science": source["science"],
+        "history_samples": len(source["history"]), "history_covers_30_days": source["history_covers_30_days"]}, indent=2))

@@ -71,6 +71,13 @@ class MetricsTest(unittest.TestCase):
         self.assertEqual(result["observed_reviewer_accounts"], 0)
         self.assertEqual(result["first_review_seconds"]["n"], 0)
 
+    def test_account_activity(self):
+        c = change(owner={"_account_id": 9, "name": "Public author"},
+                   messages=[message("Verified+1"), message("Code-Review+1")])
+        result = aggregate([c], NOW)
+        self.assertEqual(result["author_activity"], [{"name": "Public author", "changes": 1}])
+        self.assertEqual(result["reviewer_activity"], [{"name": "Name unavailable", "messages": 2}])
+
     def test_missing_fields_reported(self):
         result = aggregate([
             {"status": "NEW", "created": None}], NOW)

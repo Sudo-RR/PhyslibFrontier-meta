@@ -67,6 +67,8 @@ def aggregate(changes, now, days=30):
     outcomes = {label: Counter() for label in LABELS}
     task_outcomes = {}
     authors, reviewers = set(), set()
+    author_counts, reviewer_counts = Counter(), Counter()
+    author_names, reviewer_names = {}, {}
     first_patch = Counter()
     gaps = Counter({"open_created": 0, "merge_duration": 0, "merged_patch_set": 0,
                     "review_history": 0, "review_event": 0, "author_identity": 0,
@@ -91,6 +93,9 @@ def aggregate(changes, now, days=30):
                 gaps["author_identity"] += 1
             else:
                 authors.add(account)
+                author_counts[account] += 1
+                person = change.get('owner', {})
+                author_names[account] = person.get('name') or person.get('username') or 'Name unavailable'
         if status == "MERGED" and in_window(submitted):
             if created is not None and created <= submitted:
                 merges.append(int((submitted - created).total_seconds()))
@@ -128,6 +133,9 @@ def aggregate(changes, now, days=30):
                 gaps["reviewer_identity"] += 1
             else:
                 reviewers.add(account)
+                reviewer_counts[account] += 1
+                person = msg.get('author', {})
+                reviewer_names[account] = person.get('name') or person.get('username') or 'Name unavailable'
             patch = msg.get("_revision_number")
             if not isinstance(patch, int) or patch < 1:
                 gaps["review_event"] += 1
@@ -157,4 +165,6 @@ def aggregate(changes, now, days=30):
             "first_patch": dict(first_patch), "review_outcomes": {k: dict(v) for k, v in outcomes.items()},
             "task_outcomes": {k: dict(v) for k, v in sorted(task_outcomes.items())},
             "observed_author_accounts": len(authors), "observed_reviewer_accounts": len(reviewers),
+            "author_activity": [{"name": author_names[k], "changes": v} for k, v in author_counts.most_common()],
+            "reviewer_activity": [{"name": reviewer_names[k], "messages": v} for k, v in reviewer_counts.most_common()],
             "data_gaps": dict(gaps)}

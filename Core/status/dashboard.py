@@ -111,6 +111,11 @@ def render_pipeline(pipeline):
         body += f'<h2>{label}</h2>' + table(("Patch sets", "Changes"), sorted(pipeline[key].items(), key=lambda item: int(item[0])))
     body += '<h2>Outcomes by task</h2>' + table(("Task", "Merged", "Abandon events"), [
         (k, v.get("merged", 0), v.get("abandoned_events", 0)) for k, v in pipeline["task_outcomes"].items()])
+    if pipeline.get("author_activity") or pipeline.get("reviewer_activity"):
+        body += '<h2>Observed account activity</h2>'
+        body += '<p class="sub">Public display names only; names may coincide. Review messages are not distinct review rounds.</p>'
+        body += table(("Author account", "Created changes"), [(r["name"], r["changes"]) for r in pipeline.get("author_activity", [])])
+        body += table(("Reviewer account", "Tagged messages"), [(r["name"], r["messages"]) for r in pipeline.get("reviewer_activity", [])])
     return body
 
 

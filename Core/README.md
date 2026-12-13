@@ -194,3 +194,5 @@ unchanged snapshot for up to an hour. Collection errors retain the last snapshot
 
 File, byte and history limits bound analysis. Source collection runs in a
 separate thread and cannot alter the health verdict.
+
+Account activity tables use only public display names (which may coincide) and aggregate counts, not IDs, emails or raw review messages.
