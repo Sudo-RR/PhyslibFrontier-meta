@@ -96,6 +96,18 @@ function creditFacts(credit) {
   return [who && `proposed by ${who[0]}`, when && when[0]].filter(Boolean);
 }
 
+// The subfields and Physlib folders a proposer chose are lines of the text
+// ("Subfield: hep-th, gr-qc"); a row shows them as chips and the rest as its summary.
+function facets(body) {
+  const tags = [];
+  const kept = (body || "").split("\n").filter((line) => {
+    const match = /^(Subfield|Physlib folder):\s*(.+)$/.exec(line.trim());
+    if (match) tags.push(...match[2].split(",").map((tag) => tag.trim()).filter(Boolean));
+    return !match;
+  });
+  return { summary: kept.join("\n").trim(), tags };
+}
+
 function goalRow({ kind, item, title, href, more, credit, summary, tags, status, activity = [] }, votes) {
   const node = $("#goal-row-template").content.firstElementChild.cloneNode(true);
   const score = node.querySelector(".vote-score");
@@ -268,14 +280,17 @@ async function showGoals(only) {
     question: goals.goals.map((goal) => {
       const { body, credit } = parts(goal.text || "");
       const evidence = Object.entries(goal.evidence).filter(([, present]) => present).map(([name]) => name);
-      return { item: `goal/${goal.id}`, title: goal.title, href: `#goal/${goal.id}`, summary: body, credit, tags: evidence,
+      const chosen = facets(body);
+      return { item: `goal/${goal.id}`, title: goal.title, href: `#goal/${goal.id}`, summary: chosen.summary, credit,
+               tags: [...chosen.tags, ...evidence],
                status: evidence.length ? "evidence" : "no evidence yet", activity: creditFacts(credit),
                more: { heading: "Evidence", label: "View the goal and its evidence",
                        text: evidence.length ? `Evidence so far: ${evidence.join(", ")}` : "No evidence yet" } };
     }),
     direction: directions.directions.map((direction) => {
       const { body, credit } = parts(direction.text);
-      return { item: `direction/${direction.id}`, title: direction.title, summary: body, credit, tags: [],
+      const chosen = facets(body);
+      return { item: `direction/${direction.id}`, title: direction.title, summary: chosen.summary, credit, tags: chosen.tags,
                status: "approved", activity: creditFacts(credit) };
     }),
     paper: papers.papers.map((paper) => ({
@@ -761,6 +776,7 @@ $("#submit-form").addEventListener("submit", async (event) => {
   // The subfields and the reference travel in the text, which is what the repository keeps.
   const extra = [];
   if (fields.getAll("subject").length) extra.push(`Subfield: ${fields.getAll("subject").join(", ")}`);
+  if (fields.getAll("folder").length) extra.push(`Physlib folder: ${fields.getAll("folder").join(", ")}`);
   if (fields.get("reference")) extra.push(`Reference: ${fields.get("reference")}`);
   const text = [String(fields.get("text") || "").trim(), extra.join("\n")].filter(Boolean).join("\n\n");
   const data = { kind: fields.get("kind"), text };
