@@ -377,6 +377,32 @@ dialog .sign-in-note a { color: var(--accent); }
   .nav-menu-end .nav-menu-list { right: 0; }
 }
 
+/* ---- About: the editorial page ---------------------------------------- */
+.about-page { margin-inline: 0; padding-inline: 0; }
+.about-page .prose-physlib code { font-size: .8125rem; }
+.guide-cards { display: grid; gap: 1rem; margin: 1rem 0; padding: 0; list-style: none; }
+@media (min-width: 40rem) { .guide-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.guide-card { display: flex; flex-direction: column; gap: .375rem; padding: 1rem; border: 1px solid var(--border); background: var(--surface); }
+.guide-card h3 { margin: 0; font-size: 1rem; font-weight: 500; line-height: 1.5rem; }
+.guide-card p { margin: 0; color: var(--muted); font-size: .875rem; }
+/* ---- Profile ----------------------------------------------------------- */
+[data-view="mine"] .arena-intro { align-items: end; }
+.goal-credit { margin-top: .5rem; }
+.goal-activity { color: var(--muted); font-size: .75rem; }
+
+/* ---- Discussion on a ticket -------------------------------------------- */
+.goal-more:not(:empty) { margin-bottom: 1rem; padding-bottom: .75rem; border-bottom: 1px solid var(--border); }
+.direction-list { display: grid; gap: 1rem; margin: .5rem 0 1rem; padding: 0; list-style: none; }
+.direction-list:empty { display: none; }
+.comment-byline { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; color: var(--muted); font-size: .75rem; }
+.comment-byline .site-tag { border-radius: 0; }
+.comment-byline .text-button { padding: 0; font-size: .75rem; }
+.goal-details .direction-text { margin: .375rem 0 0; color: var(--foreground); font-size: .875rem; line-height: 1.65; white-space: pre-wrap; }
+.direction-compose { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; }
+.direction-compose[hidden] { display: none; }
+.direction-compose textarea { width: 100%; min-height: 2.5rem; resize: vertical; }
+.goal-details .sign-in-note { margin: 0; font-size: .75rem; }
+.goal-details .sign-in-note[hidden] { display: none; }
 /* Chips are square everywhere, as on physlib.io. */
 .filter-chip, .site-tag, .pill, .vote, .relation, .goal-tags > *, .kind-tag, .tag { border-radius: 0; }
 

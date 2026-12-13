@@ -1,12 +1,13 @@
-"""Votes on goals, directions and papers.
+"""Votes and comments on goals, directions and papers.
 
-A signed-in person can vote an entry up or down once, and take the vote back. The count is shown
-on the Arena and orders its list; it is not written to PhyslibFrontier, so writers and
-reviewers never read it.
+A signed-in person can vote an entry up or down once, and take the vote back, and can
+comment on it. Both are shown on the Arena only; neither is written to PhyslibFrontier, so
+writers and reviewers never read them.
 """
 
 from __future__ import annotations
 
+import secrets
 import sqlite3
 import time
 from contextlib import closing
@@ -22,7 +23,18 @@ CREATE TABLE IF NOT EXISTS votes (
     created_at REAL NOT NULL,
     PRIMARY KEY (item, voter)
 );
+
+CREATE TABLE IF NOT EXISTS comments (
+    id TEXT PRIMARY KEY,
+    item TEXT NOT NULL,
+    author TEXT NOT NULL,
+    text TEXT NOT NULL,
+    created_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS comments_item ON comments (item, created_at);
 """
+
+COMMENT_LIMIT = 2000
 
 
 class Votes:
@@ -50,3 +62,36 @@ class Votes:
     def by_voter(self, voter: str) -> dict[str, int]:
         with closing(self._connect()) as conn:
             return dict(conn.execute("SELECT item, value FROM votes WHERE voter = ?", (voter,)))
+
+    # ------------------------------------------------------------ comments
+
+    def comment(self, item: str, author: str, text: object) -> dict:
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError("Write a comment first.")
+        text = text.strip()
+        if len(text) > COMMENT_LIMIT:
+            raise ValueError(f"A comment can be at most {COMMENT_LIMIT} characters.")
+        row = {"id": secrets.token_hex(8), "item": item, "author": author, "text": text, "created_at": self.clock()}
+        with closing(self._connect()) as conn, conn:
+            conn.execute("INSERT INTO comments VALUES (:id, :item, :author, :text, :created_at)", row)
+        return row
+
+    def comments(self, item: str) -> list[dict]:
+        with closing(self._connect()) as conn:
+            rows = conn.execute("SELECT id, item, author, text, created_at FROM comments WHERE item = ? "
+                                "ORDER BY created_at", (item,))
+            return [dict(zip(("id", "item", "author", "text", "created_at"), row)) for row in rows]
+
+    def comment_counts(self) -> dict[str, int]:
+        with closing(self._connect()) as conn:
+            return dict(conn.execute("SELECT item, COUNT(*) FROM comments GROUP BY item"))
+
+    def delete_comment(self, comment_id: object, by: str, maintainer: bool) -> None:
+        """Its author or a maintainer can remove a comment."""
+        with closing(self._connect()) as conn, conn:
+            row = conn.execute("SELECT author FROM comments WHERE id = ?", (comment_id,)).fetchone()
+            if row is None:
+                raise ValueError("No such comment.")
+            if row[0] != by and not maintainer:
+                raise ValueError("Only its author or a maintainer can remove a comment.")
+            conn.execute("DELETE FROM comments WHERE id = ?", (comment_id,))
