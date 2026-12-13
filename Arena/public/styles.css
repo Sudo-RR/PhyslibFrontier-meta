@@ -185,6 +185,8 @@ dialog .human-written p { color: var(--foreground); }
 .proposal-chip input:focus-visible + .filter-chip { outline: 2px solid var(--accent); outline-offset: 2px; }
 .proposal-help { margin: .5rem 0 0; color: var(--muted); font-size: .75rem; line-height: 1.5; }
 #submit-status { color: var(--foreground); }
+#github-sign-in { width: 100%; min-height: 44px; margin-top: 10px; padding: 10px 16px; font-size: 1rem; }
+dialog .sign-in-note a { color: var(--accent); }
 
 /* ---- Submit: written by people ------------------------------------- */
 .human-written { max-width: 75ch; margin: 0 0 24px; padding: 12px 16px; border-left: 3px solid var(--warning);

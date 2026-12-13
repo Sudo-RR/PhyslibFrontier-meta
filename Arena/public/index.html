@@ -348,6 +348,7 @@
       <p><strong>Everything you submit here should be human written; do not use an AI.</strong> Think of it as the “prompt” you would give to the AI: this is the input we will run the AI on.</p>
     </div>
     <p id="submit-closed" hidden></p>
+    <p class="sign-in-note" id="submit-sign-in" hidden><a href="/auth/github/start" data-sign-in>Sign in with GitHub</a> to submit a question, a direction or a paper.</p>
     <form id="submit-form" hidden>
       <fieldset class="proposal-facet">
         <legend>What are you submitting?</legend>
@@ -364,6 +365,14 @@
       <div class="proposal-actions"><button class="button primary" type="submit">Submit for approval</button></div>
       <p id="submit-status" role="status" hidden></p>
     </form>
+  </dialog>
+  <dialog id="access-dialog" aria-labelledby="access-heading" aria-describedby="access-description">
+    <div class="dialog-heading">
+      <h2 id="access-heading">Sign in with GitHub</h2>
+      <button type="button" class="text-button" data-close-access aria-label="Close sign-in">✕</button>
+    </div>
+    <p id="access-description">Use your GitHub account to submit a question, a direction or a paper. Reading is open to everyone.</p>
+    <a class="button primary" id="github-sign-in" href="/auth/github/start">Continue to GitHub</a>
   </dialog>
   <template id="goal-row-template">
     <article class="goal-row">
