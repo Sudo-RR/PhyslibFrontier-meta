@@ -32,14 +32,17 @@ class StatusTest(unittest.TestCase):
         self.assertIsNotNone(status.STATE["pipeline"]["error"])
 
     def test_version_refresh_retains_pinned_snapshot(self):
-        pinned = {"revision": "a" * 40, "lean": "lean", "mathlib": None, "physlib": None}
+        pinned = {"revision": "a" * 40, "lean": "lean"}
         with patch.object(status, "pinned_versions", return_value=pinned):
             status.refresh_versions()
-        self.assertIn("Unavailable", status.render_versions(status.STATE["versions"]))
+        rendered = status.render_versions(status.STATE["versions"])
+        self.assertIn("Configured Lean toolchain", rendered)
+        self.assertNotIn("Mathlib revision", rendered)
+        self.assertNotIn("Physlib revision", rendered)
         with patch.object(status, "pinned_versions", side_effect=OSError("offline")):
             status.refresh_versions()
         self.assertEqual(status.STATE["versions"]["revision"], pinned["revision"])
-        self.assertIn("Last refresh failed", status.render_versions(status.STATE["versions"]))
+        self.assertIn("last refresh failed", status.render_versions(status.STATE["versions"]))
 
     def test_observatory_csv(self):
         self.assertIsNone(status.observatory_csv({}))

@@ -61,5 +61,5 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Probe public Gerrit schema and configured dependency pins
+      - name: Probe public Gerrit schema and configured Lean toolchain
         run: python3 Core/status/dev/probe.py

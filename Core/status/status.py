@@ -328,7 +328,7 @@ def refresh_versions() -> None:
     except Exception as error:
         print(f"[status] version refresh failed: {type(error).__name__}", flush=True)
         with LOCK:
-            STATE["versions"]["error"] = "Dependency versions unavailable on the last refresh"
+            STATE["versions"]["error"] = "Lean toolchain unavailable on the last refresh"
         return
     with LOCK:
         STATE["versions"] = {"checked": now().isoformat(timespec="seconds"),
@@ -416,20 +416,11 @@ LABELS = {OK: "OK", WARN: "Check", FAIL: "Down", OFF: "Off"}
 
 
 def render_versions(versions: dict) -> str:
-    heading = '<h2>Configured dependencies</h2>'
     if not versions.get("revision"):
-        return heading + '<p class="sub">Dependency versions unavailable.</p>'
-    rows = "".join(f'<div class="row"><span class="name">{label}</span>'
-                   f'<span class="what">{html.escape(versions.get(key) or "Unavailable")}</span></div>'
-                   for label, key in (("Lean toolchain", "lean"), ("Mathlib revision", "mathlib"),
-                                      ("Physlib revision", "physlib")))
-    revision = html.escape(versions["revision"])
-    checked = html.escape(versions["checked"])
-    note = "Pinned configuration, not a measurement of installed worker software."
-    if versions.get("error"):
-        note += " Last refresh failed; showing previously collected data."
-    return (heading + f'<div class="card">{rows}</div>'
-            f'<p class="sub">Source revision <code>{revision}</code>. Checked {checked}. {note}</p>')
+        return '<p class="sub">Configured Lean toolchain unavailable.</p>'
+    lean = html.escape(versions["lean"])
+    note = " (last refresh failed; cached value)" if versions.get("error") else ""
+    return f'<p class="sub">Configured Lean toolchain: <code>{lean}</code>{note}.</p>'
 
 
 def render() -> str:

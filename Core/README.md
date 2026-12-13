@@ -159,15 +159,13 @@ Historical review fields and tag formats should be checked against the running
 Gerrit before relying on these metrics. No writer-side resource usage, model
 cost, exact stage durations or Lean declaration counts are inferred.
 
-### Configured dependencies
+### Configured Lean toolchain
 
-The status page reports the Lean toolchain and Mathlib and Physlib commit pins
-from `lean-toolchain` and `lake-manifest.json` at the same immutable Gerrit main
-revision. It reads the public branch and commit-file REST endpoints, limits file
-sizes and caches the values until main changes. The result is available under
-`versions` in the JSON endpoint. Missing pins and stale snapshots are reported
-explicitly. These are configured versions, not installed versions on individual
-writers or reviewer servers.
+The status page displays the configured Lean version from `lean-toolchain`
+at the current immutable Gerrit main revision. The JSON snapshot records
+its collection time and revision for provenance. Mathlib and Physlib pins
+are not collected or displayed. This is not a measurement of installed
+worker software.
 
 ### Library and scientific observatory
 

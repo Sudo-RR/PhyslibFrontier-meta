@@ -45,10 +45,6 @@ class Fixture(BaseHTTPRequestHandler):
             result = {"revision": SHA}
         elif path.endswith("/files/lean-toolchain/content"):
             return self.reply(base64.b64encode(b"leanprover/lean4:v4.36.0\n"), "text/plain")
-        elif path.endswith("/files/lake-manifest.json/content"):
-            manifest = {"packages": [{"name": "Physlib", "rev": "b" * 40},
-                                     {"name": "mathlib", "rev": "c" * 40}]}
-            return self.reply(base64.b64encode(json.dumps(manifest).encode()), "text/plain")
         else:
             self.send_error(404)
             return

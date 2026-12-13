@@ -33,11 +33,11 @@ if __name__ == "__main__":
     assert sum(d["merged"] for d in pipeline["days"]) == 1
     assert pipeline["backlog"]["waiting"] == 1
     assert pipeline["first_patch"]["pass"] == 1
-    assert state["versions"]["mathlib"] == "c" * 40
-    assert state["versions"]["physlib"] == "b" * 40
+    assert state["versions"]["lean"] == "leanprover/lean4:v4.36.0"
+    assert "mathlib" not in state["versions"] and "physlib" not in state["versions"]
     assert read("/status/health").strip() == "ok"
     page = read("/status")
-    for label in ("Pipeline activity", "Daily activity", "Configured dependencies",
+    for label in ("Pipeline activity", "Daily activity", "Configured Lean toolchain",
                   "Review outcomes", "Reviewer servers"):
         assert label in page, label
     raw_csv = read("/status/pipeline.csv")

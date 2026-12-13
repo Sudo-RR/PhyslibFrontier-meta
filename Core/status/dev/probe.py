@@ -53,8 +53,8 @@ if __name__ == "__main__":
         "more_changes": bool(sample and sample[-1].get("_more_changes")),
     }
     print(json.dumps(report, indent=2))
-    pins = pinned_versions(get_json, get_bytes, PROJECT)
-    print("Configured pins:", json.dumps(pins, indent=2))
+    toolchain = pinned_versions(get_json, get_bytes, PROJECT)
+    print("Configured toolchain:", json.dumps(toolchain, indent=2))
     if not sample or not report["changes_with_messages"]:
         print("::warning::This limited sample does not establish review history availability.")
     if not report["tagged_reviewer_messages"]:
