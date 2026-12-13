@@ -101,6 +101,12 @@ html { scroll-padding-top: 66px; }
 .form .kind legend { margin-bottom: 8px; font-weight: 550; }
 .form .kind label { display: block; font-weight: 400; }
 
+/* ---- Submit: written by people ------------------------------------- */
+.human-written { max-width: 75ch; margin: 0 0 24px; padding: 12px 16px; border-left: 3px solid var(--warning);
+  border-radius: var(--radius); background: color-mix(in srgb, var(--warning) 8%, var(--surface)); }
+.human-written p { margin: 0; line-height: 1.55; }
+.human-written strong { color: var(--foreground); }
+
 /* ---- Landing page --------------------------------------------------- */
 .landing { display: grid; gap: 24px; }
 .landing-hero {
