@@ -577,3 +577,7 @@ details[open] > .site-disclosure > .site-chevron { transform: rotate(90deg); }
 
 .arena-guide .prose-physlib h3.about-subheading { margin: 1.75rem 0 .5rem; }
 .arena-guide .prose-physlib h3.about-subheading:first-child { margin-top: 0; }
+
+.arena-guide .prose-physlib h3.about-subheading { scroll-margin-top: 5rem; }
+.arena-guide .prose-physlib .guide-cards + h3.about-subheading { margin-top: 1.75rem; }
+.arena-guide .prose-physlib a.button { color: #fff; text-decoration: none; }
