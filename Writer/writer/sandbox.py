@@ -70,6 +70,8 @@ class Sandbox:
         self.deps = deps_cfg
         self.workspace = workspace
         self.state = state
+        # Created here: the first dependency download makes its temporary folder inside it.
+        self.state.mkdir(parents=True, exist_ok=True)
         self.user = f"{os.getuid()}:{os.getgid()}"
         self.elan = f"{PREFIX}_elan"
         self.runtime = "runsc" if '"runsc"' in docker("info", "--format", "{{json .Runtimes}}") else None
@@ -104,8 +106,8 @@ class Sandbox:
 
     def _work_mounts(self, ci_input: Path | None = None) -> list[str]:
         mounts = [f"type=bind,src={self.workspace},dst=/work",
-                  f"type=volume,src={self.deps_volume},dst=/work/.lake/packages",
-                  f"type=volume,src={self.elan},dst=/elan,readonly"]
+                  f"type=volume,src={self.deps_volume},dst=/work/.lake/packages,volume-nocopy",
+                  f"type=volume,src={self.elan},dst=/elan,readonly,volume-nocopy"]
         if ci_input:
             mounts += [f"type=bind,src={ci_input / 'source'},dst=/ci-input/source,readonly",
                        f"type=bind,src={ci_input / 'changed-files.txt'},dst=/ci-input/changed-files.txt,readonly",
@@ -169,9 +171,11 @@ class Sandbox:
             for name, content in files.items():
                 (folder / name).write_text(content)
             (folder / ".lake" / "packages").mkdir(parents=True)
-            mounts = [f"type=bind,src={folder},dst=/prep", f"type=volume,src={self.elan},dst=/elan"]
+            # volume-nocopy: an empty volume mounted where the image has a folder (such as /elan) would
+            # otherwise take that folder's owner (the image's user, 1000), undoing _volume_for_user.
+            mounts = [f"type=bind,src={folder},dst=/prep", f"type=volume,src={self.elan},dst=/elan,volume-nocopy"]
             if volume:
-                mounts.append(f"type=volume,src={volume},dst=/prep/.lake/packages")
+                mounts.append(f"type=volume,src={volume},dst=/prep/.lake/packages,volume-nocopy")
             result = self._run(command, mounts=mounts, network="bridge", workdir="/prep",
                                timeout_minutes=timeout_minutes)
             # The container had network access and wrote into this folder, so
@@ -190,8 +194,8 @@ class Sandbox:
         self._volume_for_user(self.elan)
         ready = self.state / f"{volume}.ready"
         if not ready.exists():
-            log("Downloading the toolchain and dependencies, and building Physlib. "
-                "This happens once for each version and can take a long time.")
+            log("Downloading Lean, the dependencies, and Mathlib's and Physlib's prebuilt files. This happens "
+                "once for each version and takes several minutes, without output until it's done.")
             subprocess.run(["docker", "volume", "rm", "-f", volume], capture_output=True)
             self._volume_for_user(volume)
             result, _ = self._with_dependency_files(files, self.deps["command"], volume,
