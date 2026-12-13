@@ -27,6 +27,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import arxiv
+from activity import Activity
 from core import ITEM_ID, Core, CoreError, slug
 from github_auth import AuthError, GithubAuth, GithubUser
 from papers import PAPER_ID, folder_name
@@ -63,6 +64,17 @@ def make_handler(*, frontend: Path, submissions: Submissions, core: Core, auth: 
                  maintainers: set[str], public_origin: str | None, dev_login: str | None,
                  mirror_url: str = "https://github.com/physlib-community/PhyslibFrontier_mirror"):
     signing_in = auth is not None or dev_login is not None
+    activity = Activity(core.public_url, core.api_url, core.project)
+
+    def submission_activity(submission, viewer: str | None, maintainer: bool) -> dict:
+        """A submission as the dashboard shows it. Until a maintainer approves it, only they and its author
+        see its title: the dashboard is public, and what's in the holding area hasn't been checked yet."""
+        shown = submission.status == "approved" or maintainer or viewer == submission.author
+        return {"id": submission.id, "kind": submission.kind, "author": submission.author,
+                "status": submission.status, "title": submission.title if shown else None,
+                "created_at": submission.created_at, "decided_at": submission.decided_at,
+                "decided_by": submission.decided_by, "item_id": submission.item_id,
+                "change_url": submission.change_url}
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "PhyslibArena"
@@ -164,6 +176,12 @@ def make_handler(*, frontend: Path, submissions: Submissions, core: Core, auth: 
             if path == "/api/directions":
                 return self.json(HTTPStatus.OK, {"directions": [d.public() for d in core.directions()],
                                                  "error": core.error})
+            if path == "/api/activity":
+                viewer = user.login if user else None
+                return self.json(HTTPStatus.OK, {
+                    "changes": activity.changes(), "error": activity.error,
+                    "submissions": [submission_activity(s, viewer, maintainer) for s in submissions.recent()],
+                    "days": 30})
             if path == "/api/papers":
                 return self.json(HTTPStatus.OK, {"papers": core.papers(), "error": core.error})
             match = re.fullmatch(r"/api/papers/([A-Za-z0-9._-]{1,64})", path)

@@ -146,6 +146,12 @@ class Submissions:
     def pending(self) -> list[Submission]:
         return self._rows("SELECT * FROM submissions WHERE status = 'pending' ORDER BY created_at")
 
+    def recent(self, days: int = 30) -> list[Submission]:
+        """Submissions of the last `days` days, newest first, whatever their status."""
+        since = int(self.clock()) - days * 86400
+        return self._rows("SELECT * FROM submissions WHERE created_at >= ? OR decided_at >= ? "
+                          "ORDER BY created_at DESC LIMIT 200", since, since)
+
     def by_author(self, author: str) -> list[Submission]:
         return self._rows("SELECT * FROM submissions WHERE author = ? ORDER BY created_at DESC LIMIT 100", author)
 

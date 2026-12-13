@@ -16,15 +16,32 @@
     <div class="site-frame arena-header-inner">
       <a class="arena-wordmark" href="#home" aria-label="Physlib Arena home"><span aria-hidden="true">Phys<span class="arena-wordmark-lib">lib</span></span><span class="arena-wordmark-suffix" aria-hidden="true">ARENA</span></a>
       <nav class="arena-header-links" aria-label="Arena">
-        <a class="site-nav-type" href="#goals">Goals</a>
-        <a class="site-nav-type" href="#directions">Directions</a>
-        <a class="site-nav-type" href="#papers">Papers</a>
-        <a class="site-nav-type" href="#submit">Submit</a>
-        <a class="site-nav-type" href="#mine" data-signed-in hidden>My submissions</a>
-        <a class="site-nav-type" href="#review" data-maintainer hidden>Holding area</a>
-        <a class="site-nav-type" href="#about">About</a>
-        <a class="site-nav-type arena-external arena-external-first" data-link="core" href="https://frontier.physlib.io/" target="_blank" rel="noopener" title="PhyslibFrontier on the Core server (Gerrit): the code, and every change and review">Frontier ↗</a>
-        <a class="site-nav-type arena-external" data-link="mirror" href="https://github.com/physlib-community/PhyslibFrontier_mirror" target="_blank" rel="noopener" title="A read-only copy of PhyslibFrontier on GitHub">GitHub ↗</a>
+        <details class="nav-menu">
+          <summary class="site-nav-type">Explore</summary>
+          <div class="nav-menu-list">
+            <a class="site-nav-type" href="#goals">Goals <span>questions being worked on</span></a>
+            <a class="site-nav-type" href="#directions">Directions <span>guidance for all the work</span></a>
+            <a class="site-nav-type" href="#papers">Papers <span>results linked to the library</span></a>
+          </div>
+        </details>
+        <a class="site-nav-type" href="#activity">Activity</a>
+        <details class="nav-menu">
+          <summary class="site-nav-type">Contribute</summary>
+          <div class="nav-menu-list">
+            <a class="site-nav-type" href="#submit">Submit <span>a question, direction or paper</span></a>
+            <a class="site-nav-type" href="#mine" data-signed-in hidden>My submissions</a>
+            <a class="site-nav-type" href="#review" data-maintainer hidden>Holding area <span>approve or reject</span></a>
+            <a class="site-nav-type" href="#home" data-anchor="run-writer-title">Run a writer <span>on your Claude subscription</span></a>
+          </div>
+        </details>
+        <details class="nav-menu nav-menu-end">
+          <summary class="site-nav-type">About</summary>
+          <div class="nav-menu-list">
+            <a class="site-nav-type" href="#about">About the Arena</a>
+            <a class="site-nav-type" data-link="core" href="https://frontier.physlib.io/" target="_blank" rel="noopener">PhyslibFrontier on Gerrit ↗ <span>the code, every change and review</span></a>
+            <a class="site-nav-type" data-link="mirror" href="https://github.com/physlib-community/PhyslibFrontier_mirror" target="_blank" rel="noopener">GitHub mirror ↗ <span>a read-only copy</span></a>
+          </div>
+        </details>
       </nav>
       <div class="arena-header-auth">
         <a class="button button--secondary site-nav-type" id="sign-in" href="/auth/github/start" hidden>Sign in</a>
@@ -63,6 +80,23 @@
         </ol>
         <p class="muted small">You need <a href="https://docs.astral.sh/uv/getting-started/installation/" target="_blank" rel="noopener">uv</a>, git, Docker, <a href="https://claude.com/claude-code" target="_blank" rel="noopener">Claude Code</a> signed in to your subscription, and an account on <a data-link="core" href="https://frontier.physlib.io/" target="_blank" rel="noopener">frontier.physlib.io</a> (sign in with GitHub, then make an HTTP password under Settings). The first run asks for it. <a href="https://github.com/physlib-community/PhyslibFrontier-meta/blob/main/Writer/README.md" target="_blank" rel="noopener">Full instructions ↗</a></p>
       </aside>
+    </section>
+
+    <section data-view="activity" hidden aria-labelledby="activity-title">
+      <h1 id="activity-title" class="view-title">Activity</h1>
+      <p class="view-lead">Everything happening in PhyslibFrontier over the last 30 days: what has been submitted, what is being reviewed, sent back, merged or abandoned. It updates every minute.</p>
+      <div class="pipeline" id="activity-summary" role="group" aria-label="Changes by stage"></div>
+      <div class="activity-grid">
+        <div>
+          <h2 class="section-title">Changes <span class="muted small" id="activity-filter"></span></h2>
+          <ul class="activity-changes" id="activity-changes"></ul>
+        </div>
+        <div>
+          <h2 class="section-title">Latest events</h2>
+          <ol class="activity-feed" id="activity-feed"></ol>
+        </div>
+      </div>
+      <p class="muted small" id="activity-updated"></p>
     </section>
 
     <section data-view="goals" hidden aria-labelledby="goals-title">

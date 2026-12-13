@@ -25,7 +25,7 @@ FLOW_SECONDS = 10 * 60
 SESSION_SECONDS = 7 * 24 * 60 * 60
 TOKEN = re.compile(r'[A-Za-z0-9_-]{43}')
 LOGIN = re.compile(r'[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})')
-RETURN_HASH = re.compile(r'#(?:home|goals|directions|submit|mine|review|about|papers|goal/[a-z0-9-]{1,64}|paper/[A-Za-z0-9._-]{1,64})')
+RETURN_HASH = re.compile(r'#(?:home|activity|goals|directions|submit|mine|review|about|papers|goal/[a-z0-9-]{1,64}|paper/[A-Za-z0-9._-]{1,64})')
 COOKIE_PATH = re.compile(r'/(?:[A-Za-z0-9_-]+/)*')
 SCHEMA = '''
 CREATE TABLE IF NOT EXISTS oauth_flows (
