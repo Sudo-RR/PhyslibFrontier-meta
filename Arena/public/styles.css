@@ -573,7 +573,6 @@ details[open] > .site-disclosure > .site-chevron { transform: rotate(90deg); }
 
 .about-subsection { margin-top: 1.25rem; }
 
-@media (min-width: 48rem) { .about-layout .guide-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 
 .arena-guide .prose-physlib h3.about-subheading { margin: 1.75rem 0 .5rem; }
 .arena-guide .prose-physlib h3.about-subheading:first-child { margin-top: 0; }
@@ -581,3 +580,8 @@ details[open] > .site-disclosure > .site-chevron { transform: rotate(90deg); }
 .arena-guide .prose-physlib h3.about-subheading { scroll-margin-top: 5rem; }
 .arena-guide .prose-physlib .guide-cards + h3.about-subheading { margin-top: 1.75rem; }
 .arena-guide .prose-physlib a.button { color: #fff; text-decoration: none; }
+
+.arena-guide .about-ways { display: grid; gap: 1rem; margin: 1.5rem 0 0; padding: 0; list-style: none; }
+@media (min-width: 48rem) { .arena-guide .about-ways { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.arena-guide h2 { scroll-margin-top: 5rem; }
+.arena-guide .about-ways .guide-card p { margin: 0; font-size: .875rem; }
