@@ -111,6 +111,16 @@ def render_pipeline(pipeline):
         body += f'<h2>{label}</h2>' + table(("Patch sets", "Changes"), sorted(pipeline[key].items(), key=lambda item: int(item[0])))
     body += '<h2>Outcomes by task</h2>' + table(("Task", "Merged", "Abandon events"), [
         (k, v.get("merged", 0), v.get("abandoned_events", 0)) for k, v in pipeline["task_outcomes"].items()])
+    if "open_age_buckets" in pipeline:
+        body += '<h2>Open change age distribution</h2>' + table(("Age", "Changes"), pipeline["open_age_buckets"].items())
+        body += '<h2>Observed rejection categories</h2>' + table(("Check", "Category", "Patch sets"), [
+            (v["kind"], v["name"], v["patch_sets"]) for v in pipeline["failure_categories"]])
+        body += '<p class="sub">Structured reviewer summaries only. Unrecognised formats are unclassified; a patch set can have multiple categories.</p>'
+        body += '<details><summary>Review outcomes by task</summary>' + table(("Task", "Check", "Pass", "Fail", "Pass rate"), [
+            (task, label, v.get("pass", 0), v.get("fail", 0), rate(v.get("pass", 0), v.get("fail", 0)))
+            for task, labels in pipeline["review_outcomes_by_task"].items() for label, v in labels.items()]) + '</details>'
+        body += '<details><summary>Created changes by library directory</summary>' + table(("Directory", "Changes"), pipeline["created_changes_by_directory"].items()) + '</details>'
+        body += f'<p class="sub">Current patch-set paths of changes created in the window; a change can touch multiple directories. Missing file lists: {pipeline["missing_current_files"]}.</p>'
     if pipeline.get("author_activity") or pipeline.get("reviewer_activity"):
         body += '<h2>Observed account activity</h2>'
         body += '<p class="sub">Public display names only; names may coincide. Review messages are not distinct review rounds.</p>'

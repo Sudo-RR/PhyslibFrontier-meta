@@ -303,7 +303,7 @@ def refresh_pipeline() -> None:
     """Collect statistics independently of health checks; retain the last good sample."""
     try:
         options = ("DETAILED_LABELS", "DETAILED_ACCOUNTS", "MESSAGES",
-                   "CURRENT_REVISION", "CURRENT_COMMIT")
+                   "CURRENT_REVISION", "CURRENT_COMMIT", "CURRENT_FILES")
         changes = fetch_changes(gerrit_get,
                                 f"project:{PROJECT} (status:open OR -age:30d)", options)
         checked = now()

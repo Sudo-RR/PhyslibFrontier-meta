@@ -61,13 +61,14 @@ if __name__ == "__main__":
         print("::warning::No tagged reviewer messages in the five-change sample; historical metrics remain unverified.")
 
     # A bounded real aggregate, independent of the synthetic HTTP smoke test.
-    options = ("DETAILED_LABELS", "DETAILED_ACCOUNTS", "MESSAGES", "CURRENT_REVISION", "CURRENT_COMMIT")
+    options = ("DETAILED_LABELS", "DETAILED_ACCOUNTS", "MESSAGES", "CURRENT_REVISION", "CURRENT_COMMIT", "CURRENT_FILES")
     changes = fetch_changes(get_json, f"project:{PROJECT} (status:open OR -age:30d)",
                             options, page_size=50, max_pages=12, budget_seconds=45)
     data = aggregate(changes, dt.datetime.now(dt.timezone.utc))
     print("Live aggregate:", json.dumps({
         "records": len(changes), "backlog": data["backlog"], "review_outcomes": data["review_outcomes"],
         "first_patch": data["first_patch"], "missing_timestamps": data["missing_timestamps"],
+        "failure_categories": data["failure_categories"], "missing_current_files": data["missing_current_files"],
         "data_gaps": data["data_gaps"]}, indent=2))
     source = collect(BASE + "/" + PROJECT, dt.datetime.now(dt.timezone.utc))
     print("Live source inventory:", json.dumps({

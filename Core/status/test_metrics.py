@@ -78,6 +78,14 @@ class MetricsTest(unittest.TestCase):
         self.assertEqual(result["author_activity"], [{"name": "Public author", "changes": 1}])
         self.assertEqual(result["reviewer_activity"], [{"name": "Name unavailable", "messages": 2}])
 
+    def test_structured_failure_categories(self):
+        messages = [message("Patch Set 1: Verified-1\n\nCI: failed (\x60build\x60, \x6010-copyright\x60)."),
+                    message("Patch Set 2: Code-Review-1\n\nCode review: 1 of 2 handbook pages scored below 5. Every page must score 5.\n\n- Code handbook: Task.md 3/5, Location.md 5/5\n\nTo reach 5, the change needs:", 2)]
+        result = aggregate([change(messages=messages)], NOW)
+        categories = {(x["kind"], x["name"]): x["patch_sets"] for x in result["failure_categories"]}
+        self.assertEqual(categories, {("CI", "build"): 1, ("CI", "10-copyright"): 1, ("Handbook", "Code / Task.md"): 1})
+        self.assertEqual(result["review_outcomes_by_task"]["goal"]["Verified"], {"fail": 1})
+
     def test_missing_fields_reported(self):
         result = aggregate([
             {"status": "NEW", "created": None}], NOW)

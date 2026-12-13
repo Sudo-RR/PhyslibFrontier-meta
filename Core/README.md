@@ -196,3 +196,10 @@ File, byte and history limits bound analysis. Source collection runs in a
 separate thread and cannot alter the health verdict.
 
 Account activity tables use only public display names (which may coincide) and aggregate counts, not IDs, emails or raw review messages.
+
+Rejection categories use only the current reviewer's structured CI failure
+headings and handbook score tables. Unrecognised negative votes are
+unclassified; repeated category occurrences on a patch set are collapsed.
+Code and CI outcomes are also grouped by task. Directory-level contribution
+counts use the current patch-set file list of changes created in the window;
+one change can touch several directories. Missing file lists are counted.
