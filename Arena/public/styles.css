@@ -435,3 +435,5 @@ a.arena-profile:hover { text-decoration: underline; }
 .team-maintainer a:hover { text-decoration: underline; }
 .team-contributors { display: flex; flex-wrap: wrap; gap: .5rem; list-style: none; padding: 0; margin: 1rem 0 0; }
 .team-contributor { gap: .375rem; text-decoration: none; }
+
+.arena-guide h3.about-subheading { margin: 0 0 .75rem; color: var(--muted); font-size: .6875rem; line-height: 1.5; }
