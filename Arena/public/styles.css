@@ -535,6 +535,7 @@ details[open] > .site-disclosure > .site-chevron { transform: rotate(90deg); }
 @media (max-width: 23rem) {
   .goal-filter-controls { flex-direction: column-reverse; align-items: stretch; }
   .goal-filter-controls .site-filter-tabs { column-gap: .75rem; }
+}
 
 
 /* The chevron of physlib-arena.com, used by the vote arrows and the sort direction. */
