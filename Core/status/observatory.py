@@ -19,7 +19,6 @@ DEPTH = 256
 MAX_FILES = 5000
 MAX_BLOB = 2_000_000
 MAX_BYTES = 32_000_000
-MAX_HISTORY_SAMPLES = 6
 ID = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?")
 PAPER = re.compile(r"\d{4}\.\d{4,5}|[a-z][a-z-]*(?:\.[A-Z]{2})?_\d{7}")
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -88,6 +87,7 @@ def inventory(paths, read):
     """Aggregate regular files from one immutable tree; read only selected blobs."""
     totals = Counter({"files": 0, "lines": 0, "definitions": 0, "results": 0, "types": 0})
     subjects, imports = {}, Counter()
+    local_edges, files_without_local_imports = 0, 0
     goals, directions, papers = set(), set(), set()
     evidence = {}
     links, invalid_links = 0, 0
@@ -102,7 +102,10 @@ def inventory(paths, read):
                 row[key] += stats[key]
             totals["files"] += 1
             row["files"] += 1
-            imports.update(m for m in stats["imports"] if m.startswith("PhyslibFrontier."))
+            local = [m for m in stats["imports"] if m.startswith("PhyslibFrontier.")]
+            imports.update(local)
+            local_edges += len(local)
+            files_without_local_imports += not local
         if len(parts) == 3 and parts[0] == "Goals" and ID.fullmatch(parts[1]) and parts[2] == "Goal.md":
             goals.add(parts[1])
         if len(parts) == 4 and parts[0] == "Goals" and parts[2] == "Evidence":
@@ -136,9 +139,48 @@ def inventory(paths, read):
             states["no_evidence"] += 1
     return {"library": dict(totals), "subjects": {k: dict(v) for k, v in sorted(subjects.items())},
             "most_imported": dict(imports.most_common(15)),
+            "local_import_edges": local_edges, "files_without_local_imports": files_without_local_imports,
             "science": {"goals": len(goals), **states, "directions": len(directions),
                         "papers": len(papers), "annotation_records": links,
                         "invalid_annotation_records_or_files": invalid_links}}
+
+
+def goal_files(paths):
+    """Return active goal IDs and IDs with all three regular evidence files."""
+    goals, evidence = set(), {}
+    for path in paths:
+        parts = path.split("/")
+        if len(parts) == 3 and parts[0] == "Goals" and ID.fullmatch(parts[1]) and parts[2] == "Goal.md":
+            goals.add(parts[1])
+        elif len(parts) == 4 and parts[0] == "Goals" and parts[2] == "Evidence":
+            evidence.setdefault(parts[1], set()).add(parts[3])
+    complete = {g for g in goals if {"Challenge.lean", "Solution.lean", "Basic.md"} <= evidence.get(g, set())}
+    return goals, complete
+
+
+def goal_transitions(snapshots, cutoff):
+    """Observed file-presence transitions; never infer dates before the baseline."""
+    previous_goals, previous_complete = set(), set()
+    created, events, durations = {}, [], []
+    missing_creation = 0
+    for index, (stamp, goals, complete) in enumerate(snapshots):
+        for goal in previous_goals - goals:
+            created.pop(goal, None)
+        if index:
+            for goal in goals - previous_goals:
+                created[goal] = stamp
+            newly_complete = complete - previous_complete
+            if stamp >= cutoff and newly_complete:
+                events.append({"committed_at": dt.datetime.fromtimestamp(stamp, dt.timezone.utc).isoformat(),
+                               "new_solution_evidence": len(newly_complete)})
+                for goal in newly_complete:
+                    if goal in created and created[goal] <= stamp:
+                        durations.append(stamp - created[goal])
+                    else:
+                        missing_creation += 1
+        previous_goals, previous_complete = goals, complete
+    return {"events": events, "observed_completion_seconds": sorted(durations),
+            "completion_events_missing_creation": missing_creation}
 
 
 class Objects:
@@ -158,6 +200,18 @@ class Objects:
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                 env=env, timeout=timeout, check=True)
         return result.stdout
+
+    def goal_snapshot(self, revision):
+        raw = self.git("ls-tree", "-r", "-z", revision, "--", "Goals")
+        paths = []
+        for record in raw.split(b"\0"):
+            if record:
+                meta, path = record.split(b"\t", 1)
+                if meta.split()[0] in (b"100644", b"100755"):
+                    paths.append(path.decode("utf-8"))
+        if len(paths) > MAX_FILES:
+            raise ValueError("Goal inventory limit exceeded")
+        return goal_files(paths)
 
     def snapshot(self, revision):
         if not SHA.fullmatch(revision):
@@ -253,7 +307,9 @@ def collect(url, now, expected_revision=None):
                 if a.isdigit() and d.isdigit():
                     added += int(a)
                     deleted += int(d)
+        goal_history = [(stamp, *objects.goal_snapshot(sha)) for sha, stamp in reversed(entries)]
         return {"revision": head, **latest, "history": history,
+                "goal_transitions": goal_transitions(goal_history, cutoff),
                 "history_covers_30_days": bool(entries and entries[-1][1] <= cutoff),
                 "history_shallow": (Path(tmp) / "shallow").exists(),
                 "history_commit_count": len(entries), "lines_added_observed": added,

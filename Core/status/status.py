@@ -405,6 +405,7 @@ h1{font-size:22px;margin:0 0 4px}h2{font-size:15px;margin:28px 0 10px}
 .pill.ok{background:var(--ok-bg);color:var(--ok)}.pill.warn{background:var(--warn-bg);color:var(--warn)}
 .pill.fail{background:var(--fail-bg);color:var(--fail)}.pill.off{background:var(--off-bg);color:var(--muted)}
 .muted{color:var(--muted)}a{color:inherit}code,.what{overflow-wrap:anywhere}
+ .sections{display:flex;flex-wrap:wrap;gap:16px;margin:0 0 20px;font-size:14px;color:var(--muted)}
 footer{margin-top:28px;color:var(--muted);font-size:13px}
 .experimental{margin:0;padding:7px 16px;text-align:center;font-size:14px;background:var(--warn-bg);border-bottom:1px solid var(--line)}
 .experimental strong{color:var(--warn)}
@@ -452,11 +453,11 @@ def render() -> str:
             f'<div class="row"><span class="name"><a href="{esc(m["url"])}">#{m["number"]}</a></span>'
             f'<span class="what">{esc(m["subject"])}</span><span class="muted">{esc(m["ago"])}</span></div>'
             for m in state["merges"]) or '<div class="row"><span class="what muted">Nothing merged through review yet</span></div>'
-        body = (f'{banner}<div class="card">{checks}</div>'
+        body = (f'<section id="health">{banner}<div class="card">{checks}</div></section>'
                 + render_versions(state["versions"])
                 + render_pipeline(state["pipeline"])
                 + render_observatory(state["observatory"])
-                + f'<h2>Reviewer servers</h2><div class="card">{reviewers}</div>'
+                + f'<h2 id="reviewers">Reviewer servers</h2><div class="card">{reviewers}</div>'
                 f'<h2>Recently merged</h2><div class="card">{merges}</div>')
     checked = state["checked"] or "not yet"
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
@@ -464,10 +465,26 @@ def render() -> str:
 <title>Server status · PhyslibFrontier</title><style>{STYLE}{DASHBOARD_STYLE}</style></head><body>
 <p class="experimental" role="note"><strong>Experimental.</strong> PhyslibFrontier is an early-stage experiment. Features may change or break without notice.</p><main>
 <h1>Server status</h1><p class="sub">PhyslibFrontier · <a href="{esc(PUBLIC_URL or '/')}">open Gerrit</a></p>
+<nav class="sections" aria-label="Dashboard sections"><a href="#health">Health</a><a href="#pipeline">Pipeline</a><a href="#library">Library</a><a href="#science">Science</a><a href="#reviewers">Reviewers</a></nav>
 {body}
-<footer>Checked {esc(checked)} UTC, every minute. Machine-readable: <a href="/status/json">/status/json</a> · <a href="/status/pipeline.csv">Daily CSV</a> ·
+<footer>Checked {esc(checked)} UTC, every minute. Machine-readable: <a href="/status/json">/status/json</a> · <a href="/status/pipeline.csv">Daily CSV</a> · <a href="/status/observatory.csv">Source CSV</a> ·
 uptime monitors: <a href="/status/health">/status/health</a></footer>
 </main></body></html>"""
+
+
+def observatory_csv(data: dict) -> str | None:
+    if not data.get("history"):
+        return None
+    columns = ("revision", "committed_at", "files", "lines", "definitions", "results", "types",
+               "goals", "solution_evidence", "partial_evidence", "no_evidence", "directions",
+               "papers", "annotation_records")
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow((*columns, "collected_at", "stale", "history_covers_30_days"))
+    for row in data["history"]:
+        writer.writerow((*[row[k] for k in columns], data["checked"], bool(data.get("error")),
+                         data["history_covers_30_days"]))
+    return output.getvalue()
 
 
 def pipeline_csv(pipeline: dict) -> str | None:
@@ -505,6 +522,13 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/status/json":
             with LOCK:
                 self.send(200, json.dumps(STATE, indent=1), "application/json")
+        elif path == "/status/observatory.csv":
+            with LOCK:
+                body = observatory_csv(STATE["observatory"])
+            if body is None:
+                self.send(503, "Source statistics unavailable\n", "text/plain")
+            else:
+                self.send(200, body, "text/csv; charset=utf-8")
         elif path == "/status/pipeline.csv":
             with LOCK:
                 body = pipeline_csv(STATE["pipeline"])

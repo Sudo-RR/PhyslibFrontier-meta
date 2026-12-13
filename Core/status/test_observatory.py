@@ -1,5 +1,5 @@
 import unittest
-from observatory import inventory, source_file
+from observatory import goal_files, goal_transitions, inventory, source_file
 
 
 class ObservatoryTest(unittest.TestCase):
@@ -31,6 +31,15 @@ class ObservatoryTest(unittest.TestCase):
         self.assertEqual(state["science"], {"goals": 3, "solution_evidence": 1, "partial_evidence": 1,
                                              "no_evidence": 1, "directions": 1, "papers": 1,
                                              "annotation_records": 2, "invalid_annotation_records_or_files": 0})
+
+    def test_goal_transitions_and_left_censoring(self):
+        snapshots = [(100, {"old"}, set()), (200, {"old", "new"}, {"old"}),
+                     (300, {"old", "new"}, {"old", "new"})]
+        result = goal_transitions(snapshots, 150)
+        self.assertEqual(result["observed_completion_seconds"], [100])
+        self.assertEqual(result["completion_events_missing_creation"], 1)
+        self.assertEqual(sum(x["new_solution_evidence"] for x in result["events"]), 2)
+        self.assertEqual(goal_files(["Goals/g/Goal.md", "Goals/g/Evidence/Solution.lean"]), ({"g"}, set()))
 
     def test_invalid_paper_file(self):
         paths = {"Papers/2601.12345/links.jsonl": "not JSON"}

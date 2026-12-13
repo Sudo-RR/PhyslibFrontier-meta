@@ -72,7 +72,7 @@ def daily_chart(days):
 
 
 def render_pipeline(pipeline):
-    heading = '<h2>Pipeline activity</h2>'
+    heading = '<h2 id="pipeline">Pipeline activity</h2>'
     days = pipeline.get("days")
     if not days:
         return heading + '<p class="sub">Pipeline statistics unavailable.</p>'
@@ -129,6 +129,32 @@ def render_pipeline(pipeline):
     return body
 
 
+def history_chart(rows, key, label):
+    """Plot sampled observations against actual commit time, with no interpolation claim."""
+    if len(rows) < 2:
+        return '<p class="sub">Not enough distinct revisions for a trend chart.</p>'
+    import datetime as dt
+    times = [dt.datetime.fromisoformat(r["committed_at"]).timestamp() for r in rows]
+    lo, hi = min(times), max(times)
+    if lo == hi:
+        return '<p class="sub">Samples have the same timestamp; see the exact values below.</p>'
+    scale = max(1, *(r[key] for r in rows))
+    points = [(46 + (t - lo) * 620 / (hi - lo), 180 - 156 * r[key] / scale) for t, r in zip(times, rows)]
+    dots = "".join(f'<circle cx="{x:.2f}" cy="{y:.2f}" r="3.5" fill="var(--ok)"/>' for x, y in points)
+    coords = " ".join(f"{x:.2f},{y:.2f}" for x, y in points)
+    first = dt.datetime.fromtimestamp(lo, dt.timezone.utc).date()
+    last = dt.datetime.fromtimestamp(hi, dt.timezone.utc).date()
+    return ('<div class="card"><svg class="trend" viewBox="0 0 690 210" role="img" '
+            f'aria-label="{html.escape(label)} at sampled commits; exact values in table">'
+            '<path d="M46 24 V180 H666" stroke="currentColor" opacity=".45" fill="none"/>'
+            f'<text x="39" y="28" font-size="11" text-anchor="end" fill="currentColor">{scale}</text>'
+            '<text x="39" y="184" font-size="11" text-anchor="end" fill="currentColor">0</text>'
+            f'<polyline points="{coords}" fill="none" stroke="var(--ok)" stroke-width="2" stroke-dasharray="4 3"/>'
+            + dots + f'<text x="46" y="200" font-size="11" fill="currentColor">{first}</text>'
+            f'<text x="666" y="200" text-anchor="end" font-size="11" fill="currentColor">{last}</text>'
+            '</svg></div>')
+
+
 def render_observatory(state):
     """Use the original Core theme for revision-pinned source observations."""
     heading = '<h2 id="library">Library growth</h2>'
@@ -152,6 +178,7 @@ def render_observatory(state):
     if not state["history_covers_30_days"]:
         body += '<p class="sub">No retained 30-day baseline; historical coverage is limited.</p>'
     body += '<p class="sub">Sampled first-parent main revisions, not daily declaration counts.</p>'
+    body += '<p class="sub">Source lines at sampled commits</p>' + history_chart(state["history"], "lines", "Source lines")
     body += table(("Commit date (UTC)", "Revision", "Files", "Lines", "Definitions", "Results"), [
         (r["committed_at"][:10], r["revision"][:12], r["files"], r["lines"], r["definitions"], r["results"])
         for r in state["history"]])
@@ -160,6 +187,8 @@ def render_observatory(state):
         "Lines removed", state["lines_removed_observed"], "Retained 30-day first-parent diffs") + '</div>'
     body += '<details><summary>Most modified Lean files</summary>' + table(("File", "Observed commits"), state["most_modified"].items()) + '</details>'
     body += '<details><summary>Most imported local modules</summary>' + table(("Module", "Importing files"), state["most_imported"].items()) + '</details>'
+    if "local_import_edges" in state:
+        body += '<h2>Direct local imports</h2><div class="metrics">' + card("Local import edges", state["local_import_edges"]) + card("Files without a local import", state["files_without_local_imports"]) + '</div>'
     science = state["science"]
     body += '<h2 id="science">Scientific progress</h2><div class="metrics">' + "".join(card(label, science[key]) for key, label in (
         ("goals", "Approved goals"), ("solution_evidence", "Goals with all evidence files"),
@@ -169,6 +198,15 @@ def render_observatory(state):
              'Annotation records are not counts of formalised paper results.</p>')
     if science["invalid_annotation_records_or_files"]:
         body += '<p class="sub">Some literature records could not be parsed; annotation counts may be incomplete.</p>'
+    if state.get("goal_transitions"):
+        from metrics import distribution
+        transitions = state["goal_transitions"]
+        times = distribution(transitions["observed_completion_seconds"])
+        body += '<h2>Observed goal evidence transitions</h2><div class="metrics">' + card(
+            "Time to all evidence", duration(times["p50"]), f"p90 {duration(times['p90'])}; n={times['n']}") + card(
+            "Transitions without creation date", transitions["completion_events_missing_creation"]) + '</div>'
+        body += '<p class="sub">Elapsed commit time from observed goal creation to all evidence files; excludes left-censored goals. A restored evidence set can count again. Not a proof certificate.</p>'
+        body += table(("Commit time (UTC)", "Newly complete evidence sets"), [(v["committed_at"], v["new_solution_evidence"]) for v in transitions["events"]])
     body += '<h2>Historical goal inventory</h2>' + table(("Commit date (UTC)", "Goals", "All evidence", "Partial", "None", "Papers"), [
         (r["committed_at"][:10], r["goals"], r["solution_evidence"], r["partial_evidence"], r["no_evidence"], r["papers"])
         for r in state["history"]])

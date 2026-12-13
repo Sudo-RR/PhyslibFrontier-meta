@@ -41,6 +41,17 @@ class StatusTest(unittest.TestCase):
         self.assertEqual(status.STATE["versions"]["revision"], pinned["revision"])
         self.assertIn("Last refresh failed", status.render_versions(status.STATE["versions"]))
 
+    def test_observatory_csv(self):
+        self.assertIsNone(status.observatory_csv({}))
+        row = dict.fromkeys(("files", "lines", "definitions", "results", "types", "goals",
+                            "solution_evidence", "partial_evidence", "no_evidence", "directions",
+                            "papers", "annotation_records"), 0)
+        row.update(revision="a" * 40, committed_at="2026-12-13T00:00:00+00:00")
+        data = {"history": [row], "checked": row["committed_at"], "history_covers_30_days": False, "error": None}
+        rows = list(csv.DictReader(io.StringIO(status.observatory_csv(data))))
+        self.assertEqual(rows[0]["revision"], row["revision"])
+        self.assertEqual(rows[0]["history_covers_30_days"], "False")
+
     def test_pipeline_csv(self):
         self.assertIsNone(status.pipeline_csv({}))
         data = {"checked": "2026-12-13T00:00:00+00:00", "error": "offline",

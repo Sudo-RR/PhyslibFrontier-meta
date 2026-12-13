@@ -203,3 +203,10 @@ unclassified; repeated category occurrences on a patch set are collapsed.
 Code and CI outcomes are also grouped by task. Directory-level contribution
 counts use the current patch-set file list of changes created in the window;
 one change can touch several directories. Missing file lists are counted.
+
+The source CSV at /status/observatory.csv exports revision-linked history and
+coverage flags. The direct import counters count lexical local imports, not
+elaborated declaration dependencies. Goal evidence transitions are observed
+from consecutive first-parent trees; elapsed time uses commit timestamps
+and requires both creation and completion to be observed. Baseline goals
+are left-censored, and restored evidence can create another transition.
