@@ -627,6 +627,11 @@ details[open] > .site-disclosure > .site-chevron { transform: rotate(90deg); }
 .arena-guide .prose-physlib h3.about-subheading { margin: 1.25rem 0 .375rem; }
 .arena-guide .prose-physlib p, .arena-guide .prose-physlib ul, .arena-guide .prose-physlib ol { margin-block: .5rem; }
 @media (min-width: 64rem) { .arena-guide.page-frame-editorial { padding-block: 2rem 3rem; } }
+/* The five steps read as one compact list: no rules between them. */
+.guide-steps > li { grid-template-columns: 1.5rem minmax(0, 1fr); column-gap: .5rem; padding-block: .25rem; border-top: 0; }
+.guide-steps > li:last-child { padding-bottom: .25rem; }
+.arena-guide .prose-physlib .guide-steps { margin: .25rem 0 .5rem; }
+.arena-guide .prose-physlib .guide-steps > li > p { margin: 0; }
 .about-subsection { margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid var(--border); }
 .activity-feed { max-height: 34rem; overflow-y: auto; overscroll-behavior: contain; }
 .side-stage ul { max-height: 16rem; overflow-y: auto; overscroll-behavior: contain; }
