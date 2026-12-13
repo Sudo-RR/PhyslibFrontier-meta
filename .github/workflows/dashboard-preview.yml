@@ -1,0 +1,82 @@
+# Fork-only public development preview. No upstream deployment.
+name: Dashboard preview release
+on:
+  push:
+    branches: [feat/status-pipeline-statistics]
+    paths:
+      - '.github/workflows/dashboard-preview.yml'
+      - 'Core/status/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: frontier-dashboard-preview
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.repository == 'Sudo-RR/PhyslibFrontier-meta' && github.ref == 'refs/heads/feat/status-pipeline-statistics'
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test dashboard
+        run: python3 -m unittest discover -s Core/status -v
+      - name: Generate preview from public data
+        run: python3 Core/status/dev/build_preview.py preview
+      - name: Package downloadable preview
+        run: |
+          cd preview
+          zip -q -r ../dashboard-preview.zip .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dashboard-release-preview
+          path: dashboard-preview.zip
+          retention-days: 14
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: preview
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dashboard-release-preview
+      - name: Publish initial fork prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TARGET: ${{ github.sha }}
+        run: |
+          if gh release view v0.1.0-dashboard-preview >/dev/null 2>&1; then
+            echo "Initial prerelease already exists; leaving it unchanged."
+          else
+            gh release create v0.1.0-dashboard-preview dashboard-preview.zip \
+              --target "$TARGET" --prerelease \
+              --title "PhyslibFrontier analytics — v0.1.0 preview" \
+              --notes "Unofficial fork preview for review and collaboration. Includes a static dashboard snapshot generated from public Frontier data. No changes to upstream or either main branch. Extract dashboard-preview.zip and open index.html. Production health monitoring remains at frontier.physlib.io/status."
+          fi
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Configure Pages (must be enabled in repository settings)
+        uses: actions/configure-pages@v5
+      - name: Deploy preview
+        id: deployment
+        uses: actions/deploy-pages@v4
