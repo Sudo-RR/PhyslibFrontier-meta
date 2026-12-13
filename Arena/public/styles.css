@@ -350,3 +350,6 @@ dialog .human-written p { color: var(--foreground); }
   .nav-menu-list { left: 0; min-width: min(15rem, calc(100vw - 32px)); }
   .nav-menu-end .nav-menu-list { right: 0; }
 }
+
+/* Chips are square everywhere, as on physlib.io. */
+.filter-chip, .site-tag, .pill, .vote, .relation, .goal-tags > *, .kind-tag, .tag { border-radius: 0; }
