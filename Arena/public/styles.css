@@ -364,8 +364,19 @@ dialog .sign-in-note a { color: var(--accent); }
 
 /* One scheme for the whole site: square panels with a hairline border, and notes
    in the same yellow as the "needs attention" status rather than a separate amber. */
-.goal-side, .pipeline, dialog, .human-written { border-radius: 0; box-shadow: none; border: 1px solid var(--border); }
+.pipeline, dialog, .human-written { border-radius: 0; box-shadow: none; border: 1px solid var(--border); }
 [data-theme="dark"] .pipeline, [data-theme="dark"] .goal-side { box-shadow: none; }
 .human-written { border-left: 3px solid var(--status-yellow-edge); background: color-mix(in oklab, var(--status-yellow) 14%, var(--surface)); }
 .experimental-banner { border-bottom-color: var(--border); background: color-mix(in oklab, var(--status-yellow) 14%, var(--background)); }
 .experimental-banner strong { color: var(--foreground); }
+
+/* ---- Type: one scale for every page -----------------------------------
+   Geist for everything a person reads; Geist Mono, the face of the wordmark,
+   only for what the system reports: counts, times and identifiers. */
+.view-title, .page-title-editorial, .paper-title { margin: 0 0 .5rem; color: var(--foreground); font: 500 2.25rem/1.06 var(--font-sans); letter-spacing: -.04em; }
+@media (min-width: 900px) { .view-title, .page-title-editorial { font-size: 3rem; } }
+.view-lead, .arena-intro p { color: var(--muted); font-size: 1rem; line-height: 1.5; }
+.section-title { font: 640 .9375rem/1.4 var(--font-sans); letter-spacing: -.015em; }
+.goal-row h3, .activity-change-head a, .activity-title, .item-title { font: 550 1.0625rem/1.45 var(--font-sans); letter-spacing: -.012em; }
+.stage-count { font: 500 1.75rem/1.15 var(--mono); letter-spacing: -.04em; }
+.when, .goal-status-line p, .goal-side-count, .activity-meta time { font-family: var(--mono); font-size: .6875rem; letter-spacing: 0; font-variant-numeric: tabular-nums; }
