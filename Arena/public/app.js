@@ -88,8 +88,26 @@ const EMPTY = {
   paper: "No papers yet. Submit one by its arXiv ID.",
 };
 
-function goalRow({ kind, title, href, summary, tags, activity }) {
+function goalRow({ kind, item, title, href, summary, tags, activity }, votes) {
   const node = $("#goal-row-template").content.firstElementChild.cloneNode(true);
+  const button = node.querySelector(".vote-button");
+  const score = node.querySelector(".vote-score");
+  score.textContent = votes.votes[item] || 0;
+  button.setAttribute("aria-pressed", String(votes.mine.includes(item)));
+  button.setAttribute("aria-label", `Upvote ${title}`);
+  button.addEventListener("click", async () => {
+    if (!state.user) return $("#access-dialog").showModal();
+    button.disabled = true;
+    try {
+      const result = await api("/api/votes", { item, on: button.getAttribute("aria-pressed") !== "true" });
+      score.textContent = result.votes;
+      button.setAttribute("aria-pressed", String(result.on));
+    } catch (error) {
+      notice(error.message);
+    } finally {
+      button.disabled = false;
+    }
+  });
   const heading = node.querySelector("h3");
   if (href) {
     const link = element("a", title, "goal-title");
@@ -165,31 +183,36 @@ async function showGoals(only) {
   const kind = KIND_OF_HASH[only];
   const list = $("#goal-list");
   showGoalSide().catch(() => {});
-  const [goals, directions, papers] = await Promise.all([api("/api/goals"), api("/api/directions"), api("/api/papers")]);
+  const [goals, directions, papers, votes] = await Promise.all([
+    api("/api/goals"), api("/api/directions"), api("/api/papers"), api("/api/votes")]);
   const items = {
     question: goals.goals.map((goal) => {
-      const { body } = parts(goal.text || "");
+      const { body, credit } = parts(goal.text || "");
       const evidence = Object.entries(goal.evidence).filter(([, present]) => present).map(([name]) => name);
-      return { title: goal.title, href: `#goal/${goal.id}`, summary: body, tags: [],
-               activity: evidence.length ? `Evidence so far: ${evidence.join(", ")}` : "No evidence yet" };
+      return { item: `goal/${goal.id}`, title: goal.title, href: `#goal/${goal.id}`, summary: body,
+               tags: evidence.length ? evidence : ["no evidence yet"], activity: credit };
     }),
     direction: directions.directions.map((direction) => {
       const { body, credit } = parts(direction.text);
-      return { title: direction.title, summary: body, tags: [], activity: credit };
+      return { item: `direction/${direction.id}`, title: direction.title, summary: body, tags: [], activity: credit };
     }),
     paper: papers.papers.map((paper) => ({
+      item: `paper/${paper.id}`,
       title: paper.title,
       href: `#paper/${paper.id}`,
       summary: paper.abstract,
-      tags: [],
-      activity: `${paperByline(paper)} · ${paper.links ? `${paper.links} result${paper.links === 1 ? "" : "s"}: ${relationCounts(paper.relations)}` : "no results linked yet"}`,
+      tags: [paper.links ? `${paper.links} result${paper.links === 1 ? "" : "s"}: ${relationCounts(paper.relations)}` : "no results linked yet"],
+      activity: paperByline(paper),
     })),
   };
   for (const chip of document.querySelectorAll("#goal-kinds .filter-chip")) {
     chip.setAttribute("aria-pressed", String(chip.dataset.kind === kind));
   }
   const shown = Object.entries(items).filter(([name]) => !kind || name === kind)
-    .flatMap(([name, entries]) => entries.map((entry) => goalRow({ ...entry, kind: KIND_TAG[name] })));
+    .flatMap(([name, entries]) => entries.map((entry) => ({ ...entry, kind: KIND_TAG[name] })))
+    // Most upvoted first; entries with the same count keep their order.
+    .sort((a, b) => (votes.votes[b.item] || 0) - (votes.votes[a.item] || 0))
+    .map((entry) => goalRow(entry, votes));
   $("#goals-lead").textContent = LEAD[kind || "all"];
   list.replaceChildren(...shown);
   if (!shown.length) list.append(element("p", kind ? EMPTY[kind] : EMPTY.question, "goal-list-empty"));
