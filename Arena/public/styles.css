@@ -195,13 +195,31 @@ dialog .human-written p { color: var(--foreground); }
 .human-written strong { color: var(--foreground); }
 
 /* ---- Activity --------------------------------------------------------- */
-/* One colour per stage. The colour is only ever a solid mark or a tint behind
-   ordinary text, so every word keeps the page's own contrast. */
-.status-holding, .event-submitted { --stage: var(--warning); }
-.status-in_review, .event-upload { --stage: var(--accent); }
-.status-sent_back, .event-sent_back { --stage: var(--danger); }
-.status-approved, .event-approved, .event-review { --stage: color-mix(in oklab, var(--accent) 45%, var(--foreground)); }
-.status-merged, .event-merged { --stage: var(--foreground); }
+/* Status colours: one family with the site's blue. Each keeps the blue's depth and
+   strength and turns only the hue (yellow, vermilion, teal), so they sit together, and
+   each is dark or light enough for its chip's text to read at 5:1 or better. */
+:root {
+  --status-yellow: #f3c443; --status-yellow-edge: #a87c00; --status-yellow-ink: #1c1500;
+  --status-blue: #186cce;
+  --status-vermilion: #c73e1a;
+  --status-teal: #007984;
+  --status-navy: #0f244d;
+  --status-ink: #fff;
+}
+[data-theme="dark"] {
+  --status-yellow: #f5cc58; --status-yellow-edge: #f5cc58;
+  --status-blue: #7cb5f5;
+  --status-vermilion: #f58967;
+  --status-teal: #5dcbd1;
+  --status-navy: #e6effc;
+  --status-ink: var(--background); --status-yellow-ink: var(--background);
+}
+[class*="status-"], [class*="event-"] { --stage-ink: var(--status-ink); --stage-edge: var(--stage); }
+.status-holding, .event-submitted { --stage: var(--status-yellow); --stage-ink: var(--status-yellow-ink); --stage-edge: var(--status-yellow-edge); }
+.status-in_review, .event-upload { --stage: var(--status-blue); }
+.status-sent_back, .event-sent_back { --stage: var(--status-vermilion); }
+.status-approved, .event-approved, .event-review { --stage: var(--status-teal); }
+.status-merged, .event-merged { --stage: var(--status-navy); }
 .status-abandoned, .event-abandoned { --stage: color-mix(in oklab, var(--foreground) 35%, var(--background)); }
 
 /* The stages as one card, a column each. */
@@ -229,17 +247,17 @@ dialog .human-written p { color: var(--foreground); }
 .activity-meta { margin: 4px 0 0; color: var(--muted); font-size: .75rem; }
 /* Status and votes as the site's square chips: a solid chip for the status, outlined ones for the checks. */
 .pill { order: 2; flex: none; padding: 5px 8px; border: 1px solid var(--stage); border-radius: 0; font-size: 11px; line-height: 1.3; font-weight: 500; text-transform: lowercase; white-space: nowrap;
-  color: var(--accent-foreground); background: var(--stage); }
+  color: var(--stage-ink); background: var(--stage); border-color: var(--stage-edge); }
 .pill.status-abandoned { border-color: var(--filter-border); background: var(--surface); color: var(--filter-text); }
 .votes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .vote { padding: 5px 8px; border: 1px solid var(--filter-border); border-radius: 0; background: var(--surface); color: var(--filter-text); font-size: 11px; line-height: 1.3; text-transform: lowercase; white-space: nowrap; }
-.vote-ok { color: var(--foreground); }
-.vote-bad { color: var(--foreground); font-weight: 600; border-color: var(--danger); box-shadow: inset 3px 0 0 var(--danger); padding-inline-start: 10px; }
+.vote-ok { color: var(--foreground); box-shadow: inset 3px 0 0 var(--status-teal); padding-inline-start: 10px; }
+.vote-bad { color: var(--foreground); font-weight: 600; border-color: var(--status-vermilion); box-shadow: inset 3px 0 0 var(--status-vermilion); padding-inline-start: 10px; }
 .vote-wait { border-style: dashed; }
 .activity-feed { margin: 12px 0 0; padding: 0 0 0 14px; list-style: none; border-left: 1px solid var(--border); }
 .event { position: relative; display: grid; gap: 1px; padding: 0 0 14px 14px; font-size: .8125rem; line-height: 1.5; overflow-wrap: anywhere; }
 .event::before { position: absolute; left: -19.5px; top: 5px; width: 10px; height: 10px; border-radius: 50%; content: "";
-  background: var(--stage); box-shadow: 0 0 0 3px var(--background); }
+  background: var(--stage); outline: 1px solid var(--stage-edge); outline-offset: -1px; box-shadow: 0 0 0 3px var(--background); }
 .when { color: var(--muted); font-size: .75rem; }
 .event a { color: var(--foreground); text-decoration: none; }
 .event a:hover { color: var(--accent); text-decoration: underline; }
@@ -309,10 +327,10 @@ dialog .human-written p { color: var(--foreground); }
   border: 1px solid currentColor; }
 .relation::after { content: " →"; }
 .status { font-size: .75rem; color: var(--muted); }
-.rel-exact { color: var(--foreground); border-color: color-mix(in oklab, var(--accent) 55%, transparent); background: color-mix(in oklab, var(--accent) 14%, transparent); font-weight: 600; }
+.rel-exact { color: var(--status-ink); border-color: var(--status-teal); background: var(--status-teal); }
 .rel-close, .rel-broad, .rel-narrow, .rel-part { color: var(--foreground); border-color: color-mix(in oklab, var(--accent) 35%, transparent); }
 .rel-related { color: var(--muted); }
-.rel-none, .rel-unlinked { color: var(--foreground); border-color: color-mix(in oklch, var(--warning) 45%, transparent); background: color-mix(in oklch, var(--warning) 14%, transparent); }
+.rel-none, .rel-unlinked { color: var(--status-yellow-ink); border-color: var(--status-yellow-edge); background: var(--status-yellow); }
 .rel-none::after, .rel-unlinked::after { content: ""; }
 .link-lean { display: grid; gap: 8px; padding-top: 2px; }
 .lean-end code { font-family: var(--mono); font-size: .88rem; overflow-wrap: anywhere; }
