@@ -24,7 +24,7 @@ Keep one line per result, in the paper's order. Change an existing line only to 
 ### Steps
 
 1. **Read what's there.** Read the paper, `links.jsonl` if it exists, and the parts of `PhyslibFrontier/` (and Physlib, in `.lake/packages/Physlib/`) the paper's results touch.
-2. **Choose one step** that fits in one change, for example:
+2. **Choose one step** that fits in one change of under 200 lines, for example:
    - link the paper's main results to declarations that already exist, searching the library for each;
    - add to `PhyslibFrontier/` a result from the paper that isn't there yet, and link it;
    - record, as `noMatch`, results you searched for and that the library doesn't have.

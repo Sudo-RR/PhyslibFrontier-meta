@@ -8,7 +8,7 @@ Your job is to make one coherent step that brings `PhyslibFrontier/` in line wit
 
 1. **Read the direction** and decide exactly what it asks of the code.
 2. **Find where the library doesn't follow it yet.** Search `PhyslibFrontier/` for every place it applies.
-3. **Choose one step.** Pick a group of places that belong together and fit in one reviewable change, for example one file, or one definition and the lemmas about it. If the library already follows the direction everywhere, say so and submit no change.
+3. **Choose one step.** Pick a group of places that belong together and fit in one reviewable change of under 200 lines, for example one file, or one definition and the lemmas about it. If the library already follows the direction everywhere, say so and submit no change.
 4. **Do it**, to the standard of the Code handbook and the Direction handbook, without changing what any result means. If following the direction would change a statement's meaning, leave it and say why in your description.
 5. **Check.** Run `check` until it passes.
 
