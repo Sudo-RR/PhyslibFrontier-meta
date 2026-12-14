@@ -580,6 +580,7 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
     #      both pass, the agent carries on with what they said, on the same work. It stops only if it
     #      makes no progress for a few attempts in a row, rather than use up your Claude usage.
     attempt, best, stalled = 0, None, 0
+    unfinished = None    # set when the agent stops making progress: what still doesn't pass
     current_prompt, current_feedback = task_prompt, feedback
     stall_limit = cfg.get("review", {}).get("stall_limit", 3)
     while True:
@@ -617,7 +618,7 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
         report = check()
         log(report)
         if not report.startswith("All checks passed"):
-            what, distance, findings = "CI", 10_000, report
+            what, distance, findings, still = "CI", 10_000, report, "the CI checks fail"
         else:
             final = described(submission["title"], submission["description"])
             if reviews["passed"] == local_review.fingerprint(final):
@@ -629,24 +630,30 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
             log(findings)
             if result["passed"]:
                 break
-            what, distance = "the review", local_review.distance(result)
+            what, distance, still = "the review", local_review.distance(result), local_review.shortfall(result)
 
         if best is None or distance < best:
             best, stalled = distance, 0
         else:
             stalled += 1
         if stalled >= stall_limit:
+            # Upload what there is, so the work isn't lost: the reviewers review it, a writer can revise it
+            # (it counts toward the change's revisions), and a person can pick it up.
+            unfinished = still
             log(f"\n{stall_limit} attempts in a row haven't brought the change closer to passing, so the writer "
-                f"stops here rather than keep using your Claude usage. Nothing was uploaded; the change is in "
-                f"{workspace.root}.")
-            return 1
+                f"stops working on it and uploads it as it stands, so the work isn't lost. Still to do: {still}.")
+            break
         log(f"\nThe change doesn't pass {what} yet, so the agent carries on with what it found.")
         current_prompt = task_prompt + "\n\n" + CARRY_ON
         current_feedback = (f"Your change doesn't pass {what} yet. What it found:\n\n{findings}"
                             + (f"\n\nThe earlier review on Gerrit that this revision started from:\n\n{feedback}"
                                if feedback else ""))
 
-    message = commit_message(submission["title"], submission["description"])
+    description = submission["description"]
+    if unfinished:
+        description += (f"\n\nNot finished: the writer's own run of the reviewers' checks still finds that "
+                        f"{unfinished}. Uploaded so the work isn't lost; a writer or a person can carry on with it.")
+    message = commit_message(submission["title"], description)
     log(f"\n{'=' * 72}\n{message}\n{'=' * 72}\nFiles:\n  " + "\n  ".join(files))
     if args.no_upload:
         log(f"\nNot uploaded (--no-upload). The change is in {workspace.root}.")
