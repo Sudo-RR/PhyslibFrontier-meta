@@ -55,10 +55,13 @@ for example `PhyslibFrontier/QuantumMechanics/Hydrogen/DiracEnergyLevel.lean`, b
 `Physlib/QuantumMechanics/Hydrogen/`. Look in `.lake/packages/Physlib/Physlib/` for the right folder. \
 Nothing goes directly in `PhyslibFrontier/` (handbook page Location.md; CI checks the first folder).
 - Before you finish, run `check` and fix everything it reports, until it passes.
-- Then go through every page of the review handbooks below, one at a time, and check your change \
-against it the way the reviewers will: they score each page out of 5, and anything below 5 sends the \
-change back. Fix whatever you find, and run `check` again.
-- Then call `submit` with a title and description for the commit, and stop.
+- Then call `review` with the title and description you plan to submit. It runs the reviewers' own \
+AI checks on your change: the security check, and every page of the review handbooks below scored \
+out of 5. As on the reviewers, it passes only if the security check passes and every page scores 5. \
+Fix every point it lists, run `check` again, and `review` again, until it passes. You have a limited \
+number of reviews, so fix everything before asking for the next one.
+- Then call `submit` with the same title and description, and stop. The writer reviews the final \
+change once more and uploads it only if that passes.
 - If the task can't be done well, call `submit` with no changes made, and explain why in the \
 description; nothing is uploaded.
 
@@ -81,6 +84,8 @@ class Context:
     output_characters: int
     log: Callable[[str], None] = print
     submission: dict | None = field(default=None)
+    # The reviewers' AI checks on the change as it stands, given the planned title and description.
+    review: Callable[[str, str], str] | None = None
 
 
 def system_prompt(task_id: str, task: dict, task_prompt: str, goal: tuple[str, str] | None,
@@ -275,7 +280,22 @@ def make_tools(ctx: Context) -> list:
         ctx.submission = {"title": title.strip(), "description": description.strip()}
         return "Submitted. Stop now."
 
+    @beta_tool
+    def review(title: str, description: str) -> str:
+        """Run the reviewers' AI checks on your change as it stands: the security check, and every page of
+        the review handbooks scored out of 5. It passes only if the security check passes and every page
+        scores 5, exactly as on the reviewers. Takes a few minutes.
+
+        Args:
+            title: The commit title you plan to submit.
+            description: The commit description you plan to submit.
+        """
+        ctx.log("  Reviewing the change as the reviewers will (a few minutes).")
+        return clip(ctx.review(title.strip(), description.strip()))
+
     tools = [list_files, read_file, write_file, edit_file, search, run, check, submit]
+    if ctx.review:
+        tools.insert(-1, review)
     if ctx.can_update_dependencies:
         tools.append(update_dependencies)
     return tools

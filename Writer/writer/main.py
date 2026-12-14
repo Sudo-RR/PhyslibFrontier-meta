@@ -61,6 +61,7 @@ from pathlib import Path
 
 import claude_code
 import handbook
+import local_review
 from agent import Context, make_tools, run_agent, system_prompt
 from sandbox import DependencyError, Sandbox, check_docker
 from workspace import Workspace, allowed
@@ -519,11 +520,53 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
         log(f"Note: the task's prompt file {task['prompt']} doesn't exist; using its description only.")
     if revision:
         task_prompt += "\n\n" + (WRITER / "Tasks" / "Revise" / "Prompt.md").read_text()
-    system = system_prompt(task_id, task, task_prompt, goal, direction, directions,
-                           handbook.for_task(reviewer_cfg["code_review"], DATA, works_on, log), paper, feedback)
+    handbooks = handbook.for_task(reviewer_cfg["code_review"], DATA, works_on, log)
+    system = system_prompt(task_id, task, task_prompt, goal, direction, directions, handbooks, paper, feedback)
+
+    def commit_message(title: str, description: str) -> str:
+        message = f"{title}\n\n{description}\n\nTask: {task_id}"
+        if goal:
+            message += f"\nGoal: {goal[0]}"
+        if direction:
+            message += f"\nDirection: {direction[0]}"
+        if paper:
+            message += f"\nPaper: {paper[0]}"
+        if revision:   # the same Change-Id, so Gerrit takes it as a new patch set of the same change
+            message += f"\nChange-Id: {revision['change_id']}"
+        return message
+
+    # The reviewers' AI checks, run here: the agent's `review` tool, and the last check before uploading.
+    reviewer = local_review.LocalReview(
+        reviewer_cfg, agent, handbooks,
+        (SECRETS / "anthropic-api-key").read_text().strip() if agent == "api" else None, log)
+    reviews = {"rounds": 0, "passed": None, "max": cfg.get("review", {}).get("max_rounds", 3)}
+
+    def described(title: str, description: str) -> str:
+        """The change as the reviewers' AI checks read it: what would be uploaded, with this message."""
+        changed, deleted = workspace.changes(base)
+        files = sorted(path for path in changed + deleted if may_change(path))
+        return local_review.ai.describe_change(
+            task, task_id, commit_message(title, description), files,
+            workspace.diff(base, reviewer_cfg["ai"]["diff_context_lines"], files),
+            goal=goal[1] if goal else None, direction=direction[1] if direction else None,
+            paper=paper[1] if paper else None)
+
+    def review(title: str, description: str) -> str:
+        if reviews["rounds"] >= reviews["max"]:
+            return (f"You have used all {reviews['max']} reviews. Submit now, saying in the description what "
+                    "the last review asked for that is still left. The writer reviews the final change once "
+                    "more and uploads it only if that passes.")
+        reviews["rounds"] += 1
+        change = described(title, description)
+        result = reviewer.run(change)
+        reviews["passed"] = local_review.fingerprint(change) if result["passed"] else None
+        text = local_review.report(result)
+        log(f"  Review {reviews['rounds']} of {reviews['max']}: {text.splitlines()[0]}")
+        return f"Review {reviews['rounds']} of {reviews['max']}.\n{text}"
+
     ctx = Context(workspace=workspace, sandbox=sandbox, may_change=may_change, check=check,
                   can_update_dependencies=may_change("lake-manifest.json"),
-                  output_characters=cfg["agent"]["output_characters"], log=log)
+                  output_characters=cfg["agent"]["output_characters"], log=log, review=review)
     log(f"Starting the agent on task `{task_id}`.\n")
     if agent == "claude":
         submission = claude_code.run_agent(cfg, system, args.note, ctx, make_tools(ctx), document)
@@ -553,15 +596,20 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
         log(f"\nThe change doesn't pass CI, so it wasn't uploaded. It's in {workspace.root}.")
         return 1
 
-    message = f"{submission['title']}\n\n{submission['description']}\n\nTask: {task_id}"
-    if goal:
-        message += f"\nGoal: {goal[0]}"
-    if direction:
-        message += f"\nDirection: {direction[0]}"
-    if paper:
-        message += f"\nPaper: {paper[0]}"
-    if revision:   # the same Change-Id, so Gerrit takes it as a new patch set of the same change
-        message += f"\nChange-Id: {revision['change_id']}"
+    # 6. The reviewers' AI checks on the final change. As on the reviewers, every handbook page must
+    #    score 5 and the security check must pass; otherwise it isn't uploaded.
+    final = described(submission["title"], submission["description"])
+    if reviews["passed"] == local_review.fingerprint(final):
+        log("\nThe agent's last review was of exactly this change, and it passed.")
+    else:
+        log("\nReviewing the final change as the reviewers will (a few minutes).")
+        result = reviewer.run(final)
+        log(local_review.report(result))
+        if not result["passed"]:
+            log(f"\nThe reviewers would send this change back, so it wasn't uploaded. It's in {workspace.root}.")
+            return 1
+
+    message = commit_message(submission["title"], submission["description"])
     log(f"\n{'=' * 72}\n{message}\n{'=' * 72}\nFiles:\n  " + "\n  ".join(files))
     if args.no_upload:
         log(f"\nNot uploaded (--no-upload). The change is in {workspace.root}.")
@@ -572,7 +620,7 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
             log(f"Not uploaded. The change is in {workspace.root}.")
             return 0
 
-    # 6. Upload for review: a new change, or a new patch set of the change being revised.
+    # 7. Upload for review: a new change, or a new patch set of the change being revised.
     if revision:
         workspace.amend(files, message, env["GIT_NAME"], env["GIT_EMAIL"])
     else:

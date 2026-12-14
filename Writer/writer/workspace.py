@@ -119,6 +119,17 @@ class Workspace:
         self.git("reset", "-q")
         return sorted(changed), sorted(deleted)
 
+    def diff(self, base: str, context: int, files: list[str]) -> str:
+        """The change since `base`, in these files, as the reviewers' AI checks read it (new files included)."""
+        if not files:
+            return ""
+        self.git("add", "-A", "--intent-to-add", ".")
+        try:
+            return self.git("diff", f"-U{context}", "--no-color", "--no-ext-diff", "--no-textconv",
+                            "--no-renames", base, "--", *files)
+        finally:
+            self.git("reset", "-q")
+
     def prepare_ci_input(self, base: str, dest: Path) -> None:
         """What the reviewer gives the CI scripts: the changed files, and a copy of the code."""
         if dest.exists():
