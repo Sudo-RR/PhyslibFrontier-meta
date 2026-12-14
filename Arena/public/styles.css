@@ -716,7 +716,6 @@ details[open] > .site-disclosure > .site-chevron { transform: rotate(90deg); }
 .md-code code { padding: 0; background: none; white-space: pre; }
 .md-list { margin: 0 0 12px; padding-left: 1.4em; }
 .md-list li { margin-bottom: 4px; }
-.md-list .md-nested { margin-left: 1.3em; }
 .md blockquote { margin: 0 0 12px; padding: 4px 14px; border-left: 3px solid var(--border); color: var(--muted); }
 .md-table { width: 100%; margin: 0 0 14px; border-collapse: collapse; font-size: .9rem; }
 .md-table th, .md-table td { padding: 6px 10px; border: 1px solid var(--border); text-align: left; vertical-align: top; }
@@ -770,3 +769,32 @@ details[open] > .site-disclosure > .site-chevron { transform: rotate(90deg); }
 .moderate-danger:hover { filter: brightness(1.1); }
 .moderate-link { font-size: 13px; }
 .goal-folders .moderate-link { display: inline-block; margin-top: 8px; }
+
+/* Evidence: Basic.md as Markdown, and the Lean files highlighted. */
+.evidence-md { max-width: 880px; }
+.evidence-md h2:first-child { margin-top: 0; }
+.md-sublist { margin: 4px 0 6px; }
+.md-item-paragraph { margin: 8px 0 0; }
+:root, [data-theme="light"] {
+  --lean-keyword: #a626a4; --lean-declaration: #2f62d8; --lean-type: #a35c00; --lean-tactic: #0a7ea4;
+  --lean-string: #3b8a3a; --lean-number: #986801; --lean-comment: #6e7681; --lean-sorry: #c4232f;
+  --lean-attribute: #986801; --lean-operator: #6b4fa8;
+}
+[data-theme="dark"] {
+  --lean-keyword: #c678dd; --lean-declaration: #61afef; --lean-type: #e5c07b; --lean-tactic: #56b6c2;
+  --lean-string: #98c379; --lean-number: #d19a66; --lean-comment: #8b929b; --lean-sorry: #ff7b86;
+  --lean-attribute: #d19a66; --lean-operator: #b4a6e8;
+}
+.lean-code { line-height: 1.55; tab-size: 2; }
+.lean-code code { font-family: var(--mono); background: none; padding: 0; }
+.lean-keyword { color: var(--lean-keyword); font-weight: 600; }
+.lean-declaration { color: var(--lean-declaration); font-weight: 600; }
+.lean-type { color: var(--lean-type); }
+.lean-tactic { color: var(--lean-tactic); }
+.lean-string { color: var(--lean-string); }
+.lean-number { color: var(--lean-number); }
+.lean-comment, .lean-doc { color: var(--lean-comment); }
+.lean-comment { font-style: italic; }
+.lean-attribute { color: var(--lean-attribute); }
+.lean-operator { color: var(--lean-operator); }
+.lean-sorry { color: var(--lean-sorry); font-weight: 700; text-decoration: underline wavy; text-underline-offset: 3px; }

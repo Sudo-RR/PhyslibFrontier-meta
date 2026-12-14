@@ -515,9 +515,17 @@ async function showGoal(id) {
   evidence.replaceChildren(...files.map(([name, text]) => {
     const block = element("details", undefined, "file");
     block.open = name === "Basic.md";
-    const content = element("pre", text, name.endsWith(".lean") ? "code" : "prose");
+    let content;
+    if (name.endsWith(".lean")) {
+      content = leanBlock(text);                       // Lean's `$` is function application, not maths
+    } else if (name.endsWith(".md")) {
+      content = element("div", undefined, "md evidence-md");
+      content.append(renderMarkdown(text, `${goal.url}/Evidence/`));
+      typeset(content);
+    } else {
+      content = element("pre", text, "prose");
+    }
     block.append(element("summary", name), content);
-    if (!name.endsWith(".lean")) typeset(content);    // Lean's `$` is function application, not maths
     return block;
   }));
   if (!files.length) evidence.append(element("p", "No evidence yet: no writer has added any.", "muted"));
@@ -864,12 +872,17 @@ function paperDetails(meta) {
 // code, **bold**, `code` and links. It only ever creates text nodes, never HTML from the page.
 function inline(text, base) {
   const out = document.createDocumentFragment();
-  const pattern = /`([^`]+)`|\*\*([^*]+)\*\*|\[([^\]]+)\]\(([^)\s]+)\)/g;
+  const pattern = /`([^`]+)`|\*\*([^*]+)\*\*|\[([^\]]+)\]\(([^)\s]+)\)|(\$\$[^$]+\$\$|\$[^$\n]+\$)/g;
   let at = 0;
   for (const match of text.matchAll(pattern)) {
     out.append(text.slice(at, match.index));
-    if (match[1] !== undefined) out.append(element("code", match[1]));
-    else if (match[2] !== undefined) out.append(element("strong", match[2]));
+    if (match[5] !== undefined) out.append(match[5]);
+    else if (match[1] !== undefined) out.append(element("code", match[1]));
+    else if (match[2] !== undefined) {
+      const strong = element("strong");
+      strong.append(inline(match[2], base));             // bold can hold code and links
+      out.append(strong);
+    }
     else {
       const [label, target] = [match[3], match[4]];
       if (target.startsWith("#")) out.append(label);       // a link within the page on GitHub
@@ -885,6 +898,112 @@ function inline(text, base) {
   return out;
 }
 
+// ------------------------------------------------------------ Lean
+
+// Lean 4 source, coloured: comments, strings, keywords, tactics, `sorry`, attributes, the names
+// being declared, types and operators. It only makes text nodes and spans, so nothing in the
+// file can become markup.
+const LEAN_KEYWORDS = new Set(("theorem lemma def abbrev instance structure class inductive where extends namespace "
+  + "section end open variable universe import noncomputable private protected partial unsafe example axiom opaque "
+  + "set_option attribute deriving mutual macro syntax macro_rules notation infix infixl infixr prefix postfix local "
+  + "scoped export fun λ let have show from by at with match if then else do return for in calc suffices obtain "
+  + "using termination_by decreasing_by Type Prop Sort").split(" "));
+const LEAN_DECLARES = new Set("theorem lemma def abbrev instance structure class inductive axiom opaque".split(" "));
+const LEAN_TACTICS = new Set(("intro intros exact exacts apply refine rw rwa erw nth_rw nth_rewrite simp simp_all simpa "
+  + "dsimp simp_rw ring ring_nf field_simp linarith nlinarith norm_num omega constructor cases rcases rintro induction "
+  + "use aesop decide rfl trivial unfold specialize ext funext congr gcongr positivity conv change subst "
+  + "contradiction exfalso by_contra push_neg left right haveI letI infer_instance assumption tauto continuity "
+  + "measurability fun_prop filter_upwards split_ifs by_cases interval_cases fin_cases bound").split(" "));
+const LEAN_IDENT = /[\p{L}_][\p{L}\p{N}_'!?₀-₉ₐ-ₜᵢ-ᵪ]*(?:\.[\p{L}_][\p{L}\p{N}_'!?₀-₉ₐ-ₜᵢ-ᵪ]*)*/uy;
+const LEAN_NUMBER = /\d+(?:\.\d+)?/y;
+const LEAN_OPERATOR = /[:=<>|&+\-*/^∘×→←↔↦∀∃¬∧∨≤≥≠∈∉⊆⊂⊇⊃∩∪∑∏∫⟨⟩⟪⟫‖•·√∞⁻¹≃≅⊗⊕†∂∇]+/uy;
+
+function highlightLean(text) {
+  const out = document.createDocumentFragment();
+  let plain = "";
+  const flush = () => { if (plain) out.append(plain); plain = ""; };
+  const token = (value, kind) => { flush(); out.append(element("span", value, `lean-${kind}`)); };
+  let declaring = false;
+  const rest = (prefix, at) => text.startsWith(prefix, at);
+  let i = 0;
+  while (i < text.length) {
+    if (rest("/-", i)) {                                  // block comment, nested; /-- and /-! are documentation
+      let depth = 0, j = i;
+      while (j < text.length) {
+        if (text.startsWith("/-", j)) { depth += 1; j += 2; }
+        else if (text.startsWith("-/", j)) { depth -= 1; j += 2; if (!depth) break; }
+        else j += 1;
+      }
+      token(text.slice(i, j), rest("/--", i) || rest("/-!", i) ? "doc" : "comment");
+      i = j;
+      continue;
+    }
+    if (rest("--", i)) {
+      const end = text.indexOf("\n", i);
+      const j = end < 0 ? text.length : end;
+      token(text.slice(i, j), "comment");
+      i = j;
+      continue;
+    }
+    if (text[i] === '"') {
+      let j = i + 1;
+      while (j < text.length && text[j] !== '"' && text[j] !== "\n") j += text[j] === "\\" ? 2 : 1;
+      token(text.slice(i, j + 1), "string");
+      i = j + 1;
+      continue;
+    }
+    if (rest("@[", i)) {
+      const end = text.indexOf("]", i);
+      const j = end < 0 ? text.length : end + 1;
+      token(text.slice(i, j), "attribute");
+      i = j;
+      continue;
+    }
+    LEAN_IDENT.lastIndex = i;
+    const word = LEAN_IDENT.exec(text);
+    if (word) {
+      const value = word[0];
+      if (value === "sorry" || value === "admit") token(value, "sorry");
+      else if (LEAN_KEYWORDS.has(value)) token(value, "keyword");
+      else if (declaring) token(value, "declaration");
+      else if (LEAN_TACTICS.has(value)) token(value, "tactic");
+      // A type: a capitalised name (one capital letter alone is usually a variable), or ℝ, ℂ, ℕ, ℤ, ℚ.
+      else if (/^(\p{Lu}[\p{L}\p{N}_']|[ℝℂℕℤℚ])/u.test(value.split(".").pop())) token(value, "type");
+      else plain += value;
+      declaring = LEAN_DECLARES.has(value);
+      i += value.length;
+      continue;
+    }
+    LEAN_NUMBER.lastIndex = i;
+    const number = /[\p{L}\p{N}_]/u.test(text[i - 1] || "") ? null : LEAN_NUMBER.exec(text);
+    if (number) {
+      token(number[0], "number");
+      i += number[0].length;
+      continue;
+    }
+    LEAN_OPERATOR.lastIndex = i;
+    const operator = LEAN_OPERATOR.exec(text);
+    if (operator) {
+      token(operator[0], "operator");
+      i += operator[0].length;
+      continue;
+    }
+    if (!/\s/.test(text[i])) declaring = false;
+    plain += text[i];
+    i += 1;
+  }
+  flush();
+  return out;
+}
+
+function leanBlock(text, className = "code") {
+  const pre = element("pre", undefined, `${className} lean-code`);
+  const code = element("code");
+  code.append(highlightLean(text));
+  pre.append(code);
+  return pre;
+}
+
 function renderMarkdown(text, base) {
   const root = document.createDocumentFragment();
   const lines = text.replace(/\r/g, "").split("\n");
@@ -892,13 +1011,18 @@ function renderMarkdown(text, base) {
   while (i < lines.length) {
     const line = lines[i];
     if (!line.trim() || /^\s*<[^>]+>\s*(<\/[^>]+>)?\s*$/.test(line)) { i += 1; continue; }   // blank, or an HTML anchor
-    if (line.startsWith("```")) {
+    if (line.trimStart().startsWith("```")) {
+      const language = line.trim().slice(3).trim().toLowerCase();
       const code = [];
-      for (i += 1; i < lines.length && !lines[i].startsWith("```"); i += 1) code.push(lines[i]);
+      for (i += 1; i < lines.length && !lines[i].trimStart().startsWith("```"); i += 1) code.push(lines[i]);
       i += 1;
-      const pre = element("pre", undefined, "md-code");
-      pre.append(element("code", code.join("\n")));
-      root.append(pre);
+      if (language === "lean" || language === "lean4") {
+        root.append(leanBlock(code.join("\n"), "md-code"));
+      } else {
+        const pre = element("pre", undefined, "md-code");
+        pre.append(element("code", code.join("\n")));
+        root.append(pre);
+      }
       continue;
     }
     const heading = line.match(/^(#{1,6})\s+(.*)$/);
@@ -929,16 +1053,44 @@ function renderMarkdown(text, base) {
     if (bullet.test(line)) {
       const ordered = /^\s*\d+\./.test(line);
       const list = element(ordered ? "ol" : "ul", undefined, "md-list");
-      for (; i < lines.length && (bullet.test(lines[i]) || /^\s{2,}\S/.test(lines[i])); i += 1) {
+      if (ordered) list.start = Number(line.match(/\d+/)[0]);
+      // A blank line inside the list, followed by an indented line or another item of it.
+      const continues = (at) => !lines[at].trim() && at + 1 < lines.length
+        && (bullet.test(lines[at + 1]) && /^\s/.test(lines[at + 1]) || /^\s{2,}\S/.test(lines[at + 1])
+            || bullet.test(lines[at + 1]) && /^\s*\d+\./.test(lines[at + 1]) === ordered);
+      // Items indented further than the first are a list inside the item before them. A wrapped
+      // line goes on the item it wraps; after a blank line, an indented paragraph goes on the
+      // top-level item.
+      const indent = line.match(bullet)[1].length;
+      let last = null;
+      let afterBlank = false;
+      for (; i < lines.length && (bullet.test(lines[i]) || /^\s{2,}\S/.test(lines[i]) || continues(i)); i += 1) {
+        if (!lines[i].trim()) { afterBlank = true; continue; }
         const item = lines[i].match(bullet);
         if (item) {
           const li = element("li");
-          if (item[1].length >= 2) li.className = "md-nested";
           li.append(inline(item[3], base));
-          list.append(li);
-        } else if (list.lastChild) {
-          list.lastChild.append(" ", inline(lines[i].trim(), base));
+          if (item[1].length > indent && list.lastChild) {
+            const tag = /^\d+\./.test(item[2]) ? "OL" : "UL";
+            let sub = list.lastChild.lastElementChild;
+            if (!sub || sub.tagName !== tag || !sub.classList.contains("md-sublist") || afterBlank) {
+              sub = element(tag.toLowerCase(), undefined, "md-list md-sublist");
+              if (tag === "OL") sub.start = Number(item[2].slice(0, -1));
+              list.lastChild.append(sub);
+            }
+            sub.append(li);
+          } else {
+            list.append(li);
+          }
+          last = li;
+        } else if (afterBlank && list.lastChild) {
+          last = element("p", undefined, "md-item-paragraph");
+          last.append(inline(lines[i].trim(), base));
+          list.lastChild.append(last);
+        } else if (last) {
+          last.append(" ", inline(lines[i].trim(), base));
         }
+        afterBlank = false;
       }
       root.append(list);
       continue;
