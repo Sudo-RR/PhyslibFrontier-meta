@@ -10,6 +10,8 @@ refused for files the task may not change.
 
 Claude Code runs in an empty folder of its own, never in the project. For a
 paper, the PDF is put in that folder and Claude Code may read that one file.
+It may also read web pages with its WebFetch tool, for references and
+documentation (Claude Code itself refuses localhost and other local names).
 """
 
 from __future__ import annotations
@@ -194,7 +196,9 @@ def run_agent(cfg: dict, system: str, note: str, ctx, tools: list,
         os.chmod(folder / "mcp.json", 0o600)
         kickoff = "Start on the task."
         allowed = [f"mcp__{SERVER_NAME}"]
-        builtin = ""
+        # Web pages, for the references a goal, direction or paper gives.
+        builtin = ["WebFetch"]
+        allowed.append("WebFetch")
         if document:
             title, data = document
             (folder / "paper.pdf").write_bytes(data)
@@ -202,13 +206,13 @@ def run_agent(cfg: dict, system: str, note: str, ctx, tools: list,
                         "Read tool. It is the only file you may read that way; use the writer's tools for the "
                         "project.")
             allowed.append("Read(./paper.pdf)")
-            builtin = "Read"
+            builtin.append("Read")
         if note:
             kickoff += f"\n\nA note from the person running you:\n{note}"
         command = [claude, "-p", kickoff,
                    "--system-prompt-file", str(folder / "system-prompt.md"),
                    "--mcp-config", str(folder / "mcp.json"), "--strict-mcp-config",
-                   "--tools", builtin,
+                   "--tools", ",".join(builtin),
                    "--allowedTools", ",".join(allowed),
                    "--permission-mode", "dontAsk",
                    "--setting-sources", "",
