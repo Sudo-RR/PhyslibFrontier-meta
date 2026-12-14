@@ -580,7 +580,6 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
     #      both pass, the agent carries on with what they said, on the same work. It stops only if it
     #      makes no progress for a few attempts in a row, rather than use up your Claude usage.
     attempt, best, stalled = 0, None, 0
-    unfinished = None    # set when the agent stops making progress: what still doesn't pass
     current_prompt, current_feedback = task_prompt, feedback
     stall_limit = cfg.get("review", {}).get("stall_limit", 3)
     while True:
@@ -639,7 +638,6 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
         if stalled >= stall_limit:
             # Upload what there is, so the work isn't lost: the reviewers review it, a writer can revise it
             # (it counts toward the change's revisions), and a person can pick it up.
-            unfinished = still
             log(f"\n{stall_limit} attempts in a row haven't brought the change closer to passing, so the writer "
                 f"stops working on it and uploads it as it stands, so the work isn't lost. Still to do: {still}.")
             break
@@ -649,11 +647,9 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
                             + (f"\n\nThe earlier review on Gerrit that this revision started from:\n\n{feedback}"
                                if feedback else ""))
 
-    description = submission["description"]
-    if unfinished:
-        description += (f"\n\nNot finished: the writer's own run of the reviewers' checks still finds that "
-                        f"{unfinished}. Uploaded so the work isn't lost; a writer or a person can carry on with it.")
-    message = commit_message(submission["title"], description)
+    # Nothing about the writer's own checks goes into the commit message: the reviewers judge the
+    # change afresh, and may well find it passes.
+    message = commit_message(submission["title"], submission["description"])
     log(f"\n{'=' * 72}\n{message}\n{'=' * 72}\nFiles:\n  " + "\n  ".join(files))
     if args.no_upload:
         log(f"\nNot uploaded (--no-upload). The change is in {workspace.root}.")

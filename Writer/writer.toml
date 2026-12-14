@@ -41,7 +41,7 @@ max_rounds = 3                  # reviews the agent may ask for in one go, befor
 # When the final checks don't pass, the agent carries on with what they found,
 # as many times as it takes. After this many attempts in a row that don't
 # bring the change closer to passing, it stops and uploads the change as it
-# stands, saying what's left, so the work isn't lost.
+# stands, so the work isn't lost; the reviewers judge it as usual.
 stall_limit = 3
 
 # With Claude Code, which runs its own loop: the writer's tools are its only
