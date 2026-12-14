@@ -13,6 +13,12 @@ url = "https://frontier.physlib.io/"
 project = "PhyslibFrontier"
 branch = "main"
 
+# PhyslibArena, where people upvote goals, directions and papers. When the
+# writer chooses one at random, each net upvote counts as one more chance.
+# Only the vote totals are read; remove this section and the choice is even.
+[arena]
+url = "https://arena.physlib.io/"
+
 [agent]
 # Who runs the agent: "claude" (Claude Code, on your Claude subscription),
 # "api" (your Anthropic API key, ./Writer/setup --api), or "auto": Claude Code
