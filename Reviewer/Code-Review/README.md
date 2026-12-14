@@ -44,7 +44,7 @@ The review message lists every page's score, grouped by handbook, then the point
 
 ## The writers see the same pages
 
-The Writer loads the handbooks with the reviewers' own code ([`app/handbooks.py`](../app/handbooks.py)) and gives its agent exactly the pages its change will be scored against.
+The Writer loads the handbooks with the reviewers' own code ([`app/handbooks.py`](../app/handbooks.py)) and gives its agent exactly the pages its change will be scored against. It also runs this whole review itself before uploading ([`Writer/writer/local_review.py`](../../Writer/writer/local_review.py)), with the same instructions, scoring rule (`page_result` in [`app/ai.py`](../app/ai.py)), model and effort, and uploads only when every page scores 5 and the security check passes. So a change should reach the reviewers already passing; their review stays the one that counts.
 
 ## Cost
 

@@ -136,6 +136,35 @@ def describe_change(task: dict | None, task_id: str | None, commit_message: str,
             f"<diff>\n{neutralize(diff)}\n</diff>\n</change>")
 
 
+def page_prompt(prompt: str, handbook: str, page: str, text: str) -> tuple[str, str]:
+    """The system prompt for reviewing one handbook page, and the page itself (sent after the change)."""
+    return (f"{PAGE_FRAME}\n\n<instructions>\n{prompt}\n</instructions>",
+            f'<handbook_page handbook="{handbook}" name="{page}">\n{text}\n</handbook_page>')
+
+
+def security_prompt(prompt: str) -> str:
+    return f"{SECURITY_FRAME}\n\n<instructions>\n{prompt}\n</instructions>"
+
+
+def page_result(ask) -> dict:
+    """A page's {applies, score, points}, from ask() (one model call) under the scoring rules.
+
+    A score below 5 must say what to change. If it doesn't, the page is asked
+    once more, and if it still doesn't, it gives no score. Shared with the
+    writer's local review (Writer/writer/local_review.py), so both apply the
+    same rules.
+    """
+    for _ in range(2):
+        result = ask()
+        if not result["applies"]:
+            return {"applies": False, "score": 5, "points": []}
+        if result["score"] == 5:
+            return {**result, "points": []}
+        if result["points"]:
+            return result
+    raise ReviewUnavailable(f"it scored {result['score']} twice without saying what to change")
+
+
 class AIReviewer:
     def __init__(self, api_key: str, cfg: dict):
         self.cfg = cfg
@@ -180,22 +209,14 @@ class AIReviewer:
         asked once more, and if it still doesn't, it gives no score.
         """
         self._check_size(change)
-        system = f"{PAGE_FRAME}\n\n<instructions>\n{prompt}\n</instructions>"
+        system, page_block = page_prompt(prompt, handbook, page, text)
         # The change comes first and is cached, so the calls for the other
         # pages reuse it instead of paying for it again.
         content = [
             {"type": "text", "text": change, "cache_control": {"type": "ephemeral"}},
-            {"type": "text", "text": f'<handbook_page handbook="{handbook}" name="{page}">\n{text}\n</handbook_page>'},
+            {"type": "text", "text": page_block},
         ]
-        for _ in range(2):
-            result = self._ask(system, content, PAGE_SCHEMA, self.cfg["code_review"]["effort"])
-            if not result["applies"]:
-                return {"applies": False, "score": 5, "points": []}
-            if result["score"] == 5:
-                return {**result, "points": []}
-            if result["points"]:
-                return result
-        raise ReviewUnavailable(f"it scored {result['score']} twice without saying what to change")
+        return page_result(lambda: self._ask(system, content, PAGE_SCHEMA, self.cfg["code_review"]["effort"]))
 
     def review_pages(self, prompt: str, handbooks: dict[str, dict[str, str]],
                      change: str) -> dict[tuple[str, str], dict | ReviewUnavailable]:
@@ -222,6 +243,6 @@ class AIReviewer:
 
     def security_review(self, prompt: str, change: str) -> dict:
         self._check_size(change)
-        system = f"{SECURITY_FRAME}\n\n<instructions>\n{prompt}\n</instructions>"
+        system = security_prompt(prompt)
         return self._ask(system, [{"type": "text", "text": change}], SECURITY_SCHEMA,
                          self.cfg["security_review"]["effort"])

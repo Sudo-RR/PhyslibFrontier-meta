@@ -31,6 +31,14 @@ max_turns = 150                 # model turns before the writer gives up
 compact_after_tokens = 150000   # summarise older turns once the conversation is this long
 output_characters = 20000       # longest command output shown to the agent (the end is kept)
 
+# The reviewers' AI checks, run here before uploading (writer/local_review.py):
+# the agent reviews its own change with its `review` tool and fixes what it
+# finds, and the writer uploads only when a review of the final change
+# passes, which, as on the reviewers, means every handbook page scores 5.
+# The model and effort are the reviewers' own, from Reviewer/reviewer.toml.
+[review]
+max_rounds = 3                  # reviews the agent may ask for while it works
+
 # With Claude Code, which runs its own loop: the writer's tools are its only
 # tools (served to it over MCP on a local port), so commands still run in the
 # sandbox below and edits are still limited to what the task allows.
