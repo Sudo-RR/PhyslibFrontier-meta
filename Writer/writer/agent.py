@@ -303,13 +303,12 @@ def make_tools(ctx: Context) -> list:
         """Run the reviewers' AI checks on your change as it stands. The first time, every page of the
         review handbooks is scored out of 5, with the security check. After that, it checks that every
         point that review raised is now properly fixed; pages that scored 5 keep their 5. It passes
-        only when every page scores 5. Takes a few minutes.
+        only when every page scores 5. The first takes a few minutes; later ones under a minute.
 
         Args:
             title: The commit title you plan to submit.
             description: The commit description you plan to submit.
         """
-        ctx.log("  Reviewing the change as the reviewers will (a few minutes).")
         return clip(ctx.review(title.strip(), description.strip()))
 
     tools = [list_files, read_file, write_file, edit_file, search, run, check, submit]

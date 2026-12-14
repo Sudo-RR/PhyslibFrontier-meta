@@ -553,10 +553,12 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
     # review-check of its points (see local_review.py); the reviewers always review afresh.
     reviews = {"rounds": 0, "passed": None, "full": None, "max": cfg.get("review", {}).get("max_rounds", 3)}
 
-    def local_check(change: str) -> dict:
+    def local_check(change: str, indent: str = "") -> dict:
         """The round's first full review, or a review-check of that review's points."""
         if reviews["full"] is not None:
+            log(f"{indent}Checking the points of the full review (under a minute).")
             return reviewer.check(change, reviews["full"])
+        log(f"{indent}Reviewing the change as the reviewers will: every handbook page (a few minutes).")
         result = reviewer.run(change)
         # Later reviews check this one's points, so it must have scored every page, and its
         # security check must have passed (a review-check doesn't run it again).
@@ -582,7 +584,7 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
                     "more and uploads it only if that passes.")
         reviews["rounds"] += 1
         change = described(title, description)
-        result = local_check(change)
+        result = local_check(change, "  ")
         reviews["passed"] = local_review.fingerprint(change) if result["passed"] else None
         text = local_review.report(result)
         log(f"  Review {reviews['rounds']} of {reviews['max']}: {text.splitlines()[0]}")
@@ -638,8 +640,7 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
             if reviews["passed"] == local_review.fingerprint(final):
                 log("\nThe agent's last review was of exactly this change, and it passed.")
                 break
-            log("\nChecking the change against the review's points (a few minutes)." if reviews["full"] else
-                "\nReviewing the change as the reviewers will (a few minutes).")
+            log("")
             result = local_check(final)
             findings = local_review.report(result)
             log(findings)
