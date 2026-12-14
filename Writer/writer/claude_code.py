@@ -10,8 +10,8 @@ refused for files the task may not change.
 
 Claude Code runs in an empty folder of its own, never in the project. For a
 paper, the PDF is put in that folder and Claude Code may read that one file.
-It may also read web pages with its WebFetch tool, but only on the sites in
-writer.toml's [web] sites and their subdomains; it is refused anything else.
+It may also read web pages with its WebFetch tool, for references and
+documentation (Claude Code itself refuses localhost and other local names).
 """
 
 from __future__ import annotations
@@ -28,8 +28,6 @@ import time
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-
-from agent import web_sites
 
 SERVER_NAME = "writer"
 PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
@@ -198,13 +196,9 @@ def run_agent(cfg: dict, system: str, note: str, ctx, tools: list,
         os.chmod(folder / "mcp.json", 0o600)
         kickoff = "Start on the task."
         allowed = [f"mcp__{SERVER_NAME}"]
-        builtin = []
-        # Web pages: only the listed sites. A rule names one host exactly, so each site gets a
-        # second rule for its subdomains.
-        sites = web_sites(cfg)
-        if sites:
-            builtin.append("WebFetch")
-            allowed += [rule for site in sites for rule in (f"WebFetch(domain:{site})", f"WebFetch(domain:*.{site})")]
+        # Web pages, for the references a goal, direction or paper gives.
+        builtin = ["WebFetch"]
+        allowed.append("WebFetch")
         if document:
             title, data = document
             (folder / "paper.pdf").write_bytes(data)

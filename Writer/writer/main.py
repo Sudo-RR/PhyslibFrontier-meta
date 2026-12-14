@@ -62,7 +62,7 @@ from pathlib import Path
 import claude_code
 import handbook
 import local_review
-from agent import Context, make_tools, run_agent, system_prompt, web_sites
+from agent import Context, make_tools, run_agent, system_prompt
 from sandbox import DependencyError, Sandbox, check_docker
 from workspace import Workspace, allowed
 
@@ -530,8 +530,7 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
     if revision:
         task_prompt += "\n\n" + (WRITER / "Tasks" / "Revise" / "Prompt.md").read_text()
     handbooks = handbook.for_task(reviewer_cfg["code_review"], DATA, works_on, log)
-    system = system_prompt(task_id, task, task_prompt, goal, direction, directions, handbooks, paper, feedback,
-                           web_sites(cfg))
+    system = system_prompt(task_id, task, task_prompt, goal, direction, directions, handbooks, paper, feedback)
 
     def commit_message(title: str, description: str) -> str:
         message = f"{title}\n\n{description}\n\nTask: {task_id}"
@@ -586,7 +585,7 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
     while True:
         attempt += 1
         system = system_prompt(task_id, task, current_prompt, goal, direction, directions, handbooks, paper,
-                               current_feedback, web_sites(cfg))
+                               current_feedback)
         ctx.submission = None
         reviews["rounds"] = 0
         log(f"Starting the agent on task `{task_id}`.\n" if attempt == 1 else
