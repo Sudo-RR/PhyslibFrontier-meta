@@ -51,6 +51,18 @@ stall_limit = 3
 max_tool_calls = 300            # after this, the agent is told to submit
 timeout_minutes = 240           # a round is stopped after this long
 
+# The web pages the agent may read, for the references a goal, direction or
+# paper gives and for the Lean, Mathlib and Physlib documentation: these sites
+# and their subdomains only. Commands in the sandbox still have no network;
+# only the agent's web fetch tool (Claude Code's WebFetch, or the API's
+# web_fetch) reads them. A DOI usually leads to a publisher's site, which
+# isn't listed, so the agent is told to look for the arXiv version. Empty the
+# list to turn web reading off.
+[web]
+sites = ["arxiv.org", "doi.org", "ncatlab.org", "wikipedia.org", "physlib.io",
+         "leanprover-community.github.io", "lean-lang.org", "github.com", "raw.githubusercontent.com"]
+max_fetches = 30                # per agent run, with --agent api
+
 # Every command the agent runs, such as `lake build`, runs in a container:
 # no network, no secrets, a read-only system, and only the project folder
 # mounted. It uses gVisor when Docker has it.
