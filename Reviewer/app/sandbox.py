@@ -114,12 +114,16 @@ class Repo:
         return self.git("show", f"{rev}:{path}").decode()
 
     def diff(self, rev: str, context: int) -> str:
-        return self.git("diff", f"-U{context}", "--no-color", "--no-ext-diff", "--no-textconv",
+        return self.git("diff", "--no-renames", f"-U{context}", "--no-color", "--no-ext-diff", "--no-textconv",
                         self.base(rev), rev).decode(errors="replace")
 
     def changed_files(self, rev: str, include_deleted: bool = True) -> list[str]:
+        # --no-renames: a renamed file is its old path deleted and its new path added, and both
+        # must be allowed by the change's task. Otherwise git reports only the new path, and a
+        # change could move a file it may not touch (a goal, say) into a folder it may.
         only = [] if include_deleted else ["--diff-filter=d"]
-        return self.git("diff", "--name-only", *only, self.base(rev), rev).decode(errors="replace").splitlines()
+        return self.git("diff", "--name-only", "--no-renames", *only, self.base(rev), rev
+                        ).decode(errors="replace").splitlines()
 
     def write_ci_input(self, rev: str) -> None:
         """Give the CI scripts the files the change adds or modifies, and a copy of its code.
