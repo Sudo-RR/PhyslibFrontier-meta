@@ -59,4 +59,4 @@ Local data goes in `backend/.local/`, which git ignores.
 
 ## Attribution
 
-The header, footer and theme are adapted from the Physlib website. See [`vendor-navbar/UPSTREAM.md`](vendor-navbar/UPSTREAM.md) and the [Physlib website license](LICENSE.physlib-website). Fonts: [Geist, under the OFL](public/fonts/OFL.txt).
+The header, footer and theme are adapted from the Physlib website. See [`vendor-navbar/UPSTREAM.md`](vendor-navbar/UPSTREAM.md) and the [Physlib website license](LICENSE.physlib-website). Fonts: [Geist, under the OFL](public/fonts/OFL.txt). Maths in goals, directions, papers and submissions (`$…$`, `$$…$$`, `\(…\)`, `\[…\]`) is typeset with [KaTeX](https://katex.org) 0.16.11, [under the MIT license](public/vendor/katex/LICENSE): `katex.min.js`, `contrib/auto-render.min.js`, `katex.min.css` and the `woff2` fonts, copied unchanged from the npm package (integrity `sha512-RQrI8rlHY92OLf3rho/Ts8i/XvjgguEjOkO1BEXcU3N8BqPpSzBNwV/G0Ukr+P/l3ivvJUE/Fa/CwbS6HesGNQ==`). It is served from the Arena itself, so the page still loads no scripts from elsewhere.
