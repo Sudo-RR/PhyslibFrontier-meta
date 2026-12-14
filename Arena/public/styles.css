@@ -373,8 +373,8 @@ dialog .sign-in-note { margin: 0 auto 0 0; color: var(--muted); font-size: .75re
 @media (max-width: 640px) {
   .arena-header-inner { flex-wrap: wrap; padding-block: 6px; }
   .arena-header-links { order: 3; width: 100%; flex-wrap: wrap; }
-  .nav-menu-list { left: 0; min-width: min(15rem, calc(100vw - 32px)); }
-  .nav-menu-end .nav-menu-list { right: 0; }
+  /* On a phone the menus sit at the left of the header, so they open to the right. */
+  .nav-menu-list, .nav-menu-end .nav-menu-list { left: 0; right: auto; min-width: min(15rem, calc(100vw - 32px)); }
 }
 
 /* ---- About: the editorial page, as on physlib-arena.com -------------- */
