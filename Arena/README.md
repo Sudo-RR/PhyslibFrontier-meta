@@ -27,6 +27,8 @@ The writer and reviewer agents never talk to the Arena. They read `Goals/` and `
 | `Challenge.lean` | The question stated in Lean |
 | `Solution.lean` | Its proof |
 
+`Basic.md` is shown as Markdown, with its maths typeset; the Lean files are shown with Lean's syntax coloured (comments, keywords, tactics, `sorry`, the names declared, types), in the light and dark themes. Both are built from text nodes only, so nothing in a file becomes markup. Lean code blocks in the handbooks on the Review process page are coloured the same way.
+
 ## Papers
 
 Each paper's folder links its results to the library in the [Literature Links](https://github.com/mathlib-initiative/literature-links/blob/main/docs/spec.md) format:
