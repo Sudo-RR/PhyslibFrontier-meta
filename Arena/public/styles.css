@@ -660,3 +660,8 @@ details[open] > .site-disclosure > .site-chevron { transform: rotate(90deg); }
 .goal-row h3, .activity-change-head a, .activity-title, .item-title { font: 550 1.0625rem/1.45 var(--font-sans); letter-spacing: -.012em; }
 .stage-count { font: 500 1.75rem/1.15 var(--mono); letter-spacing: -.04em; }
 .when, .goal-side-count, .activity-meta time { font-family: var(--mono); font-size: .6875rem; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+/* Who proposed a ticket, and when, beside its title. */
+.goal-row h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: .125rem .75rem; }
+.goal-byline { color: var(--muted); font: 400 .75rem/1.45 var(--font-sans); letter-spacing: 0; white-space: nowrap; }
+.goal-footer { flex-wrap: nowrap; }
+.goal-activity { flex: none; flex-wrap: nowrap; }

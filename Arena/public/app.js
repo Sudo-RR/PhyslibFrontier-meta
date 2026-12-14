@@ -227,7 +227,8 @@ function goalRow({ kind, item, title, href, more, credit, summary, tags, status,
     details.hidden = !open;
     if (open) loadComments().catch((error) => notice(error.message));
   });
-  node.querySelector("h3").append(toggle);
+  // Who proposed it and when sit beside the title, so the chips below keep to one line.
+  node.querySelector("h3").append(toggle, ...activity.map((fact) => element("span", fact, "goal-byline")));
   if (more) {
     const heading = element("header", undefined, "discussion-heading");
     heading.append(element("h4", more.heading), link(`${more.label} →`, href || more.href));
@@ -251,7 +252,7 @@ function goalRow({ kind, item, title, href, more, credit, summary, tags, status,
   chip.textContent = status || "";
   chip.hidden = !status;
   showCount(votes.comments[item] || 0);
-  node.querySelector(".goal-activity-text").replaceWith(count, ...activity.map((fact) => element("span", fact)));
+  node.querySelector(".goal-activity-text").replaceWith(count);
   node.dataset.search = [title, summary, credit, status, ...activity, ...tags].join(" ").toLowerCase();
   node.dataset.status = statusKey || status || "";
   node.dataset.tags = tags.join("|");
