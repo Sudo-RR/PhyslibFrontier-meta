@@ -9,7 +9,7 @@
     ./Writer/write goals                   list the goals, open ones first (from the Core server)
     ./Writer/write directions              list the directions
     ./Writer/write TASK                    work on a task, then upload the change for review
-    ./Writer/write goal                    work on an open goal, chosen at random
+    ./Writer/write goal                    work on an open goal, chosen at random (upvoted ones more often)
     ./Writer/write goal --goal ID          work on the goal in Goals/ID/Goal.md
     ./Writer/write direction               apply a direction, chosen at random
     ./Writer/write direction --direction ID  apply the direction in Directions/ID.md
@@ -35,7 +35,9 @@ Directions/*.md and Papers/<arXiv id>/. A goal is open until it has
 Evidence/Solution.lean. Every task gets all the directions; the goal,
 direction and paper tasks also get the one they work on. For a paper, the
 writer downloads its PDF from arxiv.org (the version in _defaults.json) and
-gives it to the agent. The writer never contacts PhyslibArena.
+gives it to the agent. From PhyslibArena the writer reads one thing, the vote
+totals, and uses them only to choose: an entry with more upvotes is chosen
+more often. The agent is never shown votes or comments.
 """
 
 from __future__ import annotations
@@ -59,6 +61,7 @@ from pathlib import Path
 
 import claude_code
 import handbook
+import local_review
 from agent import Context, make_tools, run_agent, system_prompt
 from sandbox import DependencyError, Sandbox, check_docker
 from workspace import Workspace, allowed
@@ -219,10 +222,30 @@ def paper_pdf(paper_id: str, version: str | None) -> bytes:
     return data
 
 
-def choose(options: list[str], what: str) -> str:
+def arena_votes(cfg: dict) -> dict[str, int]:
+    """Vote totals from PhyslibArena, by "goal/<id>", "direction/<id>" or "paper/<id>".
+
+    Only the numbers are read, and only to weight the choice below. If the
+    Arena can't be reached, or answers with anything else, there are no votes."""
+    url = cfg.get("arena", {}).get("url", "")
+    if not url.startswith("https://"):
+        return {}
+    try:
+        request = urllib.request.Request(url.rstrip("/") + "/api/votes", headers={"User-Agent": "physlib-writer"})
+        with urllib.request.urlopen(request, timeout=10) as response:
+            votes = json.loads(response.read(1_000_000)).get("votes", {})
+        return {item: score for item, score in votes.items() if isinstance(item, str) and type(score) is int}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+def choose(options: list[str], what: str, kind: str = "", votes: dict[str, int] | None = None) -> str:
+    """One of the options at random; each net upvote on the Arena counts as one more chance."""
     if not options:
         raise SystemExit(f"There is no {what} to work on.")
-    return random.choice(options)
+    votes = votes or {}
+    weights = [1 + min(max(votes.get(f"{kind}/{option}", 0), 0), 100) for option in options]
+    return random.choices(options, weights=weights)[0]
 
 
 def goal_title(text: str, fallback: str) -> str:
@@ -295,6 +318,15 @@ def resolve_task(tasks: dict, task_id: str, args) -> tuple[dict, str | None]:
         if value and not (PAPER_ID if kind == "paper" else ITEM_ID).fullmatch(value):
             raise SystemExit(f"That isn't a {kind} ID. See ./Writer/write {kind}s.")
     return task, works_on
+
+
+# Given to the agent when it carries on with its own change after the checks found something.
+CARRY_ON = """## Carrying on
+
+You have already worked on this change: the project folder holds your work so far, and \
+`<review_feedback>` says why it doesn't pass yet, from the same checks the reviewers run. Don't \
+start again. Read what's there, fix every point, run `check` and `review` until both pass, then \
+submit. Your title and description describe the whole change as it now stands."""
 
 
 # The tasks `work` chooses from, and how often: goals first, then papers and
@@ -446,15 +478,16 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
     log(f"Agent: {'Claude Code, on your Claude subscription' if agent == 'claude' else 'your Anthropic API key'}.")
     goal = direction = paper = None
     document = None
+    votes = arena_votes(cfg) if works_on and not (args.goal or args.direction or args.paper) else {}
     if works_on == "goal":
         found = goals_in(workspace, main_rev)
-        goal_id = args.goal or choose([g for g, (_, solved) in found.items() if not solved], "open goal")
+        goal_id = args.goal or choose([g for g, (_, solved) in found.items() if not solved], "open goal", "goal", votes)
         if goal_id not in found:
             raise SystemExit(f"There is no goal `{goal_id}` (no Goals/{goal_id}/Goal.md). See ./Writer/write goals.")
         goal = (goal_id, workspace.committed_file(main_rev, f"Goals/{goal_id}/Goal.md"))
         log(f"Working on goal `{goal_id}`: {found[goal_id][0]}")
     elif works_on == "direction":
-        direction_id = args.direction or choose(list(directions), "direction")
+        direction_id = args.direction or choose(list(directions), "direction", "direction", votes)
         if direction_id not in directions:
             raise SystemExit(f"There is no direction `{direction_id}` (no Directions/{direction_id}.md). "
                              "See ./Writer/write directions.")
@@ -462,7 +495,7 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
         log(f"Applying direction `{direction_id}`: {goal_title(direction[1], direction_id)}")
     elif works_on == "paper":
         found = papers_in(workspace, main_rev)
-        paper_id = args.paper or choose(list(found), "paper")
+        paper_id = args.paper or choose(list(found), "paper", "paper", votes)
         if paper_id not in found:
             raise SystemExit(f"There is no paper `{paper_id}` (no Papers/{paper_id}/_defaults.json). "
                              "See ./Writer/write papers.")
@@ -496,49 +529,127 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
         log(f"Note: the task's prompt file {task['prompt']} doesn't exist; using its description only.")
     if revision:
         task_prompt += "\n\n" + (WRITER / "Tasks" / "Revise" / "Prompt.md").read_text()
-    system = system_prompt(task_id, task, task_prompt, goal, direction, directions,
-                           handbook.for_task(reviewer_cfg["code_review"], DATA, works_on, log), paper, feedback)
+    handbooks = handbook.for_task(reviewer_cfg["code_review"], DATA, works_on, log)
+    system = system_prompt(task_id, task, task_prompt, goal, direction, directions, handbooks, paper, feedback)
+
+    def commit_message(title: str, description: str) -> str:
+        message = f"{title}\n\n{description}\n\nTask: {task_id}"
+        if goal:
+            message += f"\nGoal: {goal[0]}"
+        if direction:
+            message += f"\nDirection: {direction[0]}"
+        if paper:
+            message += f"\nPaper: {paper[0]}"
+        if revision:   # the same Change-Id, so Gerrit takes it as a new patch set of the same change
+            message += f"\nChange-Id: {revision['change_id']}"
+        return message
+
+    # The reviewers' AI checks, run here: the agent's `review` tool, and the last check before uploading.
+    reviewer = local_review.LocalReview(
+        reviewer_cfg, agent, handbooks,
+        (SECRETS / "anthropic-api-key").read_text().strip() if agent == "api" else None, log)
+    reviews = {"rounds": 0, "passed": None, "max": cfg.get("review", {}).get("max_rounds", 3)}
+
+    def described(title: str, description: str) -> str:
+        """The change as the reviewers' AI checks read it: what would be uploaded, with this message."""
+        changed, deleted = workspace.changes(base)
+        files = sorted(path for path in changed + deleted if may_change(path))
+        return local_review.ai.describe_change(
+            task, task_id, commit_message(title, description), files,
+            workspace.diff(base, reviewer_cfg["ai"]["diff_context_lines"], files),
+            goal=goal[1] if goal else None, direction=direction[1] if direction else None,
+            paper=paper[1] if paper else None)
+
+    def review(title: str, description: str) -> str:
+        if reviews["rounds"] >= reviews["max"]:
+            return (f"You have used all {reviews['max']} reviews. Submit now, saying in the description what "
+                    "the last review asked for that is still left. The writer reviews the final change once "
+                    "more and uploads it only if that passes.")
+        reviews["rounds"] += 1
+        change = described(title, description)
+        result = reviewer.run(change)
+        reviews["passed"] = local_review.fingerprint(change) if result["passed"] else None
+        text = local_review.report(result)
+        log(f"  Review {reviews['rounds']} of {reviews['max']}: {text.splitlines()[0]}")
+        return f"Review {reviews['rounds']} of {reviews['max']}.\n{text}"
+
     ctx = Context(workspace=workspace, sandbox=sandbox, may_change=may_change, check=check,
                   can_update_dependencies=may_change("lake-manifest.json"),
-                  output_characters=cfg["agent"]["output_characters"], log=log)
-    log(f"Starting the agent on task `{task_id}`.\n")
-    if agent == "claude":
-        submission = claude_code.run_agent(cfg, system, args.note, ctx, make_tools(ctx), document)
-    else:
-        submission = run_agent((SECRETS / "anthropic-api-key").read_text().strip(), cfg, system, args.note, ctx,
-                               (document[0], base64.standard_b64encode(document[1]).decode()) if document else None)
-    if submission is None:
-        log("\nThe agent stopped without submitting a change. Nothing was uploaded.")
-        return 1
+                  output_characters=cfg["agent"]["output_characters"], log=log, review=review)
+    # 4-6. The agent works, then the reviewers' checks run on what it made: CI, then the AI review. Until
+    #      both pass, the agent carries on with what they said, on the same work. It stops only if it
+    #      makes no progress for a few attempts in a row, rather than use up your Claude usage.
+    attempt, best, stalled = 0, None, 0
+    current_prompt, current_feedback = task_prompt, feedback
+    stall_limit = cfg.get("review", {}).get("stall_limit", 3)
+    while True:
+        attempt += 1
+        system = system_prompt(task_id, task, current_prompt, goal, direction, directions, handbooks, paper,
+                               current_feedback)
+        ctx.submission = None
+        reviews["rounds"] = 0
+        log(f"Starting the agent on task `{task_id}`.\n" if attempt == 1 else
+            f"\nAttempt {attempt}: the agent carries on with the same change, fixing what the checks found.\n")
+        if agent == "claude":
+            submission = claude_code.run_agent(cfg, system, args.note, ctx, make_tools(ctx), document)
+        else:
+            submission = run_agent((SECRETS / "anthropic-api-key").read_text().strip(), cfg, system, args.note,
+                                   ctx, (document[0], base64.standard_b64encode(document[1]).decode())
+                                   if document else None)
+        if submission is None:
+            log("\nThe agent stopped without submitting a change. Nothing was uploaded.")
+            return 1
 
-    # 4. What changed, limited to what the task may change.
-    changed, deleted = workspace.changes(base)
-    outside = [path for path in changed + deleted if not may_change(path)]
-    files = [path for path in changed + deleted if may_change(path)]
-    if outside:
-        log("\nThese files changed but the task may not change them, so they are left out:\n  "
-            + "\n  ".join(outside))
-    if not files or (revision and workspace.changes(head) == ([], [])):
-        log(f"\nThe agent made no change it may upload.\n\n{submission['description']}")
-        return 1
+        # What changed, limited to what the task may change.
+        changed, deleted = workspace.changes(base)
+        outside = [path for path in changed + deleted if not may_change(path)]
+        files = [path for path in changed + deleted if may_change(path)]
+        if outside:
+            log("\nThese files changed but the task may not change them, so they are left out:\n  "
+                + "\n  ".join(outside))
+        if not files or (revision and workspace.changes(head) == ([], [])):
+            log(f"\nThe agent made no change it may upload.\n\n{submission['description']}")
+            return 1
 
-    # 5. The reviewers' checks, one last time.
-    log("\nRunning the reviewers' CI checks on the final change.")
-    report = check()
-    log(report)
-    if not report.startswith("All checks passed"):
-        log(f"\nThe change doesn't pass CI, so it wasn't uploaded. It's in {workspace.root}.")
-        return 1
+        # The reviewers' CI, then their AI checks. As on the reviewers, every handbook page must score 5
+        # and the security check must pass.
+        log("\nRunning the reviewers' CI checks on the change.")
+        report = check()
+        log(report)
+        if not report.startswith("All checks passed"):
+            what, distance, findings, still = "CI", 10_000, report, "the CI checks fail"
+        else:
+            final = described(submission["title"], submission["description"])
+            if reviews["passed"] == local_review.fingerprint(final):
+                log("\nThe agent's last review was of exactly this change, and it passed.")
+                break
+            log("\nReviewing the change as the reviewers will (a few minutes).")
+            result = reviewer.run(final)
+            findings = local_review.report(result)
+            log(findings)
+            if result["passed"]:
+                break
+            what, distance, still = "the review", local_review.distance(result), local_review.shortfall(result)
 
-    message = f"{submission['title']}\n\n{submission['description']}\n\nTask: {task_id}"
-    if goal:
-        message += f"\nGoal: {goal[0]}"
-    if direction:
-        message += f"\nDirection: {direction[0]}"
-    if paper:
-        message += f"\nPaper: {paper[0]}"
-    if revision:   # the same Change-Id, so Gerrit takes it as a new patch set of the same change
-        message += f"\nChange-Id: {revision['change_id']}"
+        if best is None or distance < best:
+            best, stalled = distance, 0
+        else:
+            stalled += 1
+        if stalled >= stall_limit:
+            # Upload what there is, so the work isn't lost: the reviewers review it, a writer can revise it
+            # (it counts toward the change's revisions), and a person can pick it up.
+            log(f"\n{stall_limit} attempts in a row haven't brought the change closer to passing, so the writer "
+                f"stops working on it and uploads it as it stands, so the work isn't lost. Still to do: {still}.")
+            break
+        log(f"\nThe change doesn't pass {what} yet, so the agent carries on with what it found.")
+        current_prompt = task_prompt + "\n\n" + CARRY_ON
+        current_feedback = (f"Your change doesn't pass {what} yet. What it found:\n\n{findings}"
+                            + (f"\n\nThe earlier review on Gerrit that this revision started from:\n\n{feedback}"
+                               if feedback else ""))
+
+    # Nothing about the writer's own checks goes into the commit message: the reviewers judge the
+    # change afresh, and may well find it passes.
+    message = commit_message(submission["title"], submission["description"])
     log(f"\n{'=' * 72}\n{message}\n{'=' * 72}\nFiles:\n  " + "\n  ".join(files))
     if args.no_upload:
         log(f"\nNot uploaded (--no-upload). The change is in {workspace.root}.")
@@ -549,7 +660,7 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
             log(f"Not uploaded. The change is in {workspace.root}.")
             return 0
 
-    # 6. Upload for review: a new change, or a new patch set of the change being revised.
+    # 7. Upload for review: a new change, or a new patch set of the change being revised.
     if revision:
         workspace.amend(files, message, env["GIT_NAME"], env["GIT_EMAIL"])
     else:

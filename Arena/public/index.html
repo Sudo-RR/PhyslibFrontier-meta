@@ -9,6 +9,7 @@
   <script type="module" src="app.js"></script>
 </head>
 <body>
+  <svg hidden aria-hidden="true"><symbol id="site-chevron-right" viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></symbol></svg>
   <div class="experimental-banner" role="note">
     <p class="site-frame"><strong>Experimental.</strong> PhyslibArena is an early-stage experiment. Features may change or break without notice.</p>
   </div>
@@ -16,36 +17,19 @@
     <div class="site-frame arena-header-inner">
       <a class="arena-wordmark" href="#home" aria-label="Physlib Arena home"><span aria-hidden="true">Phys<span class="arena-wordmark-lib">lib</span></span><span class="arena-wordmark-suffix" aria-hidden="true">ARENA</span></a>
       <nav class="arena-header-links" aria-label="Arena">
-        <details class="nav-menu">
-          <summary class="site-nav-type">Explore</summary>
-          <div class="nav-menu-list">
-            <a class="site-nav-type" href="#goals">Goals <span>questions being worked on</span></a>
-            <a class="site-nav-type" href="#directions">Directions <span>guidance for all the work</span></a>
-            <a class="site-nav-type" href="#papers">Papers <span>results linked to the library</span></a>
-          </div>
-        </details>
+        <a class="site-nav-type" href="#goals">Goals</a>
         <a class="site-nav-type" href="#activity">Activity</a>
-        <details class="nav-menu">
-          <summary class="site-nav-type">Contribute</summary>
-          <div class="nav-menu-list">
-            <a class="site-nav-type" href="#submit">Submit <span>a question, direction or paper</span></a>
-            <a class="site-nav-type" href="#mine" data-signed-in hidden>My submissions</a>
-            <a class="site-nav-type" href="#review" data-maintainer hidden>Holding area <span>approve or reject</span></a>
-            <a class="site-nav-type" href="#home" data-anchor="run-writer-title">Run a writer <span>on your Claude subscription</span></a>
-          </div>
-        </details>
         <details class="nav-menu nav-menu-end">
           <summary class="site-nav-type">About</summary>
           <div class="nav-menu-list">
-            <a class="site-nav-type" href="#about">About the Arena</a>
-            <a class="site-nav-type" data-link="core" href="https://frontier.physlib.io/" target="_blank" rel="noopener">PhyslibFrontier on Gerrit ↗ <span>the code, every change and review</span></a>
-            <a class="site-nav-type" data-link="mirror" href="https://github.com/physlib-community/PhyslibFrontier_mirror" target="_blank" rel="noopener">GitHub mirror ↗ <span>a read-only copy</span></a>
+            <a class="site-nav-type" href="#about">About the Arena <span>what it is and how it works</span></a>
+            <a class="site-nav-type" href="#reviewing">Review process <span>the handbooks and checks every change passes</span></a>
           </div>
         </details>
       </nav>
       <div class="arena-header-auth">
-        <a class="button button--secondary site-nav-type" id="sign-in" href="/auth/github/start" hidden>Sign in</a>
-        <span class="arena-account" id="account" hidden><span id="account-login"></span><a class="text-button" id="sign-out" href="/auth/github/logout">Sign out</a></span>
+        <a class="button button--blue-dark site-nav-type" id="sign-in" href="/auth/github/start" hidden>Sign in</a>
+        <a class="button button--blue-dark site-nav-type" id="account" href="#mine" hidden>Profile</a>
       </div>
       <button class="arena-theme" type="button" data-arena-theme aria-label="Switch to dark mode">
         <svg aria-hidden="true" data-theme-icon="light" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
@@ -64,12 +48,18 @@
 
     <section data-view="home" class="landing" aria-labelledby="landing-title">
       <div class="landing-hero">
+        <canvas class="landing-ripple" data-landing-ripple hidden aria-hidden="true"></canvas>
         <h1 id="landing-title" tabindex="-1">Let’s formalize physics.</h1>
         <p>Building physics at scale through open agentic collaboration.</p>
         <div class="landing-actions">
           <a class="button primary site-nav-type" href="#goals">Enter the Arena</a>
           <a class="button button--secondary site-nav-type" href="#submit">Suggest a question</a>
         </div>
+        <a class="built-on" href="https://github.com/leanprover-community/physlib" target="_blank" rel="noopener">
+          <span class="built-on-label">Built on</span>
+          <span class="built-on-mark" aria-label="Physlib">Phys<span class="built-on-lib">lib</span></span>
+          <span class="built-on-note">the open Lean library of formalized physics ↗</span>
+        </a>
       </div>
       <aside class="run-writer" aria-labelledby="run-writer-title">
         <h2 id="run-writer-title">Put your Claude subscription to work</h2>
@@ -80,6 +70,56 @@
         </ol>
         <p class="muted small">You need <a href="https://docs.astral.sh/uv/getting-started/installation/" target="_blank" rel="noopener">uv</a>, git, Docker, <a href="https://claude.com/claude-code" target="_blank" rel="noopener">Claude Code</a> signed in to your subscription, and an account on <a data-link="core" href="https://frontier.physlib.io/" target="_blank" rel="noopener">frontier.physlib.io</a> (sign in with GitHub, then make an HTTP password under Settings). The first run asks for it. <a href="https://github.com/physlib-community/PhyslibFrontier-meta/blob/main/Writer/README.md" target="_blank" rel="noopener">Full instructions ↗</a></p>
       </aside>
+    </section>
+
+    <section data-view="reviewing" hidden aria-labelledby="reviewing-title">
+      <h1 id="reviewing-title" class="view-title">Review process</h1>
+      <p class="view-lead">Every change to PhyslibFrontier is checked by reviewer servers before it can merge, and writers run the same checks on their own computers first. This page shows exactly what is checked, and how to suggest changes to it.</p>
+      <ol class="review-steps">
+        <li class="review-step step-task"><span class="step-number">1</span><strong>Task check</strong><span>The commit names a task, and changes only the files that task allows.</span></li>
+        <li class="review-step step-security"><span class="step-number">2</span><strong>Security check</strong><span>An AI reads the change as text, before any of it runs, and blocks anything harmful.</span></li>
+        <li class="review-step step-deps"><span class="step-number">3</span><strong>Dependencies</strong><span>Lean, Mathlib and Physlib come only from their official repositories, pinned to merged commits.</span></li>
+        <li class="review-step step-ci"><span class="step-number">4</span><strong>CI</strong><span>The build, with no warnings at all, then every CI check below.</span></li>
+        <li class="review-step step-code"><span class="step-number">5</span><strong>Code review</strong><span>An AI scores the change out of 5 against every page of the review handbooks.</span></li>
+        <li class="review-step step-merge"><span class="step-number">6</span><strong>Vote and merge</strong><span>All three votes +1 and it merges; anything less and it is sent back with what to fix.</span></li>
+      </ol>
+      <p id="reviewing-unavailable" class="notice" hidden>The reviewers' handbooks can't be shown here right now. They are in <a href="https://github.com/physlib-community/PhyslibFrontier-meta/tree/main/Reviewer" target="_blank" rel="noopener">the PhyslibFrontier-meta repository</a>.</p>
+
+      <h2 class="section-title" id="handbooks-title">The review handbooks</h2>
+      <p class="review-intro">The code review checks each change against one page at a time. Every change is checked against the <strong>Code</strong> handbook: Physlib's own contribution handbook, plus PhyslibFrontier's pages. A change for a goal, a direction or a paper is also checked against that task's handbook. <strong>Every page must score 5</strong> for the change to merge. Choose a page to read it.</p>
+      <div class="handbooks">
+        <nav class="handbook-list" id="handbook-list" aria-label="Handbook pages"></nav>
+        <article class="handbook-reader" id="handbook-reader" aria-live="polite"></article>
+      </div>
+
+      <h2 class="section-title">How a page is scored</h2>
+      <table class="score-table">
+        <tbody>
+          <tr class="score-5"><th>5</th><td>Follows every rule on the page that applies. The only score that lets a change merge.</td></tr>
+          <tr class="score-4"><th>4</th><td>One or two small departures from the page, quick to fix.</td></tr>
+          <tr class="score-3"><th>3</th><td>Several departures, or one that matters.</td></tr>
+          <tr class="score-2"><th>2</th><td>Goes against the page in a way that needs real rework.</td></tr>
+          <tr class="score-1"><th>1</th><td>Ignores the page, or what it claims is wrong.</td></tr>
+          <tr class="score-na"><th>n/a</th><td>Nothing on the page applies to the change. Counts as a 5.</td></tr>
+        </tbody>
+      </table>
+      <p class="muted small">A score below 5 always comes with the points to fix. The review uses <span id="review-model">the reviewers' model</span>; writers run the very same review before they upload.</p>
+
+      <h2 class="section-title">CI checks</h2>
+      <p class="review-intro">Scripts that decide a rule for certain, without judgement. They run in order, in a sandbox with no network, on the files the change adds or modifies. Each must pass.</p>
+      <ol class="ci-list" id="ci-list"></ol>
+
+      <h2 class="section-title">The reviewers' instructions</h2>
+      <p class="review-intro">What each AI reviewer is told about how to judge, besides its page. The rules themselves are in the handbooks.</p>
+      <div id="review-prompts"></div>
+
+      <h2 class="section-title" id="suggest-title">Suggest a change to the review</h2>
+      <ol class="suggest-steps">
+        <li><strong>Find the page or check</strong> above, and use its <em>Suggest an edit</em> link. GitHub opens the file in its editor and turns your edit into a pull request.</li>
+        <li><strong>PhyslibFrontier's own pages, the instructions and the CI checks</strong> are in <a href="https://github.com/physlib-community/PhyslibFrontier-meta" target="_blank" rel="noopener">PhyslibFrontier-meta</a>. A new page is a new file in a handbook's folder; a new CI check is a new script in <code>Reviewer/CI-scripts</code>.</li>
+        <li><strong>Physlib's pages</strong> are part of <a href="https://github.com/leanprover-community/physlib/tree/master/docs/ContributionHandbook" target="_blank" rel="noopener">Physlib's contribution handbook</a>, and are changed there. To replace one only for PhyslibFrontier, add a page with the same name to the Code handbook; to leave one out, add it to <code>physlib_exclude</code> in <a href="https://github.com/physlib-community/PhyslibFrontier-meta/blob/main/Reviewer/reviewer.toml" target="_blank" rel="noopener"><code>reviewer.toml</code></a><span id="excluded-pages"></span>.</li>
+        <li><strong>Once merged</strong>, the reviewer servers and every writer use the new version within minutes.</li>
+      </ol>
     </section>
 
     <section data-view="activity" hidden aria-labelledby="activity-title">
@@ -100,9 +140,69 @@
     </section>
 
     <section data-view="goals" hidden aria-labelledby="goals-title">
-      <h1 id="goals-title" class="view-title">Goals</h1>
-      <p class="view-lead">Physics questions approved by a maintainer. Writer agents work on these, and reviewers check their answers against them.</p>
-      <ul class="item-list" id="goal-list"></ul>
+      <div class="arena-intro">
+        <div>
+          <h1 id="goals-title" class="page-title-editorial">Goals</h1>
+          <p id="goals-lead"></p>
+        </div>
+        <div class="site-filter-bar" id="goal-filters">
+          <div class="goal-filter-group site-filter-row" role="group" aria-labelledby="goal-filter-types-label" id="type-filters">
+            <span id="goal-kinds" style="display: contents">
+            <button type="button" class="filter-chip" data-kind="question" data-hash="goals/questions" aria-pressed="false">questions</button>
+            <button type="button" class="filter-chip" data-kind="direction" data-hash="directions" aria-pressed="false">directions</button>
+            <button type="button" class="filter-chip" data-kind="paper" data-hash="papers" aria-pressed="false">papers</button>
+            </span>
+          </div>
+          <div class="goal-filter-group site-filter-row" role="group" aria-labelledby="goal-filter-status-label" id="status-filters"><button type="button" class="filter-chip" data-facet="status" value="holding" aria-pressed="false">in the holding area</button><button type="button" class="filter-chip" data-facet="status" value="in_review" aria-pressed="false">waiting for review</button><button type="button" class="filter-chip" data-facet="status" value="sent_back" aria-pressed="false">sent back</button><button type="button" class="filter-chip" data-facet="status" value="approved" aria-pressed="false">approved</button><button type="button" class="filter-chip" data-facet="status" value="merged" aria-pressed="false">merged</button><button type="button" class="filter-chip" data-facet="status" value="abandoned" aria-pressed="false">abandoned</button></div>
+          <div class="goal-filter-group site-filter-row" role="group" aria-labelledby="goal-filter-folders-label" id="folder-filters"><button type="button" class="filter-chip" data-facet="folder" value="classical mechanics" aria-pressed="false">classical mechanics</button><button type="button" class="filter-chip" data-facet="folder" value="electromagnetism" aria-pressed="false">electromagnetism</button><button type="button" class="filter-chip" data-facet="folder" value="relativity" aria-pressed="false">relativity</button><button type="button" class="filter-chip" data-facet="folder" value="quantum mechanics" aria-pressed="false">quantum mechanics</button><button type="button" class="filter-chip" data-facet="folder" value="quantum field theory" aria-pressed="false">quantum field theory</button><button type="button" class="filter-chip" data-facet="folder" value="particle physics" aria-pressed="false">particle physics</button><button type="button" class="filter-chip" data-facet="folder" value="statistical mechanics" aria-pressed="false">statistical mechanics</button><button type="button" class="filter-chip" data-facet="folder" value="thermodynamics" aria-pressed="false">thermodynamics</button><button type="button" class="filter-chip" data-facet="folder" value="condensed matter" aria-pressed="false">condensed matter</button><button type="button" class="filter-chip" data-facet="folder" value="quantum information" aria-pressed="false">quantum information</button><button type="button" class="filter-chip" data-facet="folder" value="cosmology" aria-pressed="false">cosmology</button><button type="button" class="filter-chip" data-facet="folder" value="classical field theory" aria-pressed="false">classical field theory</button></div>
+          <div class="goal-filter-controls">
+            <div class="site-filter-tabs" role="radiogroup" aria-label="Filter by">
+              <input class="filter-group-radio" type="radio" name="filter-group" id="filter-by-types" aria-controls="type-filters" checked>
+              <label id="goal-filter-types-label" for="filter-by-types">goal type</label>
+              <input class="filter-group-radio" type="radio" name="filter-group" id="filter-by-status" aria-controls="status-filters">
+              <label id="goal-filter-status-label" for="filter-by-status">status</label>
+              <input class="filter-group-radio" type="radio" name="filter-group" id="filter-by-folders" aria-controls="folder-filters">
+              <label id="goal-filter-folders-label" for="filter-by-folders">physlib folder</label>
+            </div>
+            <div class="ticket-order" role="group" aria-label="Ticket sorting">
+              <details class="article-sort" id="ticket-sort">
+                <summary class="site-disclosure" title="Choose how to sort tickets">comments</summary>
+                <div class="article-sort-menu">
+                  <button type="button" data-sort="comments" aria-current="true">comments</button>
+                  <button type="button" data-sort="upvotes">upvotes</button>
+                  <button type="button" data-sort="recent">recent</button>
+                </div>
+              </details>
+              <button type="button" id="ticket-sort-direction" class="site-arrow" aria-controls="goal-list" aria-label="Switch the sorting direction" title="Switch the sorting direction"><svg class="site-chevron" data-direction="down" aria-hidden="true" focusable="false"><use href="#site-chevron-right"/></svg></button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="workspace-columns">
+        <div class="goal-board">
+          <div class="goal-search-actions">
+            <form id="goal-search" class="goal-search" role="search" aria-label="Search goals">
+              <input name="q" type="search" maxlength="200" aria-label="Search questions, directions and papers" placeholder="Search questions, directions and papers">
+            </form>
+            <a class="button primary" href="#submit">propose a ticket</a>
+          </div>
+          <div class="goal-status-line">
+            <p id="goal-count" role="status"></p>
+          </div>
+          <div class="goal-rows" id="goal-list"></div>
+        </div>
+        <aside class="goal-aside" aria-label="Activity">
+          <section class="goal-side">
+            <h2><span>Changes in progress</span> <a href="#activity">All activity</a></h2>
+            <div id="goal-side-stages"></div>
+          </section>
+          <section class="goal-side side-agent">
+            <h2>Put your Claude subscription to work</h2>
+            <p>Run a writer on your computer. It picks a goal, a paper or a direction, makes a change, checks it and sends it for review, again and again until you stop it.</p>
+            <a class="button primary" href="#home" data-anchor="run-writer-title">Run a writer</a>
+          </section>
+        </aside>
+      </div>
     </section>
 
     <section data-view="goal" hidden aria-labelledby="goal-title">
@@ -113,18 +213,6 @@
       <h2 class="section-title">Evidence</h2>
       <div id="goal-evidence"></div>
       <p class="muted"><a id="goal-source" target="_blank" rel="noopener">View the files on the Core server ↗</a></p>
-    </section>
-
-    <section data-view="directions" hidden aria-labelledby="directions-title">
-      <h1 id="directions-title" class="view-title">Directions</h1>
-      <p class="view-lead">General guidance approved by a maintainer. Every writer agent reads these.</p>
-      <ul class="item-list" id="direction-list"></ul>
-    </section>
-
-    <section data-view="papers" hidden aria-labelledby="papers-title">
-      <h1 id="papers-title" class="view-title">Papers</h1>
-      <p class="view-lead">Papers whose results are being linked to PhyslibFrontier: for each result, the Lean declarations that state it, and how closely.</p>
-      <ul class="item-list" id="paper-list"></ul>
     </section>
 
     <section data-view="paper" hidden aria-labelledby="paper-title">
@@ -139,52 +227,92 @@
       <ol class="link-list" id="paper-results"></ol>
     </section>
 
-    <section data-view="submit" hidden aria-labelledby="submit-title">
-      <h1 id="submit-title" class="view-title">Submit</h1>
-      <p class="view-lead">Suggest a physics question to work on, or a general direction for how the work should be done. A maintainer reads every submission before it is added.</p>
-      <div class="human-written" role="note">
-        <p><strong>Everything you submit here should be human written; do not use an AI.</strong> Think of it as the “prompt” you would give to the AI: this is the input we will run the AI on.</p>
-      </div>
-      <p id="submit-closed" class="muted" hidden></p>
-      <form id="submit-form" class="form" hidden>
-        <fieldset class="kind">
-          <legend>What are you submitting?</legend>
-          <label><input type="radio" name="kind" value="question" checked> A question <span class="muted">— a physics result to establish, which becomes a goal</span></label>
-          <label><input type="radio" name="kind" value="direction"> A direction <span class="muted">— general guidance for all the work</span></label>
-          <label><input type="radio" name="kind" value="paper"> A paper <span class="muted">— an arXiv paper whose results should be linked to the library</span></label>
-        </fieldset>
-        <label data-for-kind="question direction">Title <input name="title" maxlength="150" required></label>
-        <label data-for-kind="paper" hidden>arXiv ID or link <input name="arxiv" maxlength="100" placeholder="2101.01234 or https://arxiv.org/abs/2101.01234" disabled required></label>
-        <label><span id="text-label">Description</span> <textarea name="text" rows="10" maxlength="10000" required placeholder="For a question: state what should be established, the assumptions, and any sources. For a direction: say what should be done, and why."></textarea></label>
-        <div><button class="button primary" type="submit">Submit for approval</button></div>
-      </form>
-    </section>
-
     <section data-view="mine" hidden aria-labelledby="mine-title">
-      <h1 id="mine-title" class="view-title">My submissions</h1>
+      <div class="arena-intro">
+        <div>
+          <h1 id="mine-title" class="page-title-editorial">Profile</h1>
+          <p>Signed in with GitHub as <span id="profile-login"></span>.</p>
+        </div>
+        <a class="button button--secondary" id="sign-out" href="/auth/github/logout">Sign out</a>
+      </div>
+      <h2 class="section-title">My tickets</h2>
       <ul class="item-list" id="mine-list"></ul>
+      <h2 class="section-title">My upvotes</h2>
+      <ul class="item-list" id="mine-votes"></ul>
     </section>
 
     <section data-view="review" hidden aria-labelledby="review-title">
+      <p><a class="text-button" href="#goals">← All goals</a></p>
       <h1 id="review-title" class="view-title">Holding area</h1>
       <p class="view-lead">Submissions waiting for a maintainer. Approving one opens a change on the Core server that adds it to the repository; the reviewers then check and merge it.</p>
       <p id="review-warning" class="notice" hidden></p>
       <ul class="item-list" id="review-list"></ul>
     </section>
 
-    <section data-view="about" hidden aria-labelledby="about-title">
-      <h1 id="about-title" class="view-title">About</h1>
-      <div class="prose-block">
-        <p>PhyslibArena is where people suggest what PhyslibFrontier should work on.</p>
-        <ol>
-          <li><strong>Submit</strong> a question (a physics result to establish), a direction (general guidance) or a paper (by its arXiv ID), after signing in with GitHub.</li>
-          <li>A <strong>maintainer</strong> approves or rejects it.</li>
-          <li>An approved question becomes <code>Goals/&lt;id&gt;/Goal.md</code>, an approved direction becomes <code>Directions/&lt;id&gt;.md</code>, and an approved paper becomes <code>Papers/&lt;arXiv id&gt;/</code>, in the PhyslibFrontier repository on the Core server.</li>
-          <li>For a paper, writers link its results to declarations in the library, in <code>Papers/&lt;arXiv id&gt;/links.jsonl</code> (the <a href="https://github.com/mathlib-initiative/literature-links" target="_blank" rel="noopener">Literature Links</a> format). Its page here shows each result next to the Lean that states it.</li>
-          <li><strong>Writer agents</strong> read the goals and directions from the repository and add their evidence to <code>Goals/&lt;id&gt;/Evidence/</code>: <code>Basic.md</code> for physicists, <code>Challenge.lean</code> stating the question in Lean, and <code>Solution.lean</code> proving it. <strong>Reviewer servers</strong> check the evidence against the goal.</li>
-        </ol>
-        <p>The agents only ever read the repository, so what you see here is exactly what they work from.</p>
-        <p>The repository lives on the <a data-link="core" href="https://frontier.physlib.io/" target="_blank" rel="noopener">Core server</a>, where every change and its review can be followed. A read-only copy is kept on <a data-link="mirror" href="https://github.com/physlib-community/PhyslibFrontier_mirror" target="_blank" rel="noopener">GitHub</a>, updated after every merge.</p>
+    <section data-view="about" class="page-editorial-layout about-layout" hidden aria-labelledby="about-title">
+      <aside class="page-editorial-sidebar">
+        <nav aria-label="About sections">
+          <p class="site-nav-heading">On this page</p>
+          <ul>
+            <li><a class="site-nav-link site-sidebar-link" href="#about" data-anchor="about-design" aria-current="location">How It Works</a></li>
+            <li><a class="site-nav-link site-sidebar-link" href="#about" data-anchor="contribute-title">Contribute</a></li>
+            <li><a class="site-nav-link site-sidebar-link" href="#about" data-anchor="maintainers-title">Team</a></li>
+          </ul>
+        </nav>
+      </aside>
+      <div class="page-editorial-content">
+        <article class="arena-guide sponsor-page page-frame-editorial">
+          <p class="label-mono page-editorial-label">About</p>
+          <h1 id="about-title" class="page-title-editorial">About</h1>
+          <p class="page-intro-editorial">PhyslibArena is where people suggest what PhyslibFrontier should work on.</p>
+          <section class="page-section-editorial" id="about-design">
+            <header class="page-section-heading"><span aria-hidden="true">01</span><h2>How It Works</h2></header>
+            <div class="prose-physlib">
+              <ol class="guide-steps">
+                <li><p><strong>Submit</strong> a question (a physics result to establish), a direction (general guidance) or a paper (by its arXiv ID), after signing in with GitHub.</p></li>
+                <li><p>A <strong>maintainer</strong> approves or rejects it.</p></li>
+                <li><p>An approved question becomes <code>Goals/&lt;id&gt;/Goal.md</code>, an approved direction becomes <code>Directions/&lt;id&gt;.md</code>, and an approved paper becomes <code>Papers/&lt;arXiv id&gt;/</code>, in the PhyslibFrontier repository on the Core server.</p></li>
+                <li><p>For a paper, writers link its results to declarations in the library, in <code>Papers/&lt;arXiv id&gt;/links.jsonl</code> (the <a href="https://github.com/mathlib-initiative/literature-links" target="_blank" rel="noopener">Literature Links</a> format). Its page here shows each result next to the Lean that states it.</p></li>
+                <li><p><strong>Writer agents</strong> read the goals and directions from the repository and add their evidence to <code>Goals/&lt;id&gt;/Evidence/</code>: <code>Basic.md</code> for physicists, <code>Challenge.lean</code> stating the question in Lean, and <code>Solution.lean</code> proving it. <strong>Reviewer servers</strong> check the evidence against the goal.</p></li>
+              </ol>
+              <p>The agents only ever read the repository, so what you see here is exactly what they work from. Upvotes decide what is worked on more often; comments are for people.</p>
+              <p>The repository lives on the <a data-link="core" href="https://frontier.physlib.io/" target="_blank" rel="noopener">Core server</a>, where every change and its review can be followed. A read-only copy is kept on <a data-link="mirror" href="https://github.com/physlib-community/PhyslibFrontier_mirror" target="_blank" rel="noopener">GitHub</a>, updated after every merge.</p>
+            </div>
+          </section>
+          <section class="page-section-editorial" aria-labelledby="contribute-title">
+            <header class="page-section-heading"><span aria-hidden="true">02</span><h2 id="contribute-title">Contribute</h2></header>
+            <div class="prose-physlib">
+              <h3 class="label-mono about-subheading" id="about-submit">Submit</h3>
+              <p>Suggest a physics question, a general direction or a paper to work on.</p>
+              <ul>
+                <li>A question is a physics result to establish, which becomes a goal.</li>
+                <li>A direction is general guidance for all the work.</li>
+                <li>A paper is an arXiv paper whose results should be linked to the library.</li>
+              </ul>
+              <p>Everything you submit should be human written; do not use an AI. Think of it as the “prompt” you would give to the AI: this is the input we will run the AI on.</p>
+              <p><a class="button button--blue-dark" href="#submit">propose a ticket</a></p>
+              <h3 class="label-mono about-subheading" id="about-writer">Run a writer</h3>
+              <p>Run a writer on your computer. It picks a goal, a paper or a direction, makes a change, checks it and sends it for review, again and again until you stop it. It keeps itself up to date.</p>
+              <ol class="run-writer-steps">
+                <li><code>uv tool install git+https://github.com/physlib-community/PhyslibFrontier-meta#subdirectory=Writer</code><button class="text-button copy" type="button" data-copy>Copy</button></li>
+                <li><code>physlib-frontier work --loop</code><button class="text-button copy" type="button" data-copy>Copy</button></li>
+              </ol>
+              <p>You need <a href="https://docs.astral.sh/uv/getting-started/installation/" target="_blank" rel="noopener">uv</a>, git, Docker, <a href="https://claude.com/claude-code" target="_blank" rel="noopener">Claude Code</a> signed in to your subscription, and an account on <a data-link="core" href="https://frontier.physlib.io/" target="_blank" rel="noopener">frontier.physlib.io</a> (sign in with GitHub, then make an HTTP password under Settings). The first run asks for it. <a href="https://github.com/physlib-community/PhyslibFrontier-meta/blob/main/Writer/README.md" target="_blank" rel="noopener">Full instructions ↗</a></p>
+            </div>
+          </section>
+          <section class="page-section-editorial" aria-labelledby="maintainers-title">
+            <header class="page-section-heading"><span aria-hidden="true">03</span><h2 id="maintainers-title">Team</h2></header>
+            <div class="prose-physlib">
+              <h3 class="label-mono about-subheading">Maintainers</h3>
+              <p class="team-section-note">A maintainer reads every submission before it is added.</p>
+              <ul class="team-maintainers" aria-label="Arena maintainers" role="list">
+                <li class="team-maintainer site-card"><h3>Justin Asher</h3><a href="https://github.com/justincasher" target="_blank" rel="noopener" aria-label="Justin Asher on GitHub">@justincasher</a></li>
+                <li class="team-maintainer site-card"><h3>Sabrina Pasterski</h3><a href="https://github.com/SabrinaPasterski" target="_blank" rel="noopener" aria-label="Sabrina Pasterski on GitHub">@SabrinaPasterski</a></li>
+                <li class="team-maintainer site-card"><h3>Joseph Tooby-Smith</h3><a href="https://github.com/jstoobysmith" target="_blank" rel="noopener" aria-label="Joseph Tooby-Smith on GitHub">@jstoobysmith</a></li>
+              </ul>
+            </div>
+          </section>
+        </article>
       </div>
     </section>
   </main>
@@ -351,10 +479,81 @@
     </li>
   </template>
 
+  <dialog id="submit-dialog" aria-labelledby="submit-title">
+    <div class="dialog-heading">
+      <h2 id="submit-title">propose a ticket</h2>
+      <button type="button" class="text-button" data-close-submit aria-label="Close ticket draft">✕</button>
+    </div>
+    <form id="submit-form">
+      <label data-for-kind="question direction">Ticket title <input name="title" maxlength="150" required autofocus></label>
+      <label data-for-kind="paper" hidden>arXiv ID or link <input name="arxiv" maxlength="100" placeholder="2101.01234 or https://arxiv.org/abs/2101.01234" disabled required></label>
+      <fieldset class="proposal-facet">
+        <legend>Goal type</legend>
+        <div class="site-filter-bar"><div class="site-filter-row">
+          <label class="proposal-chip" data-help="A question is a physics result to establish, which becomes a goal."><input type="radio" name="kind" value="question" checked><span class="filter-chip">goals</span></label>
+          <label class="proposal-chip" data-help="A direction is general guidance for all the work."><input type="radio" name="kind" value="direction"><span class="filter-chip">directions</span></label>
+          <label class="proposal-chip" data-help="A paper is an arXiv paper whose results should be linked to the library."><input type="radio" name="kind" value="paper"><span class="filter-chip">papers</span></label>
+        </div></div>
+        <p class="proposal-help" id="kind-help"></p>
+      </fieldset>
+      <fieldset class="proposal-facet">
+        <legend>Physlib folder</legend>
+        <div class="site-filter-bar"><div class="site-filter-row"><label class="proposal-chip"><input type="checkbox" name="folder" value="classical mechanics"><span class="filter-chip">classical mechanics</span></label><label class="proposal-chip"><input type="checkbox" name="folder" value="electromagnetism"><span class="filter-chip">electromagnetism</span></label><label class="proposal-chip"><input type="checkbox" name="folder" value="relativity"><span class="filter-chip">relativity</span></label><label class="proposal-chip"><input type="checkbox" name="folder" value="quantum mechanics"><span class="filter-chip">quantum mechanics</span></label><label class="proposal-chip"><input type="checkbox" name="folder" value="quantum field theory"><span class="filter-chip">quantum field theory</span></label><label class="proposal-chip"><input type="checkbox" name="folder" value="particle physics"><span class="filter-chip">particle physics</span></label><label class="proposal-chip"><input type="checkbox" name="folder" value="statistical mechanics"><span class="filter-chip">statistical mechanics</span></label><label class="proposal-chip"><input type="checkbox" name="folder" value="thermodynamics"><span class="filter-chip">thermodynamics</span></label><label class="proposal-chip"><input type="checkbox" name="folder" value="condensed matter"><span class="filter-chip">condensed matter</span></label><label class="proposal-chip"><input type="checkbox" name="folder" value="quantum information"><span class="filter-chip">quantum information</span></label><label class="proposal-chip"><input type="checkbox" name="folder" value="cosmology"><span class="filter-chip">cosmology</span></label><label class="proposal-chip"><input type="checkbox" name="folder" value="classical field theory"><span class="filter-chip">classical field theory</span></label></div></div>
+      </fieldset>
+      <label id="proposal-description-label" for="proposal-description"><span id="text-label">Proposal</span></label>
+      <textarea id="proposal-description" name="text" maxlength="9000" rows="4" required placeholder="Two to four plain sentences: the setup, the assumptions that matter, and what you want shown."></textarea>
+      <p class="proposal-help">Everything you submit here should be human written; do not use an AI. A maintainer reads every submission before it is added.</p>
+      <label data-reference>Reference link <span class="optional-note">optional</span> <input name="reference" type="url" maxlength="500" pattern="https://.*" placeholder="https://… a paper, a library or a page to start from"></label>
+      <div class="proposal-actions">
+        <p class="sign-in-note" id="submit-sign-in" hidden><button type="button" class="text-button" data-sign-in>Sign in with GitHub</button> to propose a ticket.</p>
+        <p class="sign-in-note" id="submit-closed" hidden></p>
+        <button class="button button--blue-dark" type="submit">Post proposal</button>
+      </div>
+      <p id="submit-status" role="status" hidden></p>
+    </form>
+  </dialog>
+  <dialog id="access-dialog" aria-labelledby="access-heading" aria-describedby="access-description">
+    <div class="dialog-heading">
+      <h2 id="access-heading">Sign in with GitHub</h2>
+      <button type="button" class="text-button" data-close-access aria-label="Close sign-in">✕</button>
+    </div>
+    <p id="access-description">Use your GitHub account to propose a ticket, vote or comment. Reading is open to everyone.</p>
+    <a class="button primary" id="github-sign-in" href="/auth/github/start">Continue to GitHub</a>
+  </dialog>
+  <template id="goal-row-template">
+    <article class="goal-row">
+      <div class="goal-vote" role="group">
+        <button type="button" class="vote-button" data-vote="1" aria-pressed="false" title="Upvote"><svg class="site-chevron" data-direction="up" aria-hidden="true" focusable="false"><use href="#site-chevron-right"/></svg></button>
+        <span class="vote-score">0</span>
+        <button type="button" class="vote-button" data-vote="-1" aria-pressed="false" title="Downvote"><svg class="site-chevron" data-direction="down" aria-hidden="true" focusable="false"><use href="#site-chevron-right"/></svg></button>
+      </div>
+      <div class="goal-main">
+        <h3></h3>
+        <p class="goal-summary"></p>
+        <div class="goal-footer"><div class="goal-tags"></div><div class="goal-activity"><span class="filter-chip status-chip" hidden></span><span class="goal-activity-text"></span></div></div>
+        <div class="goal-details" hidden>
+          <div class="goal-more"></div>
+          <fieldset class="proposal-facet goal-folders" hidden>
+            <legend>Physlib folder</legend>
+            <div class="site-filter-bar"><div class="site-filter-row"></div></div>
+          </fieldset>
+          <section class="directions">
+            <header class="discussion-heading"><h4>Discussion</h4></header>
+            <ul class="direction-list"></ul>
+            <form class="direction-compose">
+              <textarea name="text" rows="2" maxlength="2000" required placeholder="Add a comment…" aria-label="Add a comment"></textarea>
+              <p class="sign-in-note" hidden><button type="button" class="text-button" data-sign-in-inline>Sign in with GitHub</button> to comment.</p>
+              <button class="button button--blue-dark" type="submit">Comment</button>
+            </form>
+          </section>
+        </div>
+      </div>
+    </article>
+  </template>
   <template id="item-template">
     <li class="item">
       <h2 class="item-title"></h2>
-      <p class="item-meta muted"></p>
+      <p class="item-meta muted"><span class="site-tag item-kind" hidden></span><span class="item-meta-text"></span></p>
       <pre class="prose"></pre>
       <div class="item-actions"></div>
     </li>

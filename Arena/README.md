@@ -11,7 +11,9 @@ PhyslibArena is where people suggest what PhyslibFrontier should work on. It doe
 
    The reviewer servers check the change and merge it, and the Arena then lists it.
 
-The **Activity** page shows everything happening over the last 30 days, colour-coded by stage: submissions in the holding area, changes waiting for review, sent back, approved, merged or abandoned, with each change's votes and a feed of events. It refreshes every minute. The header groups the pages into menus: Explore (goals, directions, papers), Activity, Contribute (submit, your submissions, the holding area, running a writer) and About.
+The **Review process** page shows exactly how changes are reviewed: the steps, every page of the review handbooks (readable on the page, with links to suggest an edit on GitHub), the 1–5 scoring, the CI checks and the reviewers' instructions. It reads them from this repository's `Reviewer/` folder, so it always matches what the reviewers use.
+
+The **Activity** page shows everything happening over the last 30 days, colour-coded by stage: submissions in the holding area, changes waiting for review, sent back, approved, merged or abandoned, with each change's votes and a feed of events. It refreshes every minute. The **Goals** page lists questions, directions and papers together, with a chip to show only one kind. Signed-in people can vote an entry up or down and comment on it; the score orders the list. Votes and comments are kept on the Arena only, so writers and reviewers never read them. The header has three links: Goals, Activity and About. Proposing, your submissions and the maintainers' holding area are reached from the Goals page; About explains how to contribute and links to running a writer, the Core server and the GitHub mirror.
 
 The landing page (the address with nothing after it, and the wordmark) introduces the Arena and shows how to run a writer on your own Claude subscription, in two lines (see [`Writer/README.md`](../Writer/README.md)), and the header links to the repository on the Core server and to its read-only copy on GitHub.
 

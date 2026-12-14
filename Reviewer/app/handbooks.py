@@ -35,7 +35,11 @@ def refresh_physlib(cfg: dict, checkout: Path, log=print) -> None:
             subprocess.run(["git", "clone", "-q", "--depth", "1", "--filter=blob:none", "--sparse",
                             cfg["handbook_repo"], str(checkout)], check=True, capture_output=True, text=True)
         else:
-            subprocess.run(["git", "-C", str(checkout), "pull", "-q", "--depth", "1"],
+            # Fetch the latest commit and move to it. (A `git pull` fails here: in a one-commit-deep
+            # copy, the old and new commits share no history, so git can't reconcile them.)
+            subprocess.run(["git", "-C", str(checkout), "fetch", "-q", "--depth", "1", "origin", "HEAD"],
+                           check=True, capture_output=True, text=True)
+            subprocess.run(["git", "-C", str(checkout), "reset", "-q", "--hard", "FETCH_HEAD"],
                            check=True, capture_output=True, text=True)
         subprocess.run(["git", "-C", str(checkout), "sparse-checkout", "set", cfg["handbook_path"]],
                        check=True, capture_output=True, text=True)

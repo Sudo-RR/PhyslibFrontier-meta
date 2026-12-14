@@ -13,6 +13,12 @@ url = "https://frontier.physlib.io/"
 project = "PhyslibFrontier"
 branch = "main"
 
+# PhyslibArena, where people upvote goals, directions and papers. When the
+# writer chooses one at random, each net upvote counts as one more chance.
+# Only the vote totals are read; remove this section and the choice is even.
+[arena]
+url = "https://arena.physlib.io/"
+
 [agent]
 # Who runs the agent: "claude" (Claude Code, on your Claude subscription),
 # "api" (your Anthropic API key, ./Writer/setup --api), or "auto": Claude Code
@@ -24,6 +30,19 @@ max_tokens = 64000
 max_turns = 150                 # model turns before the writer gives up
 compact_after_tokens = 150000   # summarise older turns once the conversation is this long
 output_characters = 20000       # longest command output shown to the agent (the end is kept)
+
+# The reviewers' AI checks, run here before uploading (writer/local_review.py):
+# the agent reviews its own change with its `review` tool and fixes what it
+# finds, and the writer uploads only when a review of the final change
+# passes, which, as on the reviewers, means every handbook page scores 5.
+# The model and effort are the reviewers' own, from Reviewer/reviewer.toml.
+[review]
+max_rounds = 3                  # reviews the agent may ask for in one go, before it submits
+# When the final checks don't pass, the agent carries on with what they found,
+# as many times as it takes. After this many attempts in a row that don't
+# bring the change closer to passing, it stops and uploads the change as it
+# stands, so the work isn't lost; the reviewers judge it as usual.
+stall_limit = 3
 
 # With Claude Code, which runs its own loop: the writer's tools are its only
 # tools (served to it over MCP on a local port), so commands still run in the
