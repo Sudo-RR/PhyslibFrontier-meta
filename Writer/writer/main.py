@@ -320,6 +320,15 @@ def resolve_task(tasks: dict, task_id: str, args) -> tuple[dict, str | None]:
     return task, works_on
 
 
+# Given to the agent when it carries on with its own change after the checks found something.
+CARRY_ON = """## Carrying on
+
+You have already worked on this change: the project folder holds your work so far, and \
+`<review_feedback>` says why it doesn't pass yet, from the same checks the reviewers run. Don't \
+start again. Read what's there, fix every point, run `check` and `review` until both pass, then \
+submit. Your title and description describe the whole change as it now stands."""
+
+
 # The tasks `work` chooses from, and how often: goals first, then papers and
 # directions, with the occasional tidy-up. A task is left out when there is
 # nothing for it to work on. (Bumping versions is left to people.)
@@ -567,47 +576,75 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
     ctx = Context(workspace=workspace, sandbox=sandbox, may_change=may_change, check=check,
                   can_update_dependencies=may_change("lake-manifest.json"),
                   output_characters=cfg["agent"]["output_characters"], log=log, review=review)
-    log(f"Starting the agent on task `{task_id}`.\n")
-    if agent == "claude":
-        submission = claude_code.run_agent(cfg, system, args.note, ctx, make_tools(ctx), document)
-    else:
-        submission = run_agent((SECRETS / "anthropic-api-key").read_text().strip(), cfg, system, args.note, ctx,
-                               (document[0], base64.standard_b64encode(document[1]).decode()) if document else None)
-    if submission is None:
-        log("\nThe agent stopped without submitting a change. Nothing was uploaded.")
-        return 1
-
-    # 4. What changed, limited to what the task may change.
-    changed, deleted = workspace.changes(base)
-    outside = [path for path in changed + deleted if not may_change(path)]
-    files = [path for path in changed + deleted if may_change(path)]
-    if outside:
-        log("\nThese files changed but the task may not change them, so they are left out:\n  "
-            + "\n  ".join(outside))
-    if not files or (revision and workspace.changes(head) == ([], [])):
-        log(f"\nThe agent made no change it may upload.\n\n{submission['description']}")
-        return 1
-
-    # 5. The reviewers' checks, one last time.
-    log("\nRunning the reviewers' CI checks on the final change.")
-    report = check()
-    log(report)
-    if not report.startswith("All checks passed"):
-        log(f"\nThe change doesn't pass CI, so it wasn't uploaded. It's in {workspace.root}.")
-        return 1
-
-    # 6. The reviewers' AI checks on the final change. As on the reviewers, every handbook page must
-    #    score 5 and the security check must pass; otherwise it isn't uploaded.
-    final = described(submission["title"], submission["description"])
-    if reviews["passed"] == local_review.fingerprint(final):
-        log("\nThe agent's last review was of exactly this change, and it passed.")
-    else:
-        log("\nReviewing the final change as the reviewers will (a few minutes).")
-        result = reviewer.run(final)
-        log(local_review.report(result))
-        if not result["passed"]:
-            log(f"\nThe reviewers would send this change back, so it wasn't uploaded. It's in {workspace.root}.")
+    # 4-6. The agent works, then the reviewers' checks run on what it made: CI, then the AI review. Until
+    #      both pass, the agent carries on with what they said, on the same work. It stops only if it
+    #      makes no progress for a few attempts in a row, rather than use up your Claude usage.
+    attempt, best, stalled = 0, None, 0
+    current_prompt, current_feedback = task_prompt, feedback
+    stall_limit = cfg.get("review", {}).get("stall_limit", 3)
+    while True:
+        attempt += 1
+        system = system_prompt(task_id, task, current_prompt, goal, direction, directions, handbooks, paper,
+                               current_feedback)
+        ctx.submission = None
+        reviews["rounds"] = 0
+        log(f"Starting the agent on task `{task_id}`.\n" if attempt == 1 else
+            f"\nAttempt {attempt}: the agent carries on with the same change, fixing what the checks found.\n")
+        if agent == "claude":
+            submission = claude_code.run_agent(cfg, system, args.note, ctx, make_tools(ctx), document)
+        else:
+            submission = run_agent((SECRETS / "anthropic-api-key").read_text().strip(), cfg, system, args.note,
+                                   ctx, (document[0], base64.standard_b64encode(document[1]).decode())
+                                   if document else None)
+        if submission is None:
+            log("\nThe agent stopped without submitting a change. Nothing was uploaded.")
             return 1
+
+        # What changed, limited to what the task may change.
+        changed, deleted = workspace.changes(base)
+        outside = [path for path in changed + deleted if not may_change(path)]
+        files = [path for path in changed + deleted if may_change(path)]
+        if outside:
+            log("\nThese files changed but the task may not change them, so they are left out:\n  "
+                + "\n  ".join(outside))
+        if not files or (revision and workspace.changes(head) == ([], [])):
+            log(f"\nThe agent made no change it may upload.\n\n{submission['description']}")
+            return 1
+
+        # The reviewers' CI, then their AI checks. As on the reviewers, every handbook page must score 5
+        # and the security check must pass.
+        log("\nRunning the reviewers' CI checks on the change.")
+        report = check()
+        log(report)
+        if not report.startswith("All checks passed"):
+            what, distance, findings = "CI", 10_000, report
+        else:
+            final = described(submission["title"], submission["description"])
+            if reviews["passed"] == local_review.fingerprint(final):
+                log("\nThe agent's last review was of exactly this change, and it passed.")
+                break
+            log("\nReviewing the change as the reviewers will (a few minutes).")
+            result = reviewer.run(final)
+            findings = local_review.report(result)
+            log(findings)
+            if result["passed"]:
+                break
+            what, distance = "the review", local_review.distance(result)
+
+        if best is None or distance < best:
+            best, stalled = distance, 0
+        else:
+            stalled += 1
+        if stalled >= stall_limit:
+            log(f"\n{stall_limit} attempts in a row haven't brought the change closer to passing, so the writer "
+                f"stops here rather than keep using your Claude usage. Nothing was uploaded; the change is in "
+                f"{workspace.root}.")
+            return 1
+        log(f"\nThe change doesn't pass {what} yet, so the agent carries on with what it found.")
+        current_prompt = task_prompt + "\n\n" + CARRY_ON
+        current_feedback = (f"Your change doesn't pass {what} yet. What it found:\n\n{findings}"
+                            + (f"\n\nThe earlier review on Gerrit that this revision started from:\n\n{feedback}"
+                               if feedback else ""))
 
     message = commit_message(submission["title"], submission["description"])
     log(f"\n{'=' * 72}\n{message}\n{'=' * 72}\nFiles:\n  " + "\n  ".join(files))

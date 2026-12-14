@@ -37,7 +37,11 @@ output_characters = 20000       # longest command output shown to the agent (the
 # passes, which, as on the reviewers, means every handbook page scores 5.
 # The model and effort are the reviewers' own, from Reviewer/reviewer.toml.
 [review]
-max_rounds = 3                  # reviews the agent may ask for while it works
+max_rounds = 3                  # reviews the agent may ask for in one go, before it submits
+# When the final checks don't pass, the agent carries on with what they found,
+# as many times as it takes. It stops only after this many attempts in a row
+# that don't bring the change closer to passing.
+stall_limit = 3
 
 # With Claude Code, which runs its own loop: the writer's tools are its only
 # tools (served to it over MCP on a local port), so commands still run in the

@@ -114,6 +114,18 @@ class LocalReview:
         return {"passed": bool(passed), "security": security, "pages": pages, "error": None}
 
 
+def distance(result: dict) -> int:
+    """How far a review is from passing: the points missing to 5 on every page, more for a security
+    block, a page with no score, or no review at all. The writer uses it to tell whether the agent is
+    still making progress."""
+    if result["error"]:
+        return 1_000
+    total = 50 if result["security"].get("decision") != "pass" else 0
+    for page in result["pages"].values():
+        total += 5 if isinstance(page, Exception) else 5 - page["score"]
+    return total
+
+
 def fingerprint(change: str) -> str:
     return hashlib.sha256(change.encode()).hexdigest()
 
