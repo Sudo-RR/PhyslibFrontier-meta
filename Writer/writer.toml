@@ -39,8 +39,9 @@ output_characters = 20000       # longest command output shown to the agent (the
 [review]
 max_rounds = 3                  # reviews the agent may ask for in one go, before it submits
 # When the final checks don't pass, the agent carries on with what they found,
-# as many times as it takes. It stops only after this many attempts in a row
-# that don't bring the change closer to passing.
+# as many times as it takes. After this many attempts in a row that don't
+# bring the change closer to passing, it stops and uploads the change as it
+# stands, so the work isn't lost; the reviewers judge it as usual.
 stall_limit = 3
 
 # With Claude Code, which runs its own loop: the writer's tools are its only

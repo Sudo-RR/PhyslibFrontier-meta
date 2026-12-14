@@ -126,6 +126,19 @@ def distance(result: dict) -> int:
     return total
 
 
+def shortfall(result: dict) -> str:
+    """What still keeps a review from passing, in one line."""
+    if result["error"]:
+        return result["error"]
+    parts = [] if result["security"].get("decision") == "pass" else ["the security check blocks it"]
+    for (handbook, name), page in sorted(result["pages"].items()):
+        if isinstance(page, Exception):
+            parts.append(f"{handbook} / {name} couldn't be scored")
+        elif page["score"] < 5:
+            parts.append(f"{handbook} / {name} scores {page['score']}/5")
+    return "; ".join(parts) or "nothing"
+
+
 def fingerprint(change: str) -> str:
     return hashlib.sha256(change.encode()).hexdigest()
 
