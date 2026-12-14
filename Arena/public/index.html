@@ -23,12 +23,15 @@
         <a class="site-nav-type" href="#goals">Goals</a>
         <a class="site-nav-type" href="#activity">Activity</a>
         <details class="nav-menu nav-menu-end">
-          <summary class="site-nav-type">About</summary>
+          <summary class="site-nav-type">Explore</summary>
           <div class="nav-menu-list">
-            <a class="site-nav-type" href="#about">About the Arena <span>what it is and how it works</span></a>
             <a class="site-nav-type" href="#reviewing">Review process <span>the handbooks and checks every change passes</span></a>
+            <a class="site-nav-type" data-link="core" href="https://frontier.physlib.io/" target="_blank" rel="noopener">PhyslibFrontier on Gerrit ↗ <span>the repository, every change and its review</span></a>
+            <a class="site-nav-type" data-link="mirror" href="https://github.com/physlib-community/PhyslibFrontier_mirror" target="_blank" rel="noopener">PhyslibFrontier on GitHub ↗ <span>a read-only copy, updated after every merge</span></a>
+            <a class="site-nav-type" href="https://github.com/physlib-community/PhyslibFrontier-meta" target="_blank" rel="noopener">Arena, writers and reviewers ↗ <span>their code and handbooks, on GitHub</span></a>
           </div>
         </details>
+        <a class="site-nav-type" href="#about">About</a>
       </nav>
       <div class="arena-header-auth">
         <a class="button button--blue-dark site-nav-type" id="sign-in" href="/auth/github/start" hidden>Sign in</a>
@@ -215,7 +218,7 @@
       <pre class="prose" id="goal-text"></pre>
       <h2 class="section-title">Evidence</h2>
       <div id="goal-evidence"></div>
-      <p class="muted"><a id="goal-source" target="_blank" rel="noopener">View the files on the Core server ↗</a></p>
+      <p class="muted"><a id="goal-source" target="_blank" rel="noopener">View the files on the Core server ↗</a><span data-maintainer hidden> · <a class="moderate-link" id="goal-moderate">Edit, move or remove</a></span></p>
     </section>
 
     <section data-view="paper" hidden aria-labelledby="paper-title">
@@ -228,6 +231,37 @@
       <p id="paper-summary" class="muted"></p>
       <p id="paper-problems" class="notice" hidden></p>
       <ol class="link-list" id="paper-results"></ol>
+      <p class="muted" data-maintainer hidden><a class="moderate-link" id="paper-moderate">Remove this paper</a></p>
+    </section>
+
+    <section data-view="moderate" hidden aria-labelledby="moderate-title">
+      <p><a class="text-button" id="moderate-back" href="#goals">← Back</a></p>
+      <h1 id="moderate-title" class="view-title">Moderate</h1>
+      <p id="moderate-lead" class="muted"></p>
+      <p id="moderate-forbidden" class="notice" hidden>Only maintainers can edit, move or remove entries.</p>
+      <div id="moderate-tools" class="moderate-tools" hidden>
+        <p class="muted">Each of these opens a change on the Core server, as an approval does. It takes effect once the reviewers merge it, usually within a few minutes, and the change is listed on the Activity page.</p>
+        <label class="moderate-reason">Reason <span class="optional-note">optional, goes into the commit message</span>
+          <input id="moderate-reason" maxlength="500" placeholder="For example: a duplicate of another goal"></label>
+        <div class="moderate-box" id="moderate-edit-box">
+          <h2 class="section-title">Edit</h2>
+          <p class="muted small">The whole file as it is in the repository: the <code># Title</code> line, the text, and the credit after <code>---</code>. Maths in <code>$…$</code> is typeset on the site.</p>
+          <textarea id="moderate-text" rows="18" spellcheck="true"></textarea>
+          <p><button type="button" class="button primary" id="moderate-save">Save the edit</button></p>
+        </div>
+        <div class="moderate-box" id="moderate-move-box">
+          <h2 class="section-title">Move</h2>
+          <p class="muted small" id="moderate-move-lead"></p>
+          <p><button type="button" class="button button--secondary" id="moderate-move"></button></p>
+        </div>
+        <div class="moderate-box" id="moderate-remove-box">
+          <h2 class="section-title">Remove</h2>
+          <p class="muted small" id="moderate-remove-lead"></p>
+          <p><button type="button" class="button moderate-danger" id="moderate-remove">Remove…</button>
+            <span id="moderate-confirm" hidden>Remove it from PhyslibFrontier? <button type="button" class="button moderate-danger" id="moderate-remove-confirm">Yes, remove it</button> <button type="button" class="text-button" id="moderate-remove-cancel">Cancel</button></span></p>
+        </div>
+      </div>
+      <p id="moderate-result" class="notice" hidden></p>
     </section>
 
     <section data-view="mine" hidden aria-labelledby="mine-title">
@@ -493,7 +527,7 @@
       <fieldset class="proposal-facet">
         <legend>Goal type</legend>
         <div class="site-filter-bar"><div class="site-filter-row">
-          <label class="proposal-chip" data-help="A question is a physics result to establish, which becomes a goal."><input type="radio" name="kind" value="question" checked><span class="filter-chip">goals</span></label>
+          <label class="proposal-chip" data-help="A question is a physics result to establish, which becomes a goal."><input type="radio" name="kind" value="question" checked><span class="filter-chip">questions</span></label>
           <label class="proposal-chip" data-help="A direction is general guidance for all the work."><input type="radio" name="kind" value="direction"><span class="filter-chip">directions</span></label>
           <label class="proposal-chip" data-help="A paper is an arXiv paper whose results should be linked to the library."><input type="radio" name="kind" value="paper"><span class="filter-chip">papers</span></label>
         </div></div>

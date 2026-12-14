@@ -71,3 +71,57 @@ name = "Add a direction approved on PhyslibArena"
 description = "Adds ./Directions/<id>.md: general guidance a maintainer approved on PhyslibArena."
 permissions = ["./Directions/<specific-direction>.md"]
 made_by = "arena"
+
+# A maintainer's changes to what is already there, made on PhyslibArena's
+# moderation page. `arena_action` is what the reviewers check the change does:
+# "edit" rewrites one existing file, "remove" only deletes files, and "move"
+# adds one file and deletes the old ones. (The add-* tasks above are "add".)
+
+[writer-task.edit-goal]
+name = "Edit a goal on PhyslibArena"
+description = "Rewrites ./Goals/<id>/Goal.md: a maintainer edited the goal on PhyslibArena."
+permissions = ["./Goals/<specific-goal>/Goal.md"]
+made_by = "arena"
+arena_action = "edit"
+
+[writer-task.edit-direction]
+name = "Edit a direction on PhyslibArena"
+description = "Rewrites ./Directions/<id>.md: a maintainer edited the direction on PhyslibArena."
+permissions = ["./Directions/<specific-direction>.md"]
+made_by = "arena"
+arena_action = "edit"
+
+[writer-task.remove-goal]
+name = "Remove a goal on PhyslibArena"
+description = "Deletes ./Goals/<id>/, the goal and its evidence: a maintainer removed it on PhyslibArena. Code it led to in ./PhyslibFrontier stays."
+permissions = ["./Goals/<specific-goal>/*"]
+made_by = "arena"
+arena_action = "remove"
+
+[writer-task.remove-direction]
+name = "Remove a direction on PhyslibArena"
+description = "Deletes ./Directions/<id>.md: a maintainer removed the direction on PhyslibArena."
+permissions = ["./Directions/<specific-direction>.md"]
+made_by = "arena"
+arena_action = "remove"
+
+[writer-task.remove-paper]
+name = "Remove a paper on PhyslibArena"
+description = "Deletes ./Papers/<arXiv id>/, the paper and its links: a maintainer removed it on PhyslibArena."
+permissions = ["./Papers/<specific-paper>/*"]
+made_by = "arena"
+arena_action = "remove"
+
+[writer-task.goal-to-direction]
+name = "Make a goal a direction on PhyslibArena"
+description = "Moves a goal's text from ./Goals/<id>/Goal.md to ./Directions/<id>.md and deletes ./Goals/<id>/: a maintainer decided on PhyslibArena that it is general guidance, not a question."
+permissions = ["./Goals/<specific-goal>/*", "./Directions/<specific-direction>.md"]
+made_by = "arena"
+arena_action = "move"
+
+[writer-task.direction-to-goal]
+name = "Make a direction a goal on PhyslibArena"
+description = "Moves a direction's text from ./Directions/<id>.md to ./Goals/<id>/Goal.md: a maintainer decided on PhyslibArena that it is a question, not general guidance."
+permissions = ["./Directions/<specific-direction>.md", "./Goals/<specific-goal>/Goal.md"]
+made_by = "arena"
+arena_action = "move"

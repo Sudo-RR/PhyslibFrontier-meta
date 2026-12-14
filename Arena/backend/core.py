@@ -13,9 +13,10 @@ shows what is merged there, which is exactly what the agents see:
 
 The clone is anonymous: code on the Core is public.
 
-Writing: when a maintainer approves a submission, the Arena opens a change
-adding its file, as the Arena's own Gerrit account, through Gerrit's REST
-API. The reviewer servers then check it and merge it.
+Writing: when a maintainer approves a submission, or edits, moves or removes
+something already there, the Arena opens a change that writes or deletes its
+files, as the Arena's own Gerrit account, through Gerrit's REST API. The
+reviewer servers then check it and merge it.
 """
 
 from __future__ import annotations
@@ -234,20 +235,33 @@ class Core:
         return json.loads(text) if text.strip() else None
 
     def open_change(self, path: str, content: str, subject: str, footer: str) -> str:
-        """Open a change adding one file, and return its link.
+        """Open a change adding one file, and return its link."""
+        return self.open_change_files({path: content}, subject, footer)
+
+    def open_change_files(self, files: dict[str, str | None], subject: str, footer: str) -> str:
+        """Open a change that writes each file (None deletes it), and return its link.
 
         The change starts as work in progress, so reviewers don't pick up its
-        empty first version, and is marked ready once the file is in it.
+        empty first version, and is marked ready once the files are in it.
         """
         if not self.can_write:
             raise CoreError("The Arena has no Gerrit account set up, so it can't open changes.")
         change = self._rest("POST", "changes/", {"project": self.project, "branch": self.branch,
                                                  "subject": subject, "work_in_progress": True})
         change_id = urllib.parse.quote(f"{self.project}~{change['_number']}", safe="")
-        self._rest("PUT", f"changes/{change_id}/edit/{urllib.parse.quote(path, safe='')}",
-                   content.encode("utf-8"), "application/octet-stream")
+        for path, content in files.items():
+            where = f"changes/{change_id}/edit/{urllib.parse.quote(path, safe='')}"
+            if content is None:
+                self._rest("DELETE", where)
+            else:
+                self._rest("PUT", where, content.encode("utf-8"), "application/octet-stream")
         message = f"{subject}\n\n{footer}\nChange-Id: {change['change_id']}\n"
         self._rest("PUT", f"changes/{change_id}/edit:message", {"message": message})
         self._rest("POST", f"changes/{change_id}/edit:publish", {"notify": "NONE"})
         self._rest("POST", f"changes/{change_id}/ready", {})
         return f"{self.public_url}c/{urllib.parse.quote(self.project)}/+/{change['_number']}"
+
+    def files_under(self, folder: str) -> list[str]:
+        """The files under a folder on the main branch, as the Arena's copy has it."""
+        self.refresh(force=True)
+        return [line for line in self._git("ls-files", "-z", "--", folder).split("\0") if line]
