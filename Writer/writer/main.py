@@ -9,7 +9,7 @@
     ./Writer/write goals                   list the goals, open ones first (from the Core server)
     ./Writer/write directions              list the directions
     ./Writer/write TASK                    work on a task, then upload the change for review
-    ./Writer/write goal                    work on an open goal, chosen at random
+    ./Writer/write goal                    work on an open goal, chosen at random (upvoted ones more often)
     ./Writer/write goal --goal ID          work on the goal in Goals/ID/Goal.md
     ./Writer/write direction               apply a direction, chosen at random
     ./Writer/write direction --direction ID  apply the direction in Directions/ID.md
@@ -35,7 +35,9 @@ Directions/*.md and Papers/<arXiv id>/. A goal is open until it has
 Evidence/Solution.lean. Every task gets all the directions; the goal,
 direction and paper tasks also get the one they work on. For a paper, the
 writer downloads its PDF from arxiv.org (the version in _defaults.json) and
-gives it to the agent. The writer never contacts PhyslibArena.
+gives it to the agent. From PhyslibArena the writer reads one thing, the vote
+totals, and uses them only to choose: an entry with more upvotes is chosen
+more often. The agent is never shown votes or comments.
 """
 
 from __future__ import annotations
@@ -219,10 +221,30 @@ def paper_pdf(paper_id: str, version: str | None) -> bytes:
     return data
 
 
-def choose(options: list[str], what: str) -> str:
+def arena_votes(cfg: dict) -> dict[str, int]:
+    """Vote totals from PhyslibArena, by "goal/<id>", "direction/<id>" or "paper/<id>".
+
+    Only the numbers are read, and only to weight the choice below. If the
+    Arena can't be reached, or answers with anything else, there are no votes."""
+    url = cfg.get("arena", {}).get("url", "")
+    if not url.startswith("https://"):
+        return {}
+    try:
+        request = urllib.request.Request(url.rstrip("/") + "/api/votes", headers={"User-Agent": "physlib-writer"})
+        with urllib.request.urlopen(request, timeout=10) as response:
+            votes = json.loads(response.read(1_000_000)).get("votes", {})
+        return {item: score for item, score in votes.items() if isinstance(item, str) and type(score) is int}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+def choose(options: list[str], what: str, kind: str = "", votes: dict[str, int] | None = None) -> str:
+    """One of the options at random; each net upvote on the Arena counts as one more chance."""
     if not options:
         raise SystemExit(f"There is no {what} to work on.")
-    return random.choice(options)
+    votes = votes or {}
+    weights = [1 + min(max(votes.get(f"{kind}/{option}", 0), 0), 100) for option in options]
+    return random.choices(options, weights=weights)[0]
 
 
 def goal_title(text: str, fallback: str) -> str:
@@ -446,15 +468,16 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
     log(f"Agent: {'Claude Code, on your Claude subscription' if agent == 'claude' else 'your Anthropic API key'}.")
     goal = direction = paper = None
     document = None
+    votes = arena_votes(cfg) if works_on and not (args.goal or args.direction or args.paper) else {}
     if works_on == "goal":
         found = goals_in(workspace, main_rev)
-        goal_id = args.goal or choose([g for g, (_, solved) in found.items() if not solved], "open goal")
+        goal_id = args.goal or choose([g for g, (_, solved) in found.items() if not solved], "open goal", "goal", votes)
         if goal_id not in found:
             raise SystemExit(f"There is no goal `{goal_id}` (no Goals/{goal_id}/Goal.md). See ./Writer/write goals.")
         goal = (goal_id, workspace.committed_file(main_rev, f"Goals/{goal_id}/Goal.md"))
         log(f"Working on goal `{goal_id}`: {found[goal_id][0]}")
     elif works_on == "direction":
-        direction_id = args.direction or choose(list(directions), "direction")
+        direction_id = args.direction or choose(list(directions), "direction", "direction", votes)
         if direction_id not in directions:
             raise SystemExit(f"There is no direction `{direction_id}` (no Directions/{direction_id}.md). "
                              "See ./Writer/write directions.")
@@ -462,7 +485,7 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
         log(f"Applying direction `{direction_id}`: {goal_title(direction[1], direction_id)}")
     elif works_on == "paper":
         found = papers_in(workspace, main_rev)
-        paper_id = args.paper or choose(list(found), "paper")
+        paper_id = args.paper or choose(list(found), "paper", "paper", votes)
         if paper_id not in found:
             raise SystemExit(f"There is no paper `{paper_id}` (no Papers/{paper_id}/_defaults.json). "
                              "See ./Writer/write papers.")

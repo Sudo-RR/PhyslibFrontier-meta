@@ -57,7 +57,7 @@ A clone doesn't update itself; `git pull` it yourself.
 
 Options: `--note "..."` gives the agent extra directions, `--no-upload` stops before uploading, `--yes` uploads without asking, and with `work`, `--task <id>` picks the task instead of letting the writer choose (`--task revise` only revises), and `--change <number>` revises that change.
 
-To work on a goal, apply a direction or link a paper, name one by its ID, or leave it out to have one chosen at random:
+To work on a goal, apply a direction or link a paper, name one by its ID, or leave it out to have one chosen at random, where each net upvote on PhyslibArena counts as one more chance:
 
 ```sh
 ./Writer/write goals                     # list the goals; open ones first
@@ -75,7 +75,7 @@ To work on a goal, apply a direction or link a paper, name one by its ID, or lea
 
 A goal is open until it has `Evidence/Solution.lean`. A paper is named by its arXiv ID, with `/` in an old-style ID written as `_`. The commit names what was worked on (`Goal: <id>`, `Direction: <id>` or `Paper: <id>`), and the reviewers score the change against that task's handbook as well as the Code handbook.
 
-Goals, directions and papers come only from the repository on the Core server: `Goals/<id>/Goal.md`, `Directions/*.md` and `Papers/<arXiv id>/_defaults.json`, added there when a maintainer approves them on PhyslibArena. The writer never contacts the Arena. For a goal, the agent may only change the library and the goal's evidence: `Goals/<id>/Evidence/Basic.md`, `Challenge.lean` and `Solution.lean`. It can never change the goal's `Goal.md`. For a paper, it may only change the library and the paper's `links.jsonl`, never its `_defaults.json`. The writer downloads the paper's PDF from arxiv.org (the version in `_defaults.json`) and gives it to the agent, since the agent's sandbox has no network.
+Goals, directions and papers come only from the repository on the Core server: `Goals/<id>/Goal.md`, `Directions/*.md` and `Papers/<arXiv id>/_defaults.json`, added there when a maintainer approves them on PhyslibArena. From the Arena the writer reads only the vote totals (`/api/votes`, set in `writer.toml`), to weight which entry it chooses; the agent is never shown votes or comments, and if the Arena can't be reached the choice is even. For a goal, the agent may only change the library and the goal's evidence: `Goals/<id>/Evidence/Basic.md`, `Challenge.lean` and `Solution.lean`. It can never change the goal's `Goal.md`. For a paper, it may only change the library and the paper's `links.jsonl`, never its `_defaults.json`. The writer downloads the paper's PDF from arxiv.org (the version in `_defaults.json`) and gives it to the agent, since the agent's sandbox has no network.
 
 ## How your computer is protected
 

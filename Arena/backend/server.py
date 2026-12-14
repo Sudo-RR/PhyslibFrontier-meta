@@ -32,6 +32,7 @@ from core import ITEM_ID, Core, CoreError, slug
 from github_auth import AuthError, GithubAuth, GithubUser
 from papers import PAPER_ID, folder_name
 from submissions import NOTE_LIMIT, Submissions, clean_text
+from votes import Votes
 
 ROOT = Path(__file__).resolve().parent.parent
 REQUEST_LIMIT = 32_768
@@ -61,7 +62,7 @@ def item_content(submission, maintainer: str) -> str:
             f"Approved by [@{maintainer}](https://github.com/{maintainer}).\n")
 
 
-def make_handler(*, frontend: Path, submissions: Submissions, core: Core, auth: GithubAuth | None,
+def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core: Core, auth: GithubAuth | None,
                  maintainers: set[str], public_origin: str | None, dev_login: str | None,
                  mirror_url: str = "https://github.com/physlib-community/PhyslibFrontier_mirror"):
     signing_in = auth is not None or dev_login is not None
@@ -197,6 +198,13 @@ def make_handler(*, frontend: Path, submissions: Submissions, core: Core, auth: 
                 if goal is None:
                     return self.json(HTTPStatus.NOT_FOUND, {"error": "No such goal."})
                 return self.json(HTTPStatus.OK, {**goal.public(), "files": core.goal_evidence(goal.id)})
+            if path == "/api/votes":
+                return self.json(HTTPStatus.OK, {"votes": votes.scores(), "comments": votes.comment_counts(),
+                                                 "folders": votes.folders(),
+                                                 "mine": votes.by_voter(user.login) if user else {}})
+            if path == "/api/comments":
+                item = parse_qs(url.query).get("item", [""])[0]
+                return self.json(HTTPStatus.OK, {"comments": votes.comments(item)})
             if path == "/api/submissions/mine":
                 if not user:
                     return self.json(HTTPStatus.UNAUTHORIZED, {"error": "Sign in first."})
@@ -228,6 +236,30 @@ def make_handler(*, frontend: Path, submissions: Submissions, core: Core, auth: 
                         created = submissions.submit(user.login, payload.get("kind"), payload.get("title"),
                                                      payload.get("text"))
                     return self.json(HTTPStatus.OK, {"submission": created.public()})
+                if path == "/api/votes":
+                    item = payload.get("item")
+                    if not isinstance(item, str) or item not in self.votable():
+                        raise ValueError("No such entry.")
+                    value = payload.get("value")
+                    if isinstance(value, bool) or value not in (-1, 0, 1):
+                        raise ValueError("A vote is 1, -1 or 0.")
+                    return self.json(HTTPStatus.OK, {"item": item, "votes": votes.set(item, user.login, value),
+                                                     "value": value})
+                if path == "/api/comments":
+                    item = payload.get("item")
+                    if not isinstance(item, str) or item not in self.votable():
+                        raise ValueError("No such entry.")
+                    return self.json(HTTPStatus.OK, {"comment": votes.comment(item, user.login, payload.get("text"))})
+                if path == "/api/folders":
+                    if user.login not in maintainers:
+                        return self.json(HTTPStatus.FORBIDDEN, {"error": "Only maintainers can file an entry."})
+                    item = payload.get("item")
+                    if not isinstance(item, str) or item not in self.votable():
+                        raise ValueError("No such entry.")
+                    return self.json(HTTPStatus.OK, {"item": item, "folders": votes.set_folders(item, payload.get("folders"))})
+                if path == "/api/comments/delete":
+                    votes.delete_comment(payload.get("id"), user.login, user.login in maintainers)
+                    return self.json(HTTPStatus.OK, {"deleted": payload.get("id")})
                 if path == "/api/submissions/decide":
                     if user.login not in maintainers:
                         return self.json(HTTPStatus.FORBIDDEN, {"error": "Only maintainers can decide."})
@@ -239,6 +271,12 @@ def make_handler(*, frontend: Path, submissions: Submissions, core: Core, auth: 
             except (CoreError, arxiv.ArxivError) as error:
                 return self.json(HTTPStatus.BAD_GATEWAY, {"error": str(error)})
             return self.json(HTTPStatus.NOT_FOUND, {"error": "Page not found."})
+
+        def votable(self) -> set[str]:
+            """Everything that can be upvoted: what PhyslibFrontier holds now."""
+            return ({f"goal/{goal.id}" for goal in core.goals()}
+                    | {f"direction/{direction.id}" for direction in core.directions()}
+                    | {f"paper/{paper['id']}" for paper in core.papers()})
 
         def submit_paper(self, author: str, payload: dict):
             paper = arxiv.normalize(payload.get("arxiv"))
@@ -344,6 +382,7 @@ def main():
                 args.data_dir / "repository", args.gerrit_user or None, password)
     maintainers = {login.strip() for login in args.maintainers.split(",") if LOGIN.fullmatch(login.strip())}
     handler = make_handler(frontend=args.frontend_dir, submissions=Submissions(args.data_dir / "submissions.sqlite3"),
+                           votes=Votes(args.data_dir / "submissions.sqlite3"),
                            core=core, auth=auth, maintainers=maintainers, public_origin=args.public_origin,
                            dev_login=args.dev_login, mirror_url=args.mirror_url)
     if args.dev_login:
