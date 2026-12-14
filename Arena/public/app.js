@@ -97,6 +97,100 @@ function parts(text) {
   return { body: withoutTitle.slice(0, cut).trim(), credit };
 }
 
+// ------------------------------------------------------------ moderation
+
+// A maintainer edits, moves or removes a goal ("question" on the page), a direction or a paper.
+// Each action opens a change on the Core server, which the reviewers merge (see Writer/tasks.toml).
+const MODERATE_WORDS = {
+  goal: {
+    name: "question",
+    move: "Make it a direction",
+    moveLead: "Make this question a direction: general guidance every writer reads, rather than a question to answer. Its evidence (Basic.md and the Lean statement and proof) is removed; code it led to in the library stays.",
+    removeLead: "Removes the question and its evidence from PhyslibFrontier. Code it led to in the library stays.",
+  },
+  direction: {
+    name: "direction",
+    move: "Make it a question",
+    moveLead: "Make this direction a question: a goal that writers work on and gather evidence for, rather than guidance for all the work.",
+    removeLead: "Removes the direction from PhyslibFrontier, so writers stop following it.",
+  },
+  paper: { name: "paper", removeLead: "Removes the paper and its links to the library from PhyslibFrontier." },
+};
+
+let moderating = null;
+
+async function showModerate(argument = "") {
+  const [kind, ...rest] = argument.split("/");
+  const id = decodeURIComponent(rest.join("/"));
+  const words = MODERATE_WORDS[kind];
+  const allowed = Boolean(state.user?.maintainer);
+  moderating = null;
+  $("#moderate-forbidden").hidden = allowed;
+  $("#moderate-tools").hidden = true;
+  $("#moderate-result").hidden = true;
+  $("#moderate-confirm").hidden = true;
+  $("#moderate-remove").hidden = false;
+  $("#moderate-reason").value = "";
+  if (!allowed) return;
+  if (!words || !id) throw new Error("There is nothing to moderate here.");
+  let item;
+  if (kind === "goal") {
+    item = { ...(await api(`/api/goals/${encodeURIComponent(id)}`)), back: `#goal/${encodeURIComponent(id)}` };
+  } else if (kind === "direction") {
+    item = (await api("/api/directions")).directions.find((direction) => direction.id === id);
+    if (!item) throw new Error("No such direction.");
+    item = { ...item, back: "#directions" };
+  } else {
+    item = { ...(await api(`/api/papers/${encodeURIComponent(id)}`)), back: `#paper/${encodeURIComponent(id)}` };
+  }
+  moderating = { kind, id };
+  $("#moderate-title").textContent = item.title;
+  $("#moderate-lead").textContent = `Moderating a ${words.name}.`;
+  $("#moderate-back").href = item.back;
+  $("#moderate-edit-box").hidden = kind === "paper";
+  $("#moderate-move-box").hidden = kind === "paper";
+  $("#moderate-text").value = item.text || "";
+  $("#moderate-move").textContent = words.move || "";
+  $("#moderate-move-lead").textContent = words.moveLead || "";
+  $("#moderate-remove-lead").textContent = words.removeLead;
+  $("#moderate-tools").hidden = false;
+}
+
+async function moderate(action, extra = {}) {
+  if (!moderating) return;
+  const buttons = [...document.querySelectorAll("#moderate-tools button")];
+  for (const button of buttons) button.disabled = true;
+  try {
+    const result = await api("/api/moderate", {
+      action, kind: moderating.kind, id: moderating.id, reason: $("#moderate-reason").value, ...extra,
+    });
+    const box = $("#moderate-result");
+    box.replaceChildren("Done: ", link("the change on the Core server ↗", result.change_url),
+      ". It takes effect once the reviewers merge it, usually within a few minutes.");
+    box.hidden = false;
+    $("#moderate-tools").hidden = true;
+    box.scrollIntoView({ block: "nearest" });
+  } catch (error) {
+    notice(error.message);
+  } finally {
+    for (const button of buttons) button.disabled = false;
+    $("#moderate-confirm").hidden = true;
+    $("#moderate-remove").hidden = false;
+  }
+}
+
+$("#moderate-save").addEventListener("click", () => moderate("edit", { text: $("#moderate-text").value }));
+$("#moderate-move").addEventListener("click", () => moderate("move"));
+$("#moderate-remove").addEventListener("click", () => {
+  $("#moderate-remove").hidden = true;
+  $("#moderate-confirm").hidden = false;
+});
+$("#moderate-remove-cancel").addEventListener("click", () => {
+  $("#moderate-confirm").hidden = true;
+  $("#moderate-remove").hidden = false;
+});
+$("#moderate-remove-confirm").addEventListener("click", () => moderate("delete"));
+
 // ------------------------------------------------------------ views
 
 // Goals, directions and papers on one page. A chip narrows the list to one kind;
@@ -167,6 +261,11 @@ function goalRow({ kind, item, title, href, more, credit, summary, tags, status,
   if (state.user?.maintainer) {
     const filing = node.querySelector(".goal-folders");
     filing.hidden = false;
+    if (!item.startsWith("paper/")) {
+      const moderate = element("a", "Edit, move or remove", "moderate-link");
+      moderate.href = `#moderate/${item}`;
+      filing.append(moderate);
+    }
     const filed = new Set(votes.folders?.[item] || []);
     for (const input of document.querySelectorAll('#submit-form input[name="folder"]')) {
       const chip = element("button", input.value, "filter-chip");
@@ -410,6 +509,7 @@ async function showGoal(id) {
   $("#goal-text").textContent = body;
   typeset($("#goal-text"));
   $("#goal-source").href = goal.url;
+  $("#goal-moderate").href = `#moderate/goal/${encodeURIComponent(id)}`;
   const evidence = $("#goal-evidence");
   const files = Object.entries(goal.files);
   evidence.replaceChildren(...files.map(([name, text]) => {
@@ -466,6 +566,7 @@ function leanEnd(end) {
 
 async function showPaper(id) {
   const paper = await api(`/api/papers/${encodeURIComponent(id)}`);
+  $("#paper-moderate").href = `#moderate/paper/${encodeURIComponent(id)}`;
   $("#paper-title").textContent = paper.title;
   $("#paper-meta").textContent = paperByline(paper);
   $("#paper-abs").href = paper.abs_url;
@@ -949,16 +1050,18 @@ const VIEWS = {
   submit: showSubmit,
   mine: showMine,
   review: showReview,
+  moderate: showModerate,
   about: () => {},
 };
 
 async function route() {
-  const [name, argument] = (location.hash.slice(1) || "home").split("/");
+  const [name, ...rest] = (location.hash.slice(1) || "home").split("/");
+  const argument = rest.length ? rest.join("/") : undefined;
   const view = VIEWS[name] ? name : "home";
   notice("");
   // Directions and papers are lists on the Goals page, and their own pages belong under it.
   const page = { directions: "goals", papers: "goals", submit: "goals" }[view] || view;
-  const area = { goal: "goals", paper: "goals", submit: "goals", mine: "goals", review: "goals" }[page] || page;
+  const area = { goal: "goals", paper: "goals", submit: "goals", mine: "goals", review: "goals", moderate: "goals" }[page] || page;
   if (view !== "submit" && $("#submit-dialog").open) $("#submit-dialog").close();
   for (const section of document.querySelectorAll("main > section")) {
     section.hidden = section.dataset.view !== page;

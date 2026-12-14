@@ -256,7 +256,7 @@ class Reviewer:
         task = self.tasks.get(task_id) if task_id else None
         problem = permission_problem(task, task_id, commit_message, changed)
         if problem is None and task and task.get("made_by") == "arena":
-            problem = self._arena_problem(change, rev, commit_message, changed)
+            problem = self._arena_problem(change, rev, commit_message, changed, task)
         if problem is None:
             problem = self._links_problem(rev, changed)
         if problem:
@@ -291,12 +291,12 @@ class Reviewer:
         parts = ["Security check: passed."]
 
         if task and task.get("made_by") == "arena":
-            # A goal, direction or paper a maintainer approved on PhyslibArena:
-            # one Markdown or JSON file, no code, so nothing to build or code-review.
+            # A goal, direction or paper a maintainer approved, changed or removed on
+            # PhyslibArena: Markdown and JSON files, no code, so nothing to build or code-review.
             maintainer = last(APPROVED_LINE, commit_message)
             labels["Verified"] = votes["verified_pass"]
             labels["Code-Review"] = votes["code_review_approve"]
-            parts += ["CI: passed (only a Markdown or JSON file from PhyslibArena; nothing to build).",
+            parts += ["CI: passed (only goal, direction or paper files from PhyslibArena; nothing to build).",
                       f"Code review: approved on PhyslibArena by @{maintainer}."]
             self._finish(change, rev, labels, "\n\n".join(parts), {})
             self._submit(change)
@@ -414,23 +414,51 @@ class Reviewer:
             return f"The commit names paper `{paper}`, but `Papers/{paper}/_defaults.json` doesn't exist on the target branch."
         return text
 
-    def _arena_problem(self, change: dict, rev: str, commit_message: str, changed: list[str]) -> str | None:
-        """Why a change for a PhyslibArena task isn't one PhyslibArena made correctly, or None."""
+    def _arena_problem(self, change: dict, rev: str, commit_message: str, changed: list[str],
+                       task: dict) -> str | None:
+        """Why a change for a PhyslibArena task isn't one PhyslibArena made correctly, or None.
+
+        The task's `arena_action` says what the change must do: "add" adds one new file, "edit"
+        rewrites one existing file, "remove" only deletes files, and "move" adds one new file and
+        deletes the old ones. Which files it may touch is checked against the task's permissions
+        before this.
+        """
         account = self.cfg["arena"]["account"]
         if change.get("owner", {}).get("username") != account:
-            return (f"Goals, directions and papers are added through PhyslibArena, where a maintainer approves them; "
-                    f"only its account `{account}` uploads these changes.")
+            return (f"Goals, directions and papers are added and changed through PhyslibArena, where a maintainer "
+                    f"approves them; only its account `{account}` uploads these changes.")
         if not last(APPROVED_LINE, commit_message):
             return "The commit has no `Approved-by:` line naming the maintainer who approved it."
-        if len(changed) != 1:
-            return "A change from PhyslibArena adds exactly one file."
-        path = changed[0]
+        if not changed:
+            return "The change changes no files."
+        base = self.repo.base(rev)
+        written, deleted = [], []
+        for path in changed:
+            try:
+                text = self.repo.file(rev, path)
+            except DependencyError:
+                return f"`{path}` must be a regular file."
+            (deleted if text is None else written).append((path, text))
+        action = task.get("arena_action", "add")
+        if action == "remove":
+            if written:
+                return "A removal from PhyslibArena only deletes files."
+            return None
+        if len(written) != 1:
+            return "A change from PhyslibArena writes exactly one file."
+        if action == "move" and not deleted:
+            return "A move on PhyslibArena deletes the old file."
+        if action in ("add", "edit") and deleted:
+            return "This change from PhyslibArena deletes nothing."
+        path, text = written[0]
         try:
-            text = self.repo.file(rev, path)
+            existed = self.repo.file(base, path) is not None
         except DependencyError:
-            text = None
-        if text is None:
-            return f"`{path}` must be a regular file."
+            existed = True
+        if action == "edit" and not existed:
+            return f"An edit on PhyslibArena changes an existing file, but `{path}` doesn't exist yet."
+        if action in ("add", "move") and existed:
+            return f"`{path}` already exists."
         if len(text) > ARENA_FILE_LIMIT:
             return f"`{path}` is longer than {ARENA_FILE_LIMIT:,} characters."
         if path.endswith(".json"):

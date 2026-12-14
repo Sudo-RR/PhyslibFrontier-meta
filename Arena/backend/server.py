@@ -29,7 +29,7 @@ from urllib.parse import parse_qs, urlsplit
 import arxiv
 from activity import Activity
 from reviewing import Reviewing
-from core import ITEM_ID, Core, CoreError, slug
+from core import ITEM_ID, Core, CoreError, slug, title_of
 from github_auth import AuthError, GithubAuth, GithubUser
 from papers import PAPER_ID, folder_name
 from submissions import NOTE_LIMIT, Submissions, clean_text
@@ -49,6 +49,7 @@ STATIC_FILES = {
     "/fonts/geist-latin.woff2": "fonts/geist-latin.woff2",
     "/fonts/geist-mono-latin.woff2": "fonts/geist-mono-latin.woff2",
 }
+MODERATED_FILE_LIMIT = 20_000      # as the reviewers allow for a file from the Arena
 LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
 
 
@@ -272,6 +273,10 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
                 if path == "/api/comments/delete":
                     votes.delete_comment(payload.get("id"), user.login, user.login in maintainers)
                     return self.json(HTTPStatus.OK, {"deleted": payload.get("id")})
+                if path == "/api/moderate":
+                    if user.login not in maintainers:
+                        return self.json(HTTPStatus.FORBIDDEN, {"error": "Only maintainers can change or remove entries."})
+                    return self.json(HTTPStatus.OK, {"change_url": self.moderate(user.login, payload)})
                 if path == "/api/submissions/decide":
                     if user.login not in maintainers:
                         return self.json(HTTPStatus.FORBIDDEN, {"error": "Only maintainers can decide."})
@@ -279,7 +284,7 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
             except ValueError as error:
                 return self.json(HTTPStatus.BAD_REQUEST, {"error": str(error)})
             except KeyError:
-                return self.json(HTTPStatus.NOT_FOUND, {"error": "No such submission."})
+                return self.json(HTTPStatus.NOT_FOUND, {"error": "No such submission or entry."})
             except (CoreError, arxiv.ArxivError) as error:
                 return self.json(HTTPStatus.BAD_GATEWAY, {"error": str(error)})
             return self.json(HTTPStatus.NOT_FOUND, {"error": "Page not found."})
@@ -323,6 +328,64 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
             change_url = core.open_change(item_file(submission.kind, item_id), item_content(submission, maintainer),
                                           f"Add {kind}: {submission.title}"[:120], footer)
             return submissions.decide(submission.id, maintainer, "approved", note, item_id, change_url)
+
+        def moderate(self, maintainer: str, payload: dict) -> str:
+            """A maintainer edits, moves or removes a goal, direction or paper: open the change that does it.
+
+            Like an approval, it takes effect when the reviewers merge the change. The tasks
+            (edit-goal, goal-to-direction, remove-paper, ...) are in Writer/tasks.toml, and the
+            reviewers accept them only from the Arena's account, with the maintainer named.
+            """
+            action, kind, item_id = payload.get("action"), payload.get("kind"), payload.get("id")
+            if kind not in ("goal", "direction", "paper"):
+                raise ValueError("Choose a goal, a direction or a paper.")
+            if not isinstance(item_id, str) or not (PAPER_ID if kind == "paper" else ITEM_ID).fullmatch(item_id):
+                raise KeyError(item_id)
+            # One line, so nothing in it can look like the commit's Task: or Approved-by: lines.
+            reason = " ".join(clean_text(payload.get("reason", ""), NOTE_LIMIT, "reason", required=False).split())
+            core.refresh(force=True)
+            if kind == "paper":
+                paper = core.paper(item_id)
+                if paper is None:
+                    raise KeyError(item_id)
+                if action != "delete":
+                    raise ValueError("A paper can only be removed.")
+                files = {path: None for path in core.files_under(f"Papers/{item_id}")}
+                task, names = "remove-paper", f"Paper: {item_id}"
+                subject, done = f"Remove paper arXiv:{paper.get('arxiv', item_id)}: {paper.get('title', '')}", "Removed"
+            else:
+                item = {i.id: i for i in (core.goals() if kind == "goal" else core.directions())}.get(item_id)
+                if item is None:
+                    raise KeyError(item_id)
+                other = "direction" if kind == "goal" else "goal"
+                path = f"Goals/{item_id}/Goal.md" if kind == "goal" else f"Directions/{item_id}.md"
+                every = core.files_under(f"Goals/{item_id}") if kind == "goal" else [path]
+                names = f"{kind.capitalize()}: {item_id}"
+                if action == "edit":
+                    text = clean_text(payload.get("text"), MODERATED_FILE_LIMIT, "text") + "\n"
+                    if not text.startswith("# "):
+                        raise ValueError("The text must start with a \"# Title\" line.")
+                    if text.strip() == item.text.strip():
+                        raise ValueError("Nothing has changed.")
+                    files, task = {path: text}, f"edit-{kind}"
+                    subject, done = f"Edit {kind}: {title_of(text, item_id)}", "Edited"
+                elif action == "move":
+                    new_path = f"Directions/{item_id}.md" if kind == "goal" else f"Goals/{item_id}/Goal.md"
+                    if (core.checkout / new_path).exists() or (kind == "direction" and (core.checkout / "Goals" / item_id).exists()):
+                        raise ValueError(f"There is already a {other} with the id {item_id}.")
+                    files = {new_path: item.text, **{old: None for old in every}}
+                    task, names = f"{kind}-to-{other}", f"Goal: {item_id}\nDirection: {item_id}"
+                    subject, done = f"Make {kind} a {other}: {item.title}", f"Made a {other}"
+                elif action == "delete":
+                    files, task = {old: None for old in every}, f"remove-{kind}"
+                    subject, done = f"Remove {kind}: {item.title}", "Removed"
+                else:
+                    raise ValueError("Edit, move or delete.")
+            if not files:
+                raise ValueError("There is nothing to change.")
+            footer = (f"{done} on PhyslibArena by @{maintainer}." + (f"\n\nReason: {reason}" if reason else "")
+                      + f"\n\nTask: {task}\n{names}\nApproved-by: {maintainer}")
+            return core.open_change_files(files, subject[:120], footer)
 
         def approve_paper(self, submission, maintainer: str, note: str | None):
             meta = json.loads(submission.meta or "{}")

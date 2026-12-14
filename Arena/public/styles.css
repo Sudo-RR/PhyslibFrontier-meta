@@ -756,3 +756,17 @@ details[open] > .site-disclosure > .site-chevron { transform: rotate(90deg); }
 /* Maths (KaTeX) in goal, direction, paper and submission text. The text keeps its own blank
    lines around a displayed equation, so KaTeX's margin would double the gap. */
 .prose .katex-display, .goal-summary .katex-display { margin: 0; }
+
+/* Moderation: a maintainer edits, moves or removes a goal, direction or paper. */
+.moderate-tools { display: grid; gap: 20px; max-width: 880px; }
+.moderate-reason { display: grid; gap: 4px; font-weight: 600; }
+.moderate-reason .optional-note { font-weight: 400; color: var(--muted); }
+.moderate-reason input { width: 100%; }
+.moderate-box { padding: 16px 18px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface, var(--background)); }
+.moderate-box .section-title { margin-top: 0; }
+.moderate-box p:has(> button) { margin: 12px 0 0; }
+.moderate-box textarea { display: block; width: 100%; min-height: 18rem; font-family: var(--font-mono, ui-monospace, monospace); font-size: 13px; line-height: 1.5; }
+.moderate-danger { color: var(--background); background: var(--danger); border-color: var(--danger); }
+.moderate-danger:hover { filter: brightness(1.1); }
+.moderate-link { font-size: 13px; }
+.goal-folders .moderate-link { display: inline-block; margin-top: 8px; }
