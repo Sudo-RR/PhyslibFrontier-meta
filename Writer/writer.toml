@@ -38,6 +38,11 @@ output_characters = 20000       # longest command output shown to the agent (the
 # The model and effort are the reviewers' own, from Reviewer/reviewer.toml.
 [review]
 max_rounds = 3                  # reviews the agent may ask for in one go, before it submits
+# The first review in a round is full: every handbook page scored, with the
+# security check. Later ones are a review-check: one call that checks every
+# point the full review raised is properly fixed. (The reviewers always
+# review afresh, with the security check, before anything merges.)
+parallel = 20                   # model calls at once in a full review (the reviewers run 4)
 # When the final checks don't pass, the agent carries on with what they found,
 # as many times as it takes. After this many attempts in a row that don't
 # bring the change closer to passing, it stops and uploads the change as it
