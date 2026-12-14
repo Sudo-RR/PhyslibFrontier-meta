@@ -752,3 +752,7 @@ details[open] > .site-disclosure > .site-chevron { transform: rotate(90deg); }
   .ci-check .muted { grid-column: 1; }
   .review-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Maths (KaTeX) in goal, direction, paper and submission text. The text keeps its own blank
+   lines around a displayed equation, so KaTeX's margin would double the gap. */
+.prose .katex-display, .goal-summary .katex-display { margin: 0; }

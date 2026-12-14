@@ -52,7 +52,34 @@ function itemNode({ title, href, meta, text, kind }) {
   }
   node.querySelector(".prose").textContent = text || "";
   node.querySelector(".prose").hidden = !text;
+  typeset(node.querySelector(".prose"));
   return node;
+}
+
+// Maths written in LaTeX ($…$, $$…$$, \(…\), \[…\]) in goals, directions, papers and
+// submissions, typeset with KaTeX (public/vendor/katex). The text stays text until then,
+// and KaTeX only adds its own markup: it runs no commands that load links or styles.
+const MATH = [
+  { left: "$$", right: "$$", display: true },
+  { left: "\\[", right: "\\]", display: true },
+  { left: "\\(", right: "\\)", display: false },
+  { left: "$", right: "$", display: false },
+];
+function typeset(...nodes) {
+  if (typeof window.renderMathInElement !== "function") return;
+  for (const node of nodes) {
+    if (!node) continue;
+    // One text node per paragraph: KaTeX leaves everything after an unclosed delimiter as
+    // text, so a stray $ then only affects its own paragraph. "\\(" is Markdown's escape
+    // of "\(", which is what the author meant (but "\\[" stays: it is LaTeX's line break).
+    for (const text of [...node.childNodes].filter((child) => child.nodeType === Node.TEXT_NODE)) {
+      text.replaceWith(...text.data.replace(/\\\\([()])/g, "\\$1").split(/(?<=\n[ \t]*\n)/));
+    }
+    try {
+      window.renderMathInElement(node, { delimiters: MATH, throwOnError: false, trust: false,
+                                         ignoredTags: ["script", "noscript", "style", "textarea", "option", "code"] });
+    } catch { /* leave the text as it was */ }
+  }
 }
 
 function emptyNode(text) {
@@ -239,6 +266,7 @@ function goalRow({ kind, item, title, href, more, credit, summary, tags, status,
   const text = node.querySelector(".goal-summary");
   text.textContent = summary || "";
   text.hidden = !summary;
+  typeset(text);
   if (reference) {
     const line = element("p", undefined, "goal-reference");
     const anchor = element("a", `${reference} ↗`);
@@ -380,13 +408,16 @@ async function showGoal(id) {
   $("#goal-title").textContent = goal.title;
   $("#goal-credit").textContent = credit;
   $("#goal-text").textContent = body;
+  typeset($("#goal-text"));
   $("#goal-source").href = goal.url;
   const evidence = $("#goal-evidence");
   const files = Object.entries(goal.files);
   evidence.replaceChildren(...files.map(([name, text]) => {
     const block = element("details", undefined, "file");
     block.open = name === "Basic.md";
-    block.append(element("summary", name), element("pre", text, name.endsWith(".lean") ? "code" : "prose"));
+    const content = element("pre", text, name.endsWith(".lean") ? "code" : "prose");
+    block.append(element("summary", name), content);
+    if (!name.endsWith(".lean")) typeset(content);    // Lean's `$` is function application, not maths
     return block;
   }));
   if (!files.length) evidence.append(element("p", "No evidence yet: no writer has added any.", "muted"));
@@ -441,6 +472,7 @@ async function showPaper(id) {
   $("#paper-pdf").href = paper.pdf_url;
   $("#paper-source").href = paper.url;
   $("#paper-abstract").textContent = paper.abstract || "";
+  typeset($("#paper-abstract"));
   $("#paper-abstract-box").hidden = !paper.abstract;
   const problems = $("#paper-problems");
   problems.textContent = paper.problems.length ? `Some link files couldn't be read: ${paper.problems.join("; ")}` : "";

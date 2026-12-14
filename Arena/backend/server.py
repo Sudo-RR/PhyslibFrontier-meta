@@ -68,6 +68,13 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
                  mirror_url: str = "https://github.com/physlib-community/PhyslibFrontier_mirror",
                  reviewer_dir: Path | None = None, data_dir: Path = ROOT / "backend" / ".local"):
     signing_in = auth is not None or dev_login is not None
+    # Third-party libraries kept in the repository (KaTeX, for the maths in goals and papers),
+    # served from the Arena itself so the page loads no scripts from elsewhere.
+    static_files = dict(STATIC_FILES)
+    for file in sorted((frontend / "vendor").rglob("*")):
+        if file.is_file() and not file.is_symlink():
+            relative = file.relative_to(frontend).as_posix()
+            static_files[f"/{relative}"] = relative
     activity = Activity(core.public_url, core.api_url, core.project)
     reviewing = Reviewing(reviewer_dir, data_dir)
 
@@ -145,8 +152,8 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
             path = url.path
             if path == "/healthz":
                 return self.json(HTTPStatus.OK, {"ok": True})
-            if path in STATIC_FILES:
-                file = frontend / STATIC_FILES[path]
+            if path in static_files:
+                file = frontend / static_files[path]
                 kind = mimetypes.guess_type(file.name)[0] or "application/octet-stream"
                 if kind.startswith("text/") or kind.endswith("javascript"):
                     kind += "; charset=utf-8"
