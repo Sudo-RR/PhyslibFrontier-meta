@@ -300,9 +300,10 @@ def make_tools(ctx: Context) -> list:
 
     @beta_tool
     def review(title: str, description: str) -> str:
-        """Run the reviewers' AI checks on your change as it stands: the security check, and every page of
-        the review handbooks scored out of 5. It passes only if the security check passes and every page
-        scores 5, exactly as on the reviewers. Takes a few minutes.
+        """Run the reviewers' AI checks on your change as it stands. The first time, every page of the
+        review handbooks is scored out of 5, with the security check. After that, it checks that every
+        point that review raised is now properly fixed; pages that scored 5 keep their 5. It passes
+        only when every page scores 5. Takes a few minutes.
 
         Args:
             title: The commit title you plan to submit.

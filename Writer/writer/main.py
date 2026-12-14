@@ -547,8 +547,23 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
     # The reviewers' AI checks, run here: the agent's `review` tool, and the last check before uploading.
     reviewer = local_review.LocalReview(
         reviewer_cfg, agent, handbooks,
-        (SECRETS / "anthropic-api-key").read_text().strip() if agent == "api" else None, log)
-    reviews = {"rounds": 0, "passed": None, "max": cfg.get("review", {}).get("max_rounds", 3)}
+        (SECRETS / "anthropic-api-key").read_text().strip() if agent == "api" else None, log,
+        cfg.get("review", {}).get("parallel", 20))
+    # "full": the round's full review, once one has scored every page. Every later review is a
+    # review-check of its points (see local_review.py); the reviewers always review afresh.
+    reviews = {"rounds": 0, "passed": None, "full": None, "max": cfg.get("review", {}).get("max_rounds", 3)}
+
+    def local_check(change: str) -> dict:
+        """The round's first full review, or a review-check of that review's points."""
+        if reviews["full"] is not None:
+            return reviewer.check(change, reviews["full"])
+        result = reviewer.run(change)
+        # Later reviews check this one's points, so it must have scored every page, and its
+        # security check must have passed (a review-check doesn't run it again).
+        if not result["error"] and result["security"].get("decision") == "pass" \
+                and all(isinstance(page, dict) for page in result["pages"].values()):
+            reviews["full"] = result
+        return result
 
     def described(title: str, description: str) -> str:
         """The change as the reviewers' AI checks read it: what would be uploaded, with this message."""
@@ -567,7 +582,7 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
                     "more and uploads it only if that passes.")
         reviews["rounds"] += 1
         change = described(title, description)
-        result = reviewer.run(change)
+        result = local_check(change)
         reviews["passed"] = local_review.fingerprint(change) if result["passed"] else None
         text = local_review.report(result)
         log(f"  Review {reviews['rounds']} of {reviews['max']}: {text.splitlines()[0]}")
@@ -623,8 +638,9 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
             if reviews["passed"] == local_review.fingerprint(final):
                 log("\nThe agent's last review was of exactly this change, and it passed.")
                 break
-            log("\nReviewing the change as the reviewers will (a few minutes).")
-            result = reviewer.run(final)
+            log("\nChecking the change against the review's points (a few minutes)." if reviews["full"] else
+                "\nReviewing the change as the reviewers will (a few minutes).")
+            result = local_check(final)
             findings = local_review.report(result)
             log(findings)
             if result["passed"]:
