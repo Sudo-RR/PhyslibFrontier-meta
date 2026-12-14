@@ -24,7 +24,9 @@ config files or secrets.
 
 from __future__ import annotations
 
+import csv
 import datetime as dt
+import io
 import html
 import json
 import os
@@ -39,6 +41,12 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from dashboard import STYLE as DASHBOARD_STYLE, render_pipeline, render_observatory
+from metrics import aggregate
+from pipeline import fetch_changes
+from versions import pinned_versions
+from observatory import collect as collect_observatory
 
 GERRIT = os.environ.get("GERRIT_URL", "http://gerrit:8080").rstrip("/")
 PUBLIC_URL = os.environ.get("PUBLIC_URL", "").rstrip("/")
@@ -68,6 +76,14 @@ def gerrit_get(path: str):
     with urllib.request.urlopen(f"{GERRIT}{path}", timeout=20) as response:
         text = response.read().decode()
     return json.loads(text[4:] if text.startswith(")]}'") else text)
+
+
+def gerrit_bytes(path: str, limit: int) -> bytes:
+    with urllib.request.urlopen(f"{GERRIT}{path}", timeout=20) as response:
+        data = response.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError("Gerrit file exceeds collection size limit")
+    return data
 
 
 def gerrit_time(value: str) -> dt.datetime:
@@ -213,8 +229,8 @@ def check_mirror() -> dict:
 
 def review_activity() -> tuple[dict, list[dict], list[dict]]:
     """Waiting changes, last vote per reviewer server, recent merges."""
-    query = urllib.parse.quote(f"project:{PROJECT} status:open")
-    open_changes = gerrit_get(f"/changes/?q={query}&n=200&o=DETAILED_LABELS&o=DETAILED_ACCOUNTS") or []
+    options = ("DETAILED_LABELS", "DETAILED_ACCOUNTS")
+    open_changes = fetch_changes(gerrit_get, f"project:{PROJECT} status:open", options)
     waiting = []
     for change in open_changes:
         votes = change.get("labels", {}).get("Verified", {}).get("all", [])
@@ -228,8 +244,7 @@ def review_activity() -> tuple[dict, list[dict], list[dict]]:
         state, summary = OK, "No changes waiting for a reviewer server"
     waiting_check = {"state": state, "summary": summary}
 
-    query = urllib.parse.quote(f"project:{PROJECT} -age:30d")
-    recent = gerrit_get(f"/changes/?q={query}&n=200&o=DETAILED_LABELS&o=DETAILED_ACCOUNTS") or []
+    recent = fetch_changes(gerrit_get, f"project:{PROJECT} -age:30d", options)
     last_vote: dict[str, dt.datetime] = {}
     for change in recent:
         for vote in change.get("labels", {}).get("Verified", {}).get("all", []):
@@ -252,7 +267,10 @@ def review_activity() -> tuple[dict, list[dict], list[dict]]:
 
 # --- State ----------------------------------------------------------------------------
 
-STATE: dict = {"checked": None, "checks": {}, "reviewers": [], "merges": []}
+STATE: dict = {"checked": None, "checks": {}, "reviewers": [], "merges": [],
+               "pipeline": {"checked": None, "error": None},
+               "versions": {"checked": None, "error": None},
+               "observatory": {"checked": None, "error": None}}
 LOCK = threading.Lock()
 
 
@@ -277,7 +295,80 @@ def refresh() -> None:
     else:
         checks["Review queue"] = {"state": WARN, "summary": "Unknown while Gerrit is down"}
     with LOCK:
-        STATE.update(checked=now().isoformat(timespec="seconds"), checks=checks, reviewers=reviewers, merges=merges)
+        STATE.update(checked=now().isoformat(timespec="seconds"), checks=checks,
+                     reviewers=reviewers, merges=merges)
+
+
+def refresh_pipeline() -> None:
+    """Collect statistics independently of health checks; retain the last good sample."""
+    try:
+        options = ("DETAILED_LABELS", "DETAILED_ACCOUNTS", "MESSAGES",
+                   "CURRENT_REVISION", "CURRENT_COMMIT", "CURRENT_FILES")
+        changes = fetch_changes(gerrit_get,
+                                f"project:{PROJECT} (status:open OR -age:30d)", options)
+        checked = now()
+        activity = aggregate(changes, checked)
+    except Exception as error:
+        # Do not publish raw review messages or error details.
+        print(f"[status] pipeline refresh failed: {type(error).__name__}", flush=True)
+        with LOCK:
+            STATE["pipeline"]["error"] = "Pipeline statistics unavailable on the last refresh"
+        return
+    with LOCK:
+        STATE["pipeline"] = {"checked": checked.isoformat(timespec="seconds"),
+                             "error": None, **activity}
+
+
+def refresh_versions() -> None:
+    """Read only pinned source configuration, not the worker's installed software."""
+    with LOCK:
+        previous = dict(STATE["versions"])
+    try:
+        versions = pinned_versions(gerrit_get, gerrit_bytes, PROJECT, previous)
+    except Exception as error:
+        print(f"[status] version refresh failed: {type(error).__name__}", flush=True)
+        with LOCK:
+            STATE["versions"]["error"] = "Lean toolchain unavailable on the last refresh"
+        return
+    with LOCK:
+        STATE["versions"] = {"checked": now().isoformat(timespec="seconds"),
+                             "error": None, **versions}
+
+
+def refresh_observatory() -> None:
+    """Read immutable merged source independently of pipeline and health checks."""
+    try:
+        branch = gerrit_get("/projects/" + urllib.parse.quote(PROJECT, safe="") + "/branches/main")
+        revision = branch["revision"]
+        with LOCK:
+            previous = dict(STATE["observatory"])
+        if previous.get("revision") == revision and previous.get("checked"):
+            checked = dt.datetime.fromisoformat(previous["checked"])
+            if not previous.get("error") and now() - checked < dt.timedelta(hours=1):
+                return
+        data = collect_observatory(f"{GERRIT}/{urllib.parse.quote(PROJECT, safe='')}",
+                                   now(), revision)
+    except Exception as error:
+        print(f"[status] observatory refresh failed: {type(error).__name__}", flush=True)
+        with LOCK:
+            STATE["observatory"]["error"] = "Source statistics unavailable on the last refresh"
+        return
+    with LOCK:
+        STATE["observatory"] = {"checked": now().isoformat(timespec="seconds"),
+                                 "error": None, **data}
+
+
+def observatory_loop() -> None:
+    while True:
+        refresh_observatory()
+        time.sleep(600)
+
+
+def pipeline_loop() -> None:
+    while True:
+        refresh_pipeline()
+        refresh_versions()
+        time.sleep(INTERVAL)
 
 
 def loop() -> None:
@@ -302,7 +393,7 @@ STYLE = """
 @media (prefers-color-scheme:dark){:root{--bg:#161614;--card:#1F1F1C;--ink:#ECEAE4;--muted:#A3A19A;--line:#34332F;
 --ok:#5DCAA5;--ok-bg:#0D2A22;--warn:#E8B85C;--warn-bg:#2E2412;--fail:#F0997B;--fail-bg:#33180F;--off-bg:#2A2926}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,sans-serif}
-main{max-width:860px;margin:0 auto;padding:32px 20px 48px}
+main{max-width:1100px;margin:0 auto;padding:32px 20px 48px}
 h1{font-size:22px;margin:0 0 4px}h2{font-size:15px;margin:28px 0 10px}
 .sub{color:var(--muted);margin:0 0 20px;font-size:14px}
 .banner{padding:14px 18px;border-radius:10px;font-weight:600;margin-bottom:20px}
@@ -313,7 +404,8 @@ h1{font-size:22px;margin:0 0 4px}h2{font-size:15px;margin:28px 0 10px}
 .pill{flex:none;font-size:12px;font-weight:600;padding:2px 9px;border-radius:999px;text-transform:uppercase;letter-spacing:.03em}
 .pill.ok{background:var(--ok-bg);color:var(--ok)}.pill.warn{background:var(--warn-bg);color:var(--warn)}
 .pill.fail{background:var(--fail-bg);color:var(--fail)}.pill.off{background:var(--off-bg);color:var(--muted)}
-.muted{color:var(--muted)}a{color:inherit}
+.muted{color:var(--muted)}a{color:inherit}code,.what{overflow-wrap:anywhere}
+ .sections{display:flex;flex-wrap:wrap;gap:16px;margin:0 0 20px;font-size:14px;color:var(--muted)}
 footer{margin-top:28px;color:var(--muted);font-size:13px}
 .experimental{margin:0;padding:7px 16px;text-align:center;font-size:14px;background:var(--warn-bg);border-bottom:1px solid var(--line)}
 .experimental strong{color:var(--warn)}
@@ -321,6 +413,14 @@ footer{margin-top:28px;color:var(--muted);font-size:13px}
 """
 
 LABELS = {OK: "OK", WARN: "Check", FAIL: "Down", OFF: "Off"}
+
+
+def render_versions(versions: dict) -> str:
+    if not versions.get("revision"):
+        return '<p class="sub">Configured Lean toolchain unavailable.</p>'
+    lean = html.escape(versions["lean"])
+    note = " (last refresh failed; cached value)" if versions.get("error") else ""
+    return f'<p class="sub">Configured Lean toolchain: <code>{lean}</code>{note}.</p>'
 
 
 def render() -> str:
@@ -344,19 +444,53 @@ def render() -> str:
             f'<div class="row"><span class="name"><a href="{esc(m["url"])}">#{m["number"]}</a></span>'
             f'<span class="what">{esc(m["subject"])}</span><span class="muted">{esc(m["ago"])}</span></div>'
             for m in state["merges"]) or '<div class="row"><span class="what muted">Nothing merged through review yet</span></div>'
-        body = (f'{banner}<div class="card">{checks}</div>'
-                f'<h2>Reviewer servers</h2><div class="card">{reviewers}</div>'
+        body = (f'<section id="health">{banner}<div class="card">{checks}</div></section>'
+                + render_versions(state["versions"])
+                + render_pipeline(state["pipeline"])
+                + render_observatory(state["observatory"])
+                + f'<h2 id="reviewers">Reviewer servers</h2><div class="card">{reviewers}</div>'
                 f'<h2>Recently merged</h2><div class="card">{merges}</div>')
     checked = state["checked"] or "not yet"
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="60">
-<title>Server status · PhyslibFrontier</title><style>{STYLE}</style></head><body>
+<title>Server status · PhyslibFrontier</title><style>{STYLE}{DASHBOARD_STYLE}</style></head><body>
 <p class="experimental" role="note"><strong>Experimental.</strong> PhyslibFrontier is an early-stage experiment. Features may change or break without notice.</p><main>
 <h1>Server status</h1><p class="sub">PhyslibFrontier · <a href="{esc(PUBLIC_URL or '/')}">open Gerrit</a></p>
+<nav class="sections" aria-label="Dashboard sections"><a href="#health">Health</a><a href="#pipeline">Pipeline</a><a href="#science">Science</a><a href="#library">Library</a><a href="#reviewers">Reviewers</a></nav>
 {body}
-<footer>Checked {esc(checked)} UTC, every minute. Machine-readable: <a href="/status/json">/status/json</a> ·
+<footer>Checked {esc(checked)} UTC, every minute. Machine-readable: <a href="/status/json">/status/json</a> · <a href="/status/pipeline.csv">Daily CSV</a> · <a href="/status/observatory.csv">Source CSV</a> ·
 uptime monitors: <a href="/status/health">/status/health</a></footer>
 </main></body></html>"""
+
+
+def observatory_csv(data: dict) -> str | None:
+    if not data.get("history"):
+        return None
+    columns = ("revision", "committed_at", "files", "lines", "definitions", "results", "types",
+               "goals", "solution_evidence", "partial_evidence", "no_evidence", "directions",
+               "papers", "annotation_records")
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow((*columns, "collected_at", "stale", "history_covers_30_days"))
+    for row in data["history"]:
+        writer.writerow((*[row[k] for k in columns], data["checked"], bool(data.get("error")),
+                         data["history_covers_30_days"]))
+    return output.getvalue()
+
+
+def pipeline_csv(pipeline: dict) -> str | None:
+    """Daily counts with the collection timestamp and completeness indicators."""
+    if not pipeline.get("days"):
+        return None
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(("date_utc", "created", "merged", "abandon_events",
+                     "collected_at", "stale", "missing_fields"))
+    missing = any(pipeline.get("missing_timestamps", {}).values()) or any(pipeline.get("data_gaps", {}).values())
+    for day in pipeline["days"]:
+        writer.writerow((day["date"], day["created"], day["merged"], day.get("abandoned", ""),
+                         pipeline["checked"], bool(pipeline.get("error")), missing))
+    return output.getvalue()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -379,6 +513,20 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/status/json":
             with LOCK:
                 self.send(200, json.dumps(STATE, indent=1), "application/json")
+        elif path == "/status/observatory.csv":
+            with LOCK:
+                body = observatory_csv(STATE["observatory"])
+            if body is None:
+                self.send(503, "Source statistics unavailable\n", "text/plain")
+            else:
+                self.send(200, body, "text/csv; charset=utf-8")
+        elif path == "/status/pipeline.csv":
+            with LOCK:
+                body = pipeline_csv(STATE["pipeline"])
+            if body is None:
+                self.send(503, "Pipeline statistics unavailable\n", "text/plain")
+            else:
+                self.send(200, body, "text/csv; charset=utf-8")
         else:
             self.send(404, "not found\n", "text/plain")
 
@@ -388,6 +536,8 @@ class Handler(BaseHTTPRequestHandler):
 
 def main() -> None:
     threading.Thread(target=loop, daemon=True).start()
+    threading.Thread(target=pipeline_loop, daemon=True).start()
+    threading.Thread(target=observatory_loop, daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", 8000), Handler).serve_forever()
 
 
