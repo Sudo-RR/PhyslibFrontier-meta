@@ -81,9 +81,9 @@ const LEAD = {
   paper: "Papers whose results are being linked to PhyslibFrontier: for each result, the Lean declarations that state it, and how closely.",
   all: "Questions being worked on, guidance for all the work, and results linked to the library.",
 };
-const KIND_TAG = { question: "goals", direction: "directions", paper: "papers" };
+const KIND_TAG = { question: "questions", direction: "directions", paper: "papers" };
 const EMPTY = {
-  question: "No goals yet. Submit a question to suggest one.",
+  question: "No questions yet. Submit one to suggest it.",
   direction: "No directions yet.",
   paper: "No papers yet. Submit one by its arXiv ID.",
 };
@@ -336,7 +336,7 @@ async function showGoals(only) {
       return { item: `goal/${goal.id}`, title: goal.title, href: `#goal/${goal.id}`, summary: chosen.summary, reference: chosen.reference, credit,
                tags: [...chosen.tags, ...(evidence.length ? evidence : ["no evidence yet"])],
                status: "Merged", statusKey: "merged", activity: creditFacts(credit),
-               more: { heading: "Evidence", label: "View the goal and its evidence",
+               more: { heading: "Evidence", label: "View the question and its evidence",
                        text: evidence.length ? `Evidence so far: ${evidence.join(", ")}` : "No evidence yet" } };
     }),
     direction: directions.directions.map((direction) => {
@@ -571,7 +571,7 @@ async function showReview() {
     note.placeholder = "Optional note to the author";
     note.maxLength = 2000;
     note.className = "note";
-    const approve = element("button", { question: "Approve as a goal", direction: "Approve as a direction",
+    const approve = element("button", { question: "Approve as a question", direction: "Approve as a direction",
                                         paper: "Approve the paper" }[submission.kind], "button primary");
     const reject = element("button", "Reject", "button");
     approve.disabled = !canApprove;
