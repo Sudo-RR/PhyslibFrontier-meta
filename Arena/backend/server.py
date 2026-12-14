@@ -28,6 +28,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import arxiv
 from activity import Activity
+from reviewing import Reviewing
 from core import ITEM_ID, Core, CoreError, slug
 from github_auth import AuthError, GithubAuth, GithubUser
 from papers import PAPER_ID, folder_name
@@ -64,9 +65,11 @@ def item_content(submission, maintainer: str) -> str:
 
 def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core: Core, auth: GithubAuth | None,
                  maintainers: set[str], public_origin: str | None, dev_login: str | None,
-                 mirror_url: str = "https://github.com/physlib-community/PhyslibFrontier_mirror"):
+                 mirror_url: str = "https://github.com/physlib-community/PhyslibFrontier_mirror",
+                 reviewer_dir: Path | None = None, data_dir: Path = ROOT / "backend" / ".local"):
     signing_in = auth is not None or dev_login is not None
     activity = Activity(core.public_url, core.api_url, core.project)
+    reviewing = Reviewing(reviewer_dir, data_dir)
 
     def submission_activity(submission, viewer: str | None, maintainer: bool) -> dict:
         """A submission as the dashboard shows it. Until a maintainer approves it, only they and its author
@@ -178,6 +181,8 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
             if path == "/api/directions":
                 return self.json(HTTPStatus.OK, {"directions": [d.public() for d in core.directions()],
                                                  "error": core.error})
+            if path == "/api/reviewing":
+                return self.json(HTTPStatus.OK, reviewing.info())
             if path == "/api/activity":
                 viewer = user.login if user else None
                 return self.json(HTTPStatus.OK, {
@@ -337,6 +342,8 @@ def main():
                         help="Address to listen on. Only use 0.0.0.0 inside a container behind a proxy.")
     parser.add_argument("--port", type=int, default=8876)
     parser.add_argument("--frontend-dir", type=Path, default=ROOT / "public")
+    parser.add_argument("--reviewer-dir", type=Path, default=None,
+                        help="The PhyslibFrontier-meta Reviewer folder, shown on the Review process page.")
     parser.add_argument("--data-dir", type=Path, default=ROOT / "backend" / ".local")
     parser.add_argument("--public-origin", help="The Arena's public address, e.g. https://arena.physlib.io")
     parser.add_argument("--public-read-only", action="store_true", help="Show goals, directions and papers; no sign-in.")
@@ -384,7 +391,8 @@ def main():
     handler = make_handler(frontend=args.frontend_dir, submissions=Submissions(args.data_dir / "submissions.sqlite3"),
                            votes=Votes(args.data_dir / "submissions.sqlite3"),
                            core=core, auth=auth, maintainers=maintainers, public_origin=args.public_origin,
-                           dev_login=args.dev_login, mirror_url=args.mirror_url)
+                           dev_login=args.dev_login, mirror_url=args.mirror_url,
+                           reviewer_dir=args.reviewer_dir, data_dir=args.data_dir)
     if args.dev_login:
         print(f"LOCAL TRIAL: everyone who can reach this server acts as {args.dev_login}.", flush=True)
     with ThreadingHTTPServer((args.host, args.port), handler) as server:

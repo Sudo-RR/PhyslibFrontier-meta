@@ -725,9 +725,190 @@ function paperDetails(meta) {
   return [byline, meta.abstract].filter(Boolean).join("\n\n");
 }
 
+// ------------------------------------------------------------ review process
+
+// A small Markdown renderer for the handbook pages: headings, paragraphs, lists, tables, quotes,
+// code, **bold**, `code` and links. It only ever creates text nodes, never HTML from the page.
+function inline(text, base) {
+  const out = document.createDocumentFragment();
+  const pattern = /`([^`]+)`|\*\*([^*]+)\*\*|\[([^\]]+)\]\(([^)\s]+)\)/g;
+  let at = 0;
+  for (const match of text.matchAll(pattern)) {
+    out.append(text.slice(at, match.index));
+    if (match[1] !== undefined) out.append(element("code", match[1]));
+    else if (match[2] !== undefined) out.append(element("strong", match[2]));
+    else {
+      const [label, target] = [match[3], match[4]];
+      if (target.startsWith("#")) out.append(label);       // a link within the page on GitHub
+      else {
+        let href = null;
+        try { href = new URL(target, base).href; } catch { href = null; }
+        out.append(href && /^https?:/.test(href) ? link(label, href) : label);
+      }
+    }
+    at = match.index + match[0].length;
+  }
+  out.append(text.slice(at));
+  return out;
+}
+
+function renderMarkdown(text, base) {
+  const root = document.createDocumentFragment();
+  const lines = text.replace(/\r/g, "").split("\n");
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (!line.trim() || /^\s*<[^>]+>\s*(<\/[^>]+>)?\s*$/.test(line)) { i += 1; continue; }   // blank, or an HTML anchor
+    if (line.startsWith("```")) {
+      const code = [];
+      for (i += 1; i < lines.length && !lines[i].startsWith("```"); i += 1) code.push(lines[i]);
+      i += 1;
+      const pre = element("pre", undefined, "md-code");
+      pre.append(element("code", code.join("\n")));
+      root.append(pre);
+      continue;
+    }
+    const heading = line.match(/^(#{1,6})\s+(.*)$/);
+    if (heading) {
+      const node = element(`h${Math.min(heading[1].length + 1, 6)}`);
+      node.append(inline(heading[2], base));
+      root.append(node);
+      i += 1;
+      continue;
+    }
+    if (line.trimStart().startsWith("|")) {
+      const table = element("table", undefined, "md-table");
+      for (; i < lines.length && lines[i].trimStart().startsWith("|"); i += 1) {
+        const cells = lines[i].trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+        if (cells.every((c) => /^:?-{2,}:?$/.test(c))) continue;
+        const row = element("tr");
+        for (const cell of cells) {
+          const td = element(table.rows.length ? "td" : "th");
+          td.append(inline(cell, base));
+          row.append(td);
+        }
+        table.append(row);
+      }
+      root.append(table);
+      continue;
+    }
+    const bullet = /^(\s*)([-*]|\d+\.)\s+(.*)$/;
+    if (bullet.test(line)) {
+      const ordered = /^\s*\d+\./.test(line);
+      const list = element(ordered ? "ol" : "ul", undefined, "md-list");
+      for (; i < lines.length && (bullet.test(lines[i]) || /^\s{2,}\S/.test(lines[i])); i += 1) {
+        const item = lines[i].match(bullet);
+        if (item) {
+          const li = element("li");
+          if (item[1].length >= 2) li.className = "md-nested";
+          li.append(inline(item[3], base));
+          list.append(li);
+        } else if (list.lastChild) {
+          list.lastChild.append(" ", inline(lines[i].trim(), base));
+        }
+      }
+      root.append(list);
+      continue;
+    }
+    if (line.startsWith(">")) {
+      const quote = element("blockquote");
+      const text = [];
+      for (; i < lines.length && lines[i].startsWith(">"); i += 1) text.push(lines[i].replace(/^>\s?/, ""));
+      quote.append(inline(text.join(" "), base));
+      root.append(quote);
+      continue;
+    }
+    const paragraph = [];
+    for (; i < lines.length && lines[i].trim() && !/^(#{1,6}\s|```|\s*\||\s*([-*]|\d+\.)\s|>|\s*<)/.test(lines[i]); i += 1) {
+      paragraph.push(lines[i].trim());
+    }
+    if (!paragraph.length) { paragraph.push(line.trim()); i += 1; }
+    const p = element("p");
+    p.append(inline(paragraph.join(" "), base));
+    root.append(p);
+  }
+  return root;
+}
+
+const SOURCES = {
+  physlib: ["Physlib", "From Physlib's contribution handbook"],
+  replaces: ["PhyslibFrontier", "PhyslibFrontier's own version of a Physlib page"],
+  frontier: ["PhyslibFrontier", "PhyslibFrontier's own page"],
+};
+let reviewing = null;
+
+async function showReviewing(argument) {
+  reviewing = reviewing || await api("/api/reviewing");
+  const available = reviewing.available;
+  $("#reviewing-unavailable").hidden = available;
+  if (!available) return;
+  $("#review-model").textContent = reviewing.model ? `the reviewers' model (${reviewing.model})` : "the reviewers' model";
+  $("#excluded-pages").textContent = reviewing.physlib_exclude.length
+    ? ` (left out now: ${reviewing.physlib_exclude.join(", ")})` : "";
+
+  // Which page to show: #reviewing/<handbook>:<page>, or the first PhyslibFrontier page of the Code handbook.
+  const [wantedBook, wantedPage] = decodeURIComponent(argument || "").split(":");
+  const book = reviewing.handbooks.find((h) => h.name === wantedBook) || reviewing.handbooks[0];
+  const page = book.pages.find((p) => p.name === wantedPage)
+    || book.pages.find((p) => p.source !== "physlib") || book.pages[0];
+
+  $("#handbook-list").replaceChildren(...reviewing.handbooks.map((handbook) => {
+    const group = element("div", undefined, "handbook-group");
+    const title = element("p", undefined, "handbook-name");
+    title.append(element("strong", `${handbook.name} handbook`), element("span", ` for ${handbook.used_for}`, "muted"));
+    const pages = element("ul");
+    for (const p of handbook.pages) {
+      const item = element("li");
+      const a = element("a", p.name.replace(/\.md$/, ""));
+      a.href = `#reviewing/${encodeURIComponent(`${handbook.name}:${p.name}`)}`;
+      if (handbook === book && p === page) a.setAttribute("aria-current", "page");
+      a.append(element("span", SOURCES[p.source][0], `source source-${p.source}`));
+      item.append(a);
+      pages.append(item);
+    }
+    group.append(title, pages);
+    return group;
+  }));
+
+  const reader = $("#handbook-reader");
+  const head = element("div", undefined, "reader-head");
+  const where = element("p", undefined, "muted small");
+  where.append(`${book.name} handbook · ${SOURCES[page.source][1]}`);
+  const actions = element("p", undefined, "reader-actions");
+  const edit = link("Suggest an edit ↗", page.edit_url);
+  edit.className = "button button--secondary";
+  actions.append(edit, link("View on GitHub ↗", page.url));
+  head.append(where, actions);
+  const body = element("div", undefined, "md");
+  body.append(renderMarkdown(page.text, page.url));
+  reader.replaceChildren(head, body);
+
+  $("#ci-list").replaceChildren(...reviewing.ci.map((check) => {
+    const item = element("li", undefined, "ci-check");
+    const name = link(check.name, check.url);
+    name.className = "ci-name";
+    const what = element("p");
+    what.append(inline(check.checks || "", check.url));
+    item.append(name, what);
+    if (check.origin) item.append(element("p", `From: ${check.origin.replace(/`/g, "")}`, "muted small"));
+    return item;
+  }));
+  $("#review-prompts").replaceChildren(...reviewing.prompts.map((prompt) => {
+    const box = element("details", undefined, "file prompt");
+    const summary = element("summary", `${prompt.name}: its instructions`);
+    const body = element("div", undefined, "md");
+    body.append(renderMarkdown(prompt.text, prompt.url));
+    const actions = element("p", undefined, "reader-actions");
+    actions.append(link("Suggest an edit ↗", prompt.edit_url), link("View on GitHub ↗", prompt.url));
+    box.append(summary, actions, body);
+    return box;
+  }));
+}
+
 const VIEWS = {
   home: () => {},
   activity: showActivity,
+  reviewing: showReviewing,
   goals: showGoals,
   goal: showGoal,
   directions: () => showGoals("directions"),
