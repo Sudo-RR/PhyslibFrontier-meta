@@ -22,6 +22,11 @@
   --brand-blue: #0a72d6;
   --brand-blue-tint: #e6f1fd;
   --brand-blue-on-dark: color-mix(in srgb, var(--brand-blue) 35%, var(--brand-blue-tint));
+  /* The strong blue of the main action on a page (Enter the Arena, Sign in, Submit). */
+  --interaction-blue: #0056b3;
+  --action-strong: var(--interaction-blue);
+  --action-strong-hover: color-mix(in srgb, var(--action-strong) 80%, black);
+  --action-strong-foreground: white;
 }
 
 /* Sharp geometry (4px base radius) */
@@ -38,6 +43,7 @@
   --accent: var(--brand-blue);
   --accent-tint: var(--brand-blue-tint);
   --accent-foreground: oklch(1 0 0);
+  --action-strong-border: var(--action-strong);
   --border: oklch(0 0 0 / 0.08);
   --muted: oklch(0 0 0 / 0.6);
   --surface: oklch(1 0 0);
@@ -70,6 +76,7 @@
   --accent: var(--brand-blue-on-dark);
   --accent-tint: color-mix(in srgb, var(--accent) 14%, var(--surface));
   --accent-foreground: oklch(0.085 0.04 270);
+  --action-strong-border: color-mix(in srgb, var(--action-strong) 75%, var(--accent));
   --border: oklch(1 0 0 / 0.12);
   --muted: oklch(1 0 0 / 0.55);
   --surface: oklch(0.085 0.04 270);
@@ -136,8 +143,8 @@ time { font-variant-numeric: tabular-nums; }
   white-space: nowrap;
 }
 .button:hover { background: var(--surface-secondary); }
-.button.primary { border-color: transparent; background: var(--github-button-bg); color: var(--github-button-fg); }
-.button.primary:hover { background: color-mix(in srgb, var(--github-button-bg) 88%, var(--github-button-fg)); }
+.button:is(.primary, .button--blue-dark) { border-color: var(--action-strong-border); background: var(--action-strong); color: var(--action-strong-foreground); }
+.button:is(.primary, .button--blue-dark):hover { background: var(--action-strong-hover); }
 /* Physlib's secondary ButtonLink colors, as used on Get Involved. */
 .button.button--secondary { border-color: transparent; background: var(--control-default); color: var(--accent); }
 .button.button--secondary:hover { background: color-mix(in oklab, var(--control-default) 96%, var(--control-default-foreground)); }
