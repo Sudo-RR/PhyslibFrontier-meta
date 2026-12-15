@@ -238,15 +238,16 @@
       <div class="goal-layout">
         <div class="goal-main">
           <section class="goal-panel" aria-labelledby="goal-question-title">
-            <h2 id="goal-question-title">Description</h2>
-            <div class="goal-panel-body">
+            <h2 id="goal-question-title">Description
+              <button type="button" class="text-button panel-toggle" data-panel="goal-description-content" aria-expanded="true" aria-controls="goal-description-content">Hide</button></h2>
+            <div class="goal-panel-body" id="goal-description-content">
               <div class="md goal-question" id="goal-text"></div>
               <p class="goal-reference" id="goal-reference" hidden></p>
             </div>
           </section>
           <section class="goal-panel" aria-labelledby="goal-evidence-title">
             <h2 id="goal-evidence-title">Evidence
-              <button type="button" class="text-button panel-toggle" id="goal-evidence-toggle" aria-expanded="true" aria-controls="goal-evidence-content">Hide</button></h2>
+              <button type="button" class="text-button panel-toggle" data-panel="goal-evidence-content" aria-expanded="true" aria-controls="goal-evidence-content">Hide</button></h2>
             <div id="goal-evidence-content">
               <div class="evidence-tabs" role="tablist" aria-label="Evidence files" id="goal-evidence-tabs"></div>
               <div class="goal-panel-body" id="goal-evidence" role="tabpanel"></div>

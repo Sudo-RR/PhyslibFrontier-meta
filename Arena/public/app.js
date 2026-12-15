@@ -187,19 +187,23 @@ async function moderate(action, extra = {}) {
   }
 }
 
-// Whether the evidence is shown is remembered in this browser, for every goal.
-const EVIDENCE_HIDDEN = "arena.evidenceHidden";
-function showEvidence(shown) {
-  $("#goal-evidence-content").hidden = !shown;
-  $("#goal-evidence-toggle").textContent = shown ? "Hide" : "Show";
-  $("#goal-evidence-toggle").setAttribute("aria-expanded", String(shown));
+// A goal's Description and Evidence panels can be hidden. Each choice is remembered in this
+// browser, for every goal.
+for (const button of document.querySelectorAll(".panel-toggle[data-panel]")) {
+  const panel = document.getElementById(button.dataset.panel);
+  const key = `arena.hidden.${button.dataset.panel}`;
+  const show = (shown) => {
+    panel.hidden = !shown;
+    button.textContent = shown ? "Hide" : "Show";
+    button.setAttribute("aria-expanded", String(shown));
+  };
+  try { show(localStorage.getItem(key) !== "1"); } catch { show(true); }
+  button.addEventListener("click", () => {
+    const shown = panel.hidden;
+    show(shown);
+    try { localStorage.setItem(key, shown ? "0" : "1"); } catch { /* not remembered */ }
+  });
 }
-try { showEvidence(localStorage.getItem(EVIDENCE_HIDDEN) !== "1"); } catch { showEvidence(true); }
-$("#goal-evidence-toggle").addEventListener("click", () => {
-  const shown = $("#goal-evidence-content").hidden;
-  showEvidence(shown);
-  try { localStorage.setItem(EVIDENCE_HIDDEN, shown ? "0" : "1"); } catch { /* not remembered */ }
-});
 $("#goal-work").addEventListener("click", () => {
   const box = $("#goal-work-box");
   box.hidden = !box.hidden;
