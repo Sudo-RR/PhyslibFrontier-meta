@@ -22,6 +22,12 @@ Set `backend = "codex"` under `[agent]` in [writer.toml](writer.toml) to make it
 
 Run `Writer/.venv/bin/python -m unittest discover -s Writer/tests` for offline tests. Set `WRITER_TEST_CODEX=1` to also inspect the installed CLI's tool declarations against a loopback mock model. Repeat this check and a synthetic subscription submission and review before changing the CLI pin.
 
+### Validation limits
+
+Writer accepts **Codex CLI 0.166.0 only**. Other versions fail the login preflight because the tool restrictions depend on the CLI's bundled model settings. The [Linux validation log](PROVIDER-PROGRESS.md) covers a real no-upload cleanup on Ubuntu 24.04 with Docker. Upload and authoritative review were outside the test.
+
+On a fresh Linux workspace, Docker may create `Writer/.data/workspace/.lake` as root when mounting packages. If Lean reports permission denied on `/work/.lake/config`, check that the Writer user owns the workspace's `.lake` directory. The validation also encountered a stalled Mathlib cache download. Inspect the actual diff and commit preview before uploading. A retry produced an inaccurate description and the final preview repeated the task trailer.
+
 ## Put your Claude subscription to work, in two lines
 
 ```sh
