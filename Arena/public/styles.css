@@ -895,8 +895,8 @@ details[open] > .site-disclosure > .site-chevron { transform: rotate(90deg); }
 /* On the Goals list, the comment count opens a row in place; the title opens the entry's page. */
 .goal-comments-toggle { padding: 0; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .goal-comments-toggle:is(:hover, :focus-visible) { color: var(--foreground); text-decoration: underline; }
-/* The goal page's panel headers in Physlib's blue, as on its main buttons. */
-.goal-panel > h2, .goal-panel > summary { border-bottom-color: var(--interaction-blue); background: var(--interaction-blue); color: #fff; }
+/* The goal page's panel headers in Physlib's brand blue, the lighter blue of its links and wordmark. */
+.goal-panel > h2, .goal-panel > summary { border-bottom-color: var(--brand-blue); background: var(--brand-blue); color: #fff; }
 .goal-panel > h2 a, .goal-panel > h2 .panel-toggle, .goal-panel > h2 .muted { color: #fff; }
 .goal-panel > h2 .muted { opacity: .8; }
 .goal-panel > h2 .panel-toggle:is(:hover, :focus-visible) { text-decoration: underline; }
