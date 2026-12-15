@@ -211,7 +211,8 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
                 if goal is None:
                     return self.json(HTTPStatus.NOT_FOUND, {"error": "No such goal."})
                 return self.json(HTTPStatus.OK, {**goal.public(), "files": core.goal_evidence(goal.id),
-                                                 "scratchpad": core.goal_scratchpad(goal.id)})
+                                                 "scratchpad": core.goal_scratchpad(goal.id),
+                                                 "history_url": core.history_url(f"Goals/{goal.id}")})
             if path == "/api/votes":
                 return self.json(HTTPStatus.OK, {"votes": votes.scores(), "comments": votes.comment_counts(),
                                                  "folders": votes.folders(),

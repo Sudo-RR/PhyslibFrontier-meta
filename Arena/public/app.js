@@ -72,7 +72,13 @@ function typeset(...nodes) {
     // One text node per paragraph: KaTeX leaves everything after an unclosed delimiter as
     // text, so a stray $ then only affects its own paragraph. "\\(" is Markdown's escape
     // of "\(", which is what the author meant (but "\\[" stays: it is LaTeX's line break).
-    for (const text of [...node.childNodes].filter((child) => child.nodeType === Node.TEXT_NODE)) {
+    // Every text node, in paragraphs and lists too, but not in code.
+    const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT,
+      { acceptNode: (text) => (text.parentElement.closest("code, pre.lean-code") ? NodeFilter.FILTER_REJECT
+                                                                                 : NodeFilter.FILTER_ACCEPT) });
+    const texts = [];
+    while (walker.nextNode()) texts.push(walker.currentNode);
+    for (const text of texts) {
       text.replaceWith(...text.data.replace(/\\\\([()])/g, "\\$1").split(/(?<=\n[ \t]*\n)/));
     }
     try {
@@ -179,6 +185,21 @@ async function moderate(action, extra = {}) {
   }
 }
 
+$("#goal-work").addEventListener("click", () => {
+  const box = $("#goal-work-box");
+  box.hidden = !box.hidden;
+  $("#goal-work").setAttribute("aria-expanded", String(!box.hidden));
+});
+$("#goal-work-copy").addEventListener("click", async () => {
+  const button = $("#goal-work-copy");
+  try {
+    await navigator.clipboard.writeText($("#goal-work-command").textContent);
+    button.textContent = "Copied";
+  } catch {
+    button.textContent = "Select and copy it";
+  }
+  setTimeout(() => { button.textContent = "Copy"; }, 2000);
+});
 $("#moderate-save").addEventListener("click", () => moderate("edit", { text: $("#moderate-text").value }));
 $("#moderate-move").addEventListener("click", () => moderate("move"));
 $("#moderate-remove").addEventListener("click", () => {
@@ -501,38 +522,105 @@ async function showGoals(only) {
   if (error) notice(error);
 }
 
+// A goal's page: the question, its evidence file by file, how far it has got, the changes made for it,
+// and the writers' scratchpad.
+const EVIDENCE = [
+  { name: "Basic.md", step: "Evidence written", missing: "No evidence is written yet." },
+  { name: "Challenge.lean", step: "Stated in Lean", missing: "The goal isn't stated in Lean yet." },
+  { name: "Solution.lean", step: "Proved in Lean", missing: "The challenge isn't proved yet." },
+];
+
+function goalProgress(files) {
+  if (files["Solution.lean"]) return ["Solved", "solved"];
+  if (files["Challenge.lean"]) return ["Challenge stated", "stated"];
+  if (files["Basic.md"]) return ["Evidence written", "evidence"];
+  return ["Not started", "open"];
+}
+
+function evidenceContent(name, text, base) {
+  if (name.endsWith(".lean")) return leanBlock(text);          // Lean's `$` is function application, not maths
+  const content = element("div", undefined, "md evidence-md");
+  content.append(renderMarkdown(text, base));
+  typeset(content);
+  return content;
+}
+
 async function showGoal(id) {
   const goal = await api(`/api/goals/${encodeURIComponent(id)}`);
   const { body, credit } = parts(goal.text);
+  const { summary, tags, reference } = facets(body);
   $("#goal-title").textContent = goal.title;
   $("#goal-credit").textContent = credit;
-  $("#goal-text").textContent = body;
-  typeset($("#goal-text"));
+  const [progress, progressKey] = goalProgress(goal.files);
+  $("#goal-progress").textContent = progress;
+  $("#goal-progress").className = `goal-progress progress-${progressKey}`;
+  $("#goal-tags").replaceChildren(...tags.map((tag) => element("span", tag, "filter-chip")));
+  const question = $("#goal-text");
+  question.replaceChildren(renderMarkdown(summary, `${goal.url}/`));
+  typeset(question);
+  $("#goal-reference").hidden = !reference;
+  $("#goal-reference").replaceChildren(...(reference ? ["Reference: ", link(reference, reference)] : []));
   $("#goal-source").href = goal.url;
+  $("#goal-history").href = goal.history_url;
   $("#goal-moderate").href = `#moderate/goal/${encodeURIComponent(id)}`;
-  const evidence = $("#goal-evidence");
-  const files = Object.entries(goal.files);
-  evidence.replaceChildren(...files.map(([name, text]) => {
-    const block = element("details", undefined, "file");
-    block.open = name === "Basic.md";
-    let content;
-    if (name.endsWith(".lean")) {
-      content = leanBlock(text);                       // Lean's `$` is function application, not maths
-    } else if (name.endsWith(".md")) {
-      content = element("div", undefined, "md evidence-md");
-      content.append(renderMarkdown(text, `${goal.url}/Evidence/`));
-      typeset(content);
-    } else {
-      content = element("pre", text, "prose");
-    }
-    block.append(element("summary", name), content);
-    return block;
+  $("#goal-work-command").textContent = `physlib-frontier work --goal ${id}`;
+  $("#goal-work-box").hidden = true;
+  $("#goal-work").setAttribute("aria-expanded", "false");
+
+  // Evidence: one tab per file, the first one there is open.
+  const tabs = $("#goal-evidence-tabs");
+  const panel = $("#goal-evidence");
+  const show = (name) => {
+    for (const tab of tabs.children) tab.setAttribute("aria-selected", String(tab.dataset.file === name));
+    const file = EVIDENCE.find((f) => f.name === name);
+    panel.replaceChildren(goal.files[name] ? evidenceContent(name, goal.files[name], `${goal.url}/Evidence/`)
+      : element("p", file.missing, "muted evidence-missing"));
+  };
+  tabs.replaceChildren(...EVIDENCE.map(({ name }) => {
+    const tab = element("button", undefined, `evidence-tab ${goal.files[name] ? "present" : "absent"}`);
+    tab.type = "button";
+    tab.setAttribute("role", "tab");
+    tab.dataset.file = name;
+    tab.append(element("span", "", "evidence-dot"), name);
+    if (!goal.files[name]) tab.append(element("span", "not yet", "evidence-absent"));
+    tab.addEventListener("click", () => show(name));
+    return tab;
   }));
-  if (!files.length) evidence.append(element("p", "No evidence yet: no writer has added any.", "muted"));
+  show((EVIDENCE.find((f) => goal.files[f.name]) || EVIDENCE[0]).name);
+
+  $("#goal-steps").replaceChildren(...EVIDENCE.map(({ name, step }) => {
+    const item = element("li", undefined, goal.files[name] ? "done" : "todo");
+    item.append(element("span", goal.files[name] ? "✓" : "", "goal-step-mark"), element("span", step),
+                element("code", name));
+    return item;
+  }), element("li", "A goal can also be answered from the library alone, with Basic.md naming the results.",
+              "goal-steps-note"));
+
   const scratchpad = $("#goal-scratchpad");
   scratchpad.replaceChildren(renderMarkdown(goal.scratchpad || "", `${goal.url}/`));
   typeset(scratchpad);
   $("#goal-scratchpad-box").hidden = !goal.scratchpad;
+
+  // The changes made for this goal over the last 30 days, newest first.
+  const changes = $("#goal-changes");
+  changes.replaceChildren(element("li", "Loading…", "muted"));
+  try {
+    const data = await api("/api/activity");
+    const mine = data.changes.filter((c) => c.goal === id).sort((a, b) => b.updated - a.updated).slice(0, 8);
+    changes.replaceChildren(...mine.map((c) => {
+      const item = element("li", undefined, "goal-change");
+      const head = element("div", undefined, "goal-change-head");
+      head.append(element("span", c.status_text, `pill status-${c.status}`), link(c.subject, c.url));
+      const meta = element("p", [c.author, c.patch_set > 1 ? `patch set ${c.patch_set}` : null].filter(Boolean)
+        .join(" · ") + " · ", "activity-meta");
+      meta.append(when(c.updated));
+      item.append(head, meta);
+      return item;
+    }));
+    if (!mine.length) changes.append(element("li", "No changes for this goal in the last 30 days.", "muted"));
+  } catch {
+    changes.replaceChildren(element("li", "The changes couldn't be loaded.", "muted"));
+  }
 }
 
 const RELATION_CLASS = {
