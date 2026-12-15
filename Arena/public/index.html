@@ -211,24 +211,28 @@
       </div>
     </section>
 
-    <section data-view="goal" hidden aria-labelledby="goal-title">
-      <p class="goal-back"><a class="text-button" href="#goals">← All goals</a></p>
+    <!-- One page for a goal, a direction or a paper (#goal/…, #direction/…, #paper/…). Its ids keep
+         the goal- prefix they started with; showEntry() fills in what each kind has. -->
+    <section data-view="entry" hidden aria-labelledby="goal-title">
+      <p class="goal-back"><a class="text-button" id="entry-back" href="#goals">← All goals</a></p>
       <header class="goal-head">
         <div class="goal-head-text">
-          <p class="goal-eyebrow"><span class="filter-chip">question</span><span class="goal-progress" id="goal-progress"></span></p>
+          <p class="goal-eyebrow"><span class="filter-chip" id="entry-kind">question</span><span class="goal-progress" id="goal-progress"></span></p>
           <h1 id="goal-title" class="view-title"></h1>
           <p id="goal-credit" class="muted goal-credit"></p>
           <div class="goal-tags" id="goal-tags"></div>
         </div>
         <div class="goal-actions">
           <button type="button" class="button primary" id="goal-work" aria-expanded="false" aria-controls="goal-work-box">Work on this goal</button>
+          <a class="button button--secondary" id="entry-abs" target="_blank" rel="noopener" hidden>arXiv ↗</a>
+          <a class="button button--secondary" id="entry-pdf" target="_blank" rel="noopener" hidden>PDF ↗</a>
           <a class="button button--secondary" id="goal-history" target="_blank" rel="noopener">History ↗</a>
           <a class="button button--secondary" id="goal-source" target="_blank" rel="noopener">Files on Gerrit ↗</a>
           <a class="moderate-link" id="goal-moderate" data-maintainer hidden>Edit, move or remove</a>
         </div>
       </header>
       <div class="goal-work-box" id="goal-work-box" hidden>
-        <p><strong>Put your writer on this goal.</strong> Run this where the writer is installed: it makes one step of progress on this goal, checks it and uploads it.</p>
+        <p id="entry-work-text"></p>
         <div class="command-copy">
           <code id="goal-work-command"></code>
           <button type="button" class="button button--secondary" id="goal-work-copy">Copy</button>
@@ -237,20 +241,28 @@
       </div>
       <div class="goal-layout">
         <div class="goal-main">
-          <section class="goal-panel" aria-labelledby="goal-question-title">
-            <h2 id="goal-question-title">Description
+          <section class="goal-panel" id="entry-description-panel" aria-labelledby="goal-question-title">
+            <h2 id="goal-question-title"><span id="entry-description-heading">Description</span>
               <button type="button" class="text-button panel-toggle" data-panel="goal-description-content" aria-expanded="true" aria-controls="goal-description-content">Hide</button></h2>
             <div class="goal-panel-body" id="goal-description-content">
               <div class="md goal-question" id="goal-text"></div>
               <p class="goal-reference" id="goal-reference" hidden></p>
             </div>
           </section>
-          <section class="goal-panel" aria-labelledby="goal-evidence-title">
+          <section class="goal-panel" id="entry-evidence-panel" aria-labelledby="goal-evidence-title">
             <h2 id="goal-evidence-title">Evidence
               <button type="button" class="text-button panel-toggle" data-panel="goal-evidence-content" aria-expanded="true" aria-controls="goal-evidence-content">Hide</button></h2>
             <div id="goal-evidence-content">
               <div class="evidence-tabs" role="tablist" aria-label="Evidence files" id="goal-evidence-tabs"></div>
               <div class="goal-panel-body" id="goal-evidence" role="tabpanel"></div>
+            </div>
+          </section>
+          <section class="goal-panel" id="entry-results-panel" aria-labelledby="entry-results-title" hidden>
+            <h2 id="entry-results-title">Results</h2>
+            <div class="goal-panel-body">
+              <p id="paper-summary" class="muted"></p>
+              <p id="paper-problems" class="notice" hidden></p>
+              <ol class="link-list" id="paper-results"></ol>
             </div>
           </section>
           <section class="goal-panel goal-discussion" aria-labelledby="goal-discussion-title">
@@ -273,7 +285,7 @@
           </details>
         </div>
         <aside class="goal-aside">
-          <section class="goal-panel" aria-labelledby="goal-steps-title">
+          <section class="goal-panel" id="entry-progress-panel" aria-labelledby="goal-steps-title">
             <h2 id="goal-steps-title">Progress</h2>
             <ol class="goal-steps" id="goal-steps"></ol>
           </section>
@@ -285,18 +297,6 @@
       </div>
     </section>
 
-    <section data-view="paper" hidden aria-labelledby="paper-title">
-      <p><a class="text-button" href="#papers">← All papers</a></p>
-      <h1 id="paper-title" class="paper-title"></h1>
-      <p id="paper-meta" class="muted"></p>
-      <p class="paper-links"><a id="paper-abs" target="_blank" rel="noopener">arXiv page ↗</a> · <a id="paper-pdf" target="_blank" rel="noopener">PDF ↗</a> · <a id="paper-source" target="_blank" rel="noopener">Link files on the Core server ↗</a></p>
-      <details id="paper-abstract-box" class="file paper-abstract"><summary>Abstract</summary><p class="prose" id="paper-abstract"></p></details>
-      <h2 class="section-title">Results</h2>
-      <p id="paper-summary" class="muted"></p>
-      <p id="paper-problems" class="notice" hidden></p>
-      <ol class="link-list" id="paper-results"></ol>
-      <p class="muted" data-maintainer hidden><a class="moderate-link" id="paper-moderate">Remove this paper</a></p>
-    </section>
 
     <section data-view="moderate" hidden aria-labelledby="moderate-title">
       <p><a class="text-button" id="moderate-back" href="#goals">← Back</a></p>

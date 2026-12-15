@@ -902,3 +902,7 @@ details[open] > .site-disclosure > .site-chevron { transform: rotate(90deg); }
 .goal-panel > h2 .panel-toggle:is(:hover, :focus-visible) { text-decoration: underline; }
 .goal-scratchpad > summary span:first-child::before { color: #fff; }
 .goal-scratchpad > summary .muted { color: #fff; opacity: .8; }
+/* The title gets the full width; the actions sit on their own row below it. */
+.goal-head { flex-direction: column; align-items: stretch; gap: 14px; }
+.goal-head-text { flex: none; }
+.goal-head .view-title { max-width: 30ch; }

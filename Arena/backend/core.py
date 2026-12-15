@@ -176,6 +176,13 @@ class Core:
         folder = self.checkout / "Goals" / goal_id / "Evidence"
         return {name: text for name in EVIDENCE_FILES if (text := _read(folder / name)) is not None}
 
+    def direction_scratchpad(self, direction_id: str) -> str | None:
+        """The writers' notes for each other about one direction, if there are any."""
+        if not ITEM_ID.fullmatch(direction_id):
+            raise KeyError(direction_id)
+        self.refresh()
+        return _read(self.checkout / "Directions" / direction_id / "Scratchpad.md")
+
     def goal_scratchpad(self, goal_id: str) -> str | None:
         """The writers' notes for each other about one goal, if there are any."""
         if not ITEM_ID.fullmatch(goal_id):
