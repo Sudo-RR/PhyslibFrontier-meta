@@ -62,7 +62,7 @@ Where the goal fixes units, signs, normalisations, or which existing Physlib def
 - describes Lean that doesn't exist;
 - holds anything other than evidence: a status section, plans or next steps, what was tried, surveys of the literature, ideas, or an explanation of why the goal can't be stated yet. All of that belongs in `Scratchpad.md`.
 
-A change that edits only Markdown must be updating `Basic.md` to describe Lean that already exists, for example declarations in the library that concretely give the answer; a change whose Markdown adds no such description fails this page. The `clean-up-evidence` task is the exception: it moves what isn't evidence out of `Basic.md` into the scratchpad, and corrects claims to match the Lean, without adding new ones.
+A change that edits only Markdown must be updating `Basic.md` to describe Lean that already exists, for example declarations in the library that concretely give the answer; a change whose Markdown adds no such description fails this page. The `clean-up` task is the exception: when it cleans up a goal's evidence, it moves what isn't evidence out of `Basic.md` into the scratchpad, and corrects claims to match the Lean, without adding new ones.
 
 <a id="scratchpad"></a>
 

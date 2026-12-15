@@ -10,8 +10,8 @@ example to give the answer from Lean already in the library. Whether the
 Basic.md describes only Lean that exists is for the code review (the Evidence
 handbook). A change that only edits scratchpads fails.
 
-The `clean-up-evidence` task, which moves what isn't evidence out of Basic.md
-into the scratchpad, may change only Markdown. Changes that touch any other
+The `clean-up` task, which also moves what isn't evidence out of a goal's
+Basic.md into its scratchpad, may change only Markdown. Changes that touch any other
 kind of file, such as Lean or `references.bib`, aren't affected.
 """
 
@@ -28,7 +28,7 @@ SCRATCHPAD = re.compile(r"Goals/([^/]+)/Scratchpad\.md")
 
 def problems() -> list[tuple[str, int, str]]:
     files = changed_files()
-    if not files or not all(path.endswith(".md") for path in files) or task() == "clean-up-evidence":
+    if not files or not all(path.endswith(".md") for path in files) or task() == "clean-up":
         return []
     updated = {match[1] for path in files if (match := BASIC.fullmatch(path))}
     found = []
