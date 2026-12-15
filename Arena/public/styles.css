@@ -892,3 +892,6 @@ details[open] > .site-disclosure > .site-chevron { transform: rotate(90deg); }
 .goal-discussion .direction-list { margin: 0 0 12px; padding: 0; }
 .goal-discussion .direction-list:empty::before { content: "No comments yet."; color: var(--muted); font-size: .875rem; }
 .goal-discussion .direction-compose textarea { width: 100%; }
+/* On the Goals list, the comment count opens a row in place; the title opens the entry's page. */
+.goal-comments-toggle { padding: 0; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.goal-comments-toggle:is(:hover, :focus-visible) { color: var(--foreground); text-decoration: underline; }

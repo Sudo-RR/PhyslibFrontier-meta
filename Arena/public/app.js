@@ -386,23 +386,42 @@ function goalRow({ kind, item, title, href, more, credit, summary, tags, status,
   // The title opens the entry in place: all of its text, and a way on to the rest.
   const details = node.querySelector(".goal-details");
   const more_ = node.querySelector(".goal-more");
-  const count = element("span", "");
-  const showCount = (n) => { count.textContent = `${n} comment${n === 1 ? "" : "s"}`; };
+  // The comment count opens the row in place, for its discussion; the title opens the entry's own page.
+  const count = element("button", "", "text-button goal-comments-toggle");
+  count.type = "button";
+  count.setAttribute("aria-expanded", "false");
+  let comments = 0;
+  const showCount = (n) => {
+    comments = n;
+    count.textContent = `${n} comment${n === 1 ? "" : "s"} ${node.classList.contains("goal-open") ? "▴" : "▾"}`;
+  };
   const loadComments = discussion(node.querySelector(".directions"), item, showCount);
-  const toggle = element("button", title, "goal-title");
-  toggle.type = "button";
-  toggle.setAttribute("aria-expanded", "false");
-  toggle.addEventListener("click", () => {
-    const open = node.classList.toggle("goal-open");
-    toggle.setAttribute("aria-expanded", String(open));
+  const setOpen = (open) => {
+    node.classList.toggle("goal-open", open);
+    for (const control of node.querySelectorAll("[aria-expanded]")) control.setAttribute("aria-expanded", String(open));
     details.hidden = !open;
+    showCount(comments);
     if (open) loadComments().catch((error) => notice(error.message));
-  });
+  };
+  count.addEventListener("click", () => setOpen(!node.classList.contains("goal-open")));
+  let toggle;
+  if (href) {
+    toggle = element("a", title, "goal-title");
+    toggle.href = href;
+  } else {                                  // a direction has no page of its own: its title opens the row
+    toggle = element("button", title, "goal-title");
+    toggle.type = "button";
+    toggle.setAttribute("aria-expanded", "false");
+    toggle.addEventListener("click", () => setOpen(!node.classList.contains("goal-open")));
+  }
   // Who proposed it and when sit beside the title, so the chips below keep to one line.
   node.querySelector("h3").append(toggle, ...activity.map((fact) => element("span", fact, "goal-byline")));
   if (more) {
     const heading = element("header", undefined, "discussion-heading");
-    heading.append(element("h4", more.heading), link(`${more.label} →`, href || more.href));
+    const target = href || more.href;
+    const open = target.startsWith("#") ? element("a", `${more.label} →`) : link(`${more.label} →`, target);
+    if (target.startsWith("#")) open.href = target;
+    heading.append(element("h4", more.heading), open);
     more_.append(heading);
     if (more.text) more_.append(element("p", more.text));
   }
@@ -508,7 +527,7 @@ async function showGoals(only) {
       return { item: `goal/${goal.id}`, title: goal.title, href: `#goal/${goal.id}`, summary: chosen.summary, reference: chosen.reference, credit,
                tags: [...chosen.tags, ...(evidence.length ? evidence : ["no evidence yet"])],
                status: "Merged", statusKey: "merged", activity: creditFacts(credit),
-               more: { heading: "Evidence", label: "View the question and its evidence",
+               more: { heading: "Evidence", label: "Open the goal's page",
                        text: evidence.length ? `Evidence so far: ${evidence.join(", ")}` : "No evidence yet" } };
     }),
     direction: directions.directions.map((direction) => {
@@ -526,7 +545,7 @@ async function showGoals(only) {
       // Everything listed here is in PhyslibFrontier: the change that added it was merged.
       status: "Merged", statusKey: "merged",
       activity: [paperByline(paper)],
-      more: { heading: "Results", label: "View the paper and its results",
+      more: { heading: "Results", label: "Open the paper's page",
               text: paper.links ? relationCounts(paper.relations) : "no results linked yet" },
     })),
   };
