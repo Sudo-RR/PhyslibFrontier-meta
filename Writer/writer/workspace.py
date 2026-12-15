@@ -130,8 +130,8 @@ class Workspace:
         finally:
             self.git("reset", "-q")
 
-    def prepare_ci_input(self, base: str, dest: Path) -> None:
-        """What the reviewer gives the CI scripts: the changed files, and a copy of the code."""
+    def prepare_ci_input(self, base: str, dest: Path, task_id: str) -> None:
+        """What the reviewer gives the CI scripts: the changed files, the task, and a copy of the code."""
         if dest.exists():
             shutil.rmtree(dest)
         source = dest / "source"
@@ -146,6 +146,7 @@ class Workspace:
             shutil.copy2(src, target, follow_symlinks=False)
         changed, _ = self.changes(base)
         (dest / "changed-files.txt").write_text("".join(f"{path}\n" for path in changed))
+        (dest / "task.txt").write_text(f"{task_id}\n")
 
     # ------------------------------------------------------------ uploading
 

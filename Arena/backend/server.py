@@ -210,7 +210,8 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
                 goal = next((g for g in core.goals() if g.id == match[1]), None)
                 if goal is None:
                     return self.json(HTTPStatus.NOT_FOUND, {"error": "No such goal."})
-                return self.json(HTTPStatus.OK, {**goal.public(), "files": core.goal_evidence(goal.id)})
+                return self.json(HTTPStatus.OK, {**goal.public(), "files": core.goal_evidence(goal.id),
+                                                 "scratchpad": core.goal_scratchpad(goal.id)})
             if path == "/api/votes":
                 return self.json(HTTPStatus.OK, {"votes": votes.scores(), "comments": votes.comment_counts(),
                                                  "folders": votes.folders(),
@@ -359,7 +360,8 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
                     raise KeyError(item_id)
                 other = "direction" if kind == "goal" else "goal"
                 path = f"Goals/{item_id}/Goal.md" if kind == "goal" else f"Directions/{item_id}.md"
-                every = core.files_under(f"Goals/{item_id}") if kind == "goal" else [path]
+                every = (core.files_under(f"Goals/{item_id}") if kind == "goal"
+                         else [path, *core.files_under(f"Directions/{item_id}")])   # with its Scratchpad.md
                 names = f"{kind.capitalize()}: {item_id}"
                 if action == "edit":
                     text = clean_text(payload.get("text"), MODERATED_FILE_LIMIT, "text") + "\n"

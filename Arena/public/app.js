@@ -529,6 +529,10 @@ async function showGoal(id) {
     return block;
   }));
   if (!files.length) evidence.append(element("p", "No evidence yet: no writer has added any.", "muted"));
+  const scratchpad = $("#goal-scratchpad");
+  scratchpad.replaceChildren(renderMarkdown(goal.scratchpad || "", `${goal.url}/`));
+  typeset(scratchpad);
+  $("#goal-scratchpad-box").hidden = !goal.scratchpad;
 }
 
 const RELATION_CLASS = {

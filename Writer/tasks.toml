@@ -29,15 +29,15 @@ prompt = "Tasks/Bump/Prompt.md"
 
 [writer-task.goal]
 name = "Make progress towards one goal"
-description = "Takes a goal from ./Goals/<id>/Goal.md and makes one step of progress on it: adding results to the library, stating the goal in Lean, proving it, or writing the evidence for physicists in ./Goals/<id>/Evidence/. The goal's own Goal.md is never changed."
-permissions = ["PhyslibFrontier.lean", "./PhyslibFrontier/*.lean", "./Goals/<specific-goal>/Evidence/Basic.md", "./Goals/<specific-goal>/Evidence/Challenge.lean", "./Goals/<specific-goal>/Evidence/Solution.lean"]
+description = "Takes a goal from ./Goals/<id>/Goal.md and makes one step of progress on it in Lean: building up the theory around it in the library, stating the goal in Lean, or proving it, with the evidence for physicists in ./Goals/<id>/Evidence/ describing that Lean. Notes for other writers go in ./Goals/<id>/Scratchpad.md. The goal's own Goal.md is never changed."
+permissions = ["PhyslibFrontier.lean", "./PhyslibFrontier/*.lean", "./Goals/<specific-goal>/Evidence/Basic.md", "./Goals/<specific-goal>/Evidence/Challenge.lean", "./Goals/<specific-goal>/Evidence/Solution.lean", "./Goals/<specific-goal>/Scratchpad.md"]
 prompt = "Tasks/Goal/Prompt.md"
 works_on = "goal"
 
 [writer-task.direction]
 name = "Apply one direction"
-description = "Takes a direction from ./Directions/<id>.md and brings the library in line with it: one coherent step that makes ./PhyslibFrontier follow that direction more closely. The direction itself is never changed."
-permissions = ["PhyslibFrontier.lean", "./PhyslibFrontier/*.lean", "docs/references.bib"]
+description = "Takes a direction from ./Directions/<id>.md and brings the library in line with it: one coherent step that makes ./PhyslibFrontier follow that direction more closely. Notes for other writers go in ./Directions/<id>/Scratchpad.md. The direction itself is never changed."
+permissions = ["PhyslibFrontier.lean", "./PhyslibFrontier/*.lean", "docs/references.bib", "./Directions/<specific-direction>/Scratchpad.md"]
 prompt = "Tasks/Direction/Prompt.md"
 works_on = "direction"
 
@@ -47,6 +47,13 @@ prompt = "Tasks/Paper/Prompt.md"
 description = "Takes a paper from ./Papers/<arXiv id>/ and links its results to declarations in ./PhyslibFrontier, in ./Papers/<arXiv id>/links.jsonl (Literature Links format, one annotation per line), adding to the library where a result isn't there yet. The paper's _defaults.json is never changed."
 permissions = ["PhyslibFrontier.lean", "./PhyslibFrontier/*.lean", "docs/references.bib", "./Papers/<specific-paper>/links.jsonl"]
 works_on = "paper"
+
+[writer-task.clean-up-evidence]
+name = "Clean up a goal's evidence"
+description = "Takes a goal and cleans up its ./Goals/<id>/Evidence/Basic.md, so that it is strictly evidence: what the goal's Lean and the library show. Anything else in it (plans, status, surveys, ideas) moves to ./Goals/<id>/Scratchpad.md, and claims the Lean doesn't support are corrected or removed."
+permissions = ["./Goals/<specific-goal>/Evidence/Basic.md", "./Goals/<specific-goal>/Scratchpad.md"]
+prompt = "Tasks/CleanUpEvidence/Prompt.md"
+works_on = "goal"
 
 [writer-task.attribution]
 name = "To help ensure that work done is properly attributed."
@@ -100,8 +107,8 @@ arena_action = "remove"
 
 [writer-task.remove-direction]
 name = "Remove a direction on PhyslibArena"
-description = "Deletes ./Directions/<id>.md: a maintainer removed the direction on PhyslibArena."
-permissions = ["./Directions/<specific-direction>.md"]
+description = "Deletes ./Directions/<id>.md and the direction's scratchpad: a maintainer removed the direction on PhyslibArena."
+permissions = ["./Directions/<specific-direction>.md", "./Directions/<specific-direction>/*"]
 made_by = "arena"
 arena_action = "remove"
 
@@ -122,6 +129,6 @@ arena_action = "move"
 [writer-task.direction-to-goal]
 name = "Make a direction a goal on PhyslibArena"
 description = "Moves a direction's text from ./Directions/<id>.md to ./Goals/<id>/Goal.md: a maintainer decided on PhyslibArena that it is a question, not general guidance."
-permissions = ["./Directions/<specific-direction>.md", "./Goals/<specific-goal>/Goal.md"]
+permissions = ["./Directions/<specific-direction>.md", "./Directions/<specific-direction>/*", "./Goals/<specific-goal>/Goal.md"]
 made_by = "arena"
 arena_action = "move"

@@ -96,6 +96,12 @@ def goals_in(workspace: Workspace, rev: str) -> dict[str, tuple[str, bool]]:
     return found
 
 
+def goals_with_evidence(workspace: Workspace, rev: str) -> list[str]:
+    """The goals that have an Evidence/Basic.md, for the clean-up-evidence task."""
+    return [goal_id for goal_id in goals_in(workspace, rev)
+            if workspace.committed_file(rev, f"Goals/{goal_id}/Evidence/Basic.md") is not None]
+
+
 def directions_in(workspace: Workspace, rev: str) -> dict[str, str]:
     """Every direction's text, by ID."""
     found = {}
@@ -332,13 +338,15 @@ submit. Your title and description describe the whole change as it now stands.""
 # The tasks `work` chooses from, and how often: goals first, then papers and
 # directions, with the occasional tidy-up. A task is left out when there is
 # nothing for it to work on. (Bumping versions is left to people.)
-AUTO_TASKS = {"goal": 4, "paper": 2, "direction": 2, "clean-up": 1, "attribution": 1}
+AUTO_TASKS = {"goal": 4, "paper": 2, "direction": 2, "clean-up": 1, "clean-up-evidence": 1, "attribution": 1}
 
 
 def pick_task(workspace: Workspace, rev: str, directions: dict, tasks: dict) -> str:
     weights = dict(AUTO_TASKS)
     if not any(not solved for _, solved in goals_in(workspace, rev).values()):
         weights.pop("goal")
+    if not goals_with_evidence(workspace, rev):
+        weights.pop("clean-up-evidence")
     if not papers_in(workspace, rev):
         weights.pop("paper")
     if not directions:
@@ -481,7 +489,11 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
     votes = arena_votes(cfg) if works_on and not (args.goal or args.direction or args.paper) else {}
     if works_on == "goal":
         found = goals_in(workspace, main_rev)
-        goal_id = args.goal or choose([g for g, (_, solved) in found.items() if not solved], "open goal", "goal", votes)
+        if task_id == "clean-up-evidence":
+            goal_id = args.goal or choose(goals_with_evidence(workspace, main_rev), "goal with evidence", "goal", votes)
+        else:
+            goal_id = args.goal or choose([g for g, (_, solved) in found.items() if not solved], "open goal",
+                                          "goal", votes)
         if goal_id not in found:
             raise SystemExit(f"There is no goal `{goal_id}` (no Goals/{goal_id}/Goal.md). See ./Writer/write goals.")
         goal = (goal_id, workspace.committed_file(main_rev, f"Goals/{goal_id}/Goal.md"))
@@ -518,7 +530,7 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
         raise SystemExit(f"The project's dependency files aren't allowed: {error}") from None
 
     def check() -> str:
-        workspace.prepare_ci_input(base, DATA / "ci-input")
+        workspace.prepare_ci_input(base, DATA / "ci-input", task_id)
         passed, report = ci_report(sandbox.run_ci(reviewer_cfg["ci"]["build_command"], DATA / "ci-input"))
         return ("All checks passed.\n\n" if passed else "Some checks failed.\n\n") + report
 
@@ -529,8 +541,14 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
         log(f"Note: the task's prompt file {task['prompt']} doesn't exist; using its description only.")
     if revision:
         task_prompt += "\n\n" + (WRITER / "Tasks" / "Revise" / "Prompt.md").read_text()
+    # The writers' notes for each other: the goal's or direction's Scratchpad.md, as it is on main.
+    scratchpad = None
+    if goal or direction:
+        path = f"Goals/{goal[0]}/Scratchpad.md" if goal else f"Directions/{direction[0]}/Scratchpad.md"
+        scratchpad = (path, workspace.committed_file(main_rev, path))
     handbooks = handbook.for_task(reviewer_cfg["code_review"], DATA, works_on, log)
-    system = system_prompt(task_id, task, task_prompt, goal, direction, directions, handbooks, paper, feedback)
+    system = system_prompt(task_id, task, task_prompt, goal, direction, directions, handbooks, paper, feedback,
+                           scratchpad)
 
     def commit_message(title: str, description: str) -> str:
         message = f"{title}\n\n{description}\n\nTask: {task_id}"
@@ -602,7 +620,7 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
     while True:
         attempt += 1
         system = system_prompt(task_id, task, current_prompt, goal, direction, directions, handbooks, paper,
-                               current_feedback)
+                               current_feedback, scratchpad)
         ctx.submission = None
         reviews["rounds"] = 0
         log(f"Starting the agent on task `{task_id}`.\n" if attempt == 1 else

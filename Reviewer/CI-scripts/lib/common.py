@@ -4,6 +4,7 @@ The reviewer gives every CI script, read-only:
 
 - `/ci-input/changed-files.txt`: the files the change adds or modifies, one per line.
 - `/ci-input/source/`: the change's code, exactly as committed.
+- `/ci-input/task.txt`: the task the change names on its `Task:` line, if any.
 
 The scripts lint the files in `/ci-input/source/`, not in `/work`, because
 the build runs the change's code and could have modified `/work`.
@@ -20,6 +21,7 @@ from pathlib import Path
 
 SOURCE = Path(os.environ.get("CI_SOURCE", "/ci-input/source"))
 CHANGED_FILES = Path(os.environ.get("CI_CHANGED_FILES", "/ci-input/changed-files.txt"))
+TASK = Path(os.environ.get("CI_TASK", "/ci-input/task.txt"))
 
 LIBRARY = "PhyslibFrontier"
 ROOT_FILE = f"{LIBRARY}.lean"
@@ -30,6 +32,14 @@ RED, YELLOW, GREEN, BOLD, RESET = "\x1b[31m", "\x1b[33m", "\x1b[32m", "\x1b[1m",
 def changed_files() -> list[str]:
     """The files the change adds or modifies, relative to the root of the project."""
     return [line for line in CHANGED_FILES.read_text().splitlines() if line.strip()]
+
+
+def task() -> str:
+    """The task the change names, or "" if none is given."""
+    try:
+        return TASK.read_text().strip()
+    except OSError:
+        return ""
 
 
 def changed_lean_files() -> list[str]:

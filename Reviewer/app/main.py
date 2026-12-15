@@ -324,7 +324,7 @@ class Reviewer:
         # 3. CI: the first time any of the change's code runs, in the sandbox.
         try:
             self.repo.export(rev, CHECKOUT)
-            self.repo.write_ci_input(rev)
+            self.repo.write_ci_input(rev, task_id)
         except tarfile.FilterError as error:
             labels["Verified"] = votes["verified_fail"]
             self._finish(change, rev, labels, "\n\n".join(
