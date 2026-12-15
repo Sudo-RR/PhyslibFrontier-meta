@@ -259,8 +259,10 @@ def check_dependency_files(files: dict[str, str], deps: dict) -> None:
             raise DependencyError(f"Package `{name}` in `lake-manifest.json` isn't from an allowed source.")
 
 
-def dependency_key(files: dict[str, str]) -> str:
-    digest = hashlib.sha256()
+def dependency_key(files: dict[str, str], command: list[str]) -> str:
+    """Names one set of downloaded dependencies: the three dependency files, and the command that
+    downloads them, so a new command (fetching another library, say) downloads afresh."""
+    digest = hashlib.sha256(json.dumps(command).encode() + b"\0")
     for name in sorted(files):
         digest.update(name.encode() + b"\0" + files[name].encode() + b"\0")
     return digest.hexdigest()[:16]

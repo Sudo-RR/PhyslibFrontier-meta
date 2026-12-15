@@ -323,13 +323,13 @@ class Reviewer:
             files = dependency_files(self.repo, rev, self.cfg["dependencies"])
             # A dependency set seen before was checked then; a new one is
             # checked against GitHub before anything is downloaded.
-            if dependency_key(files) not in self.state.data["dependencies"]:
+            if dependency_key(files, self.cfg["dependencies"]["command"]) not in self.state.data["dependencies"]:
                 check_revisions_upstream(files["lake-manifest.json"])
         except DependencyError as error:
             labels["Verified"] = votes["verified_fail"]
             self._finish(change, rev, labels, "\n\n".join([*parts, f"CI: failed. {error}"]), {})
             return
-        key = dependency_key(files)
+        key = dependency_key(files, self.cfg["dependencies"]["command"])
         deps_volume, failed = self.sandbox.dependencies(key, files, self.state.data["dependencies"],
                                                         log_dir / "dependencies.log")
         if failed:

@@ -14,13 +14,13 @@ Go through the checklist's levels for every definition and lemma in the part you
 
 1. **Subject area.** Is it physics, and mainstream physics?
 2. **Organisation.** Could someone find it from the file structure alone? Does it fit its file and section? Does each file's name say what it contains?
-3. **Content.** Is it a rewrite of something already in Mathlib or Physlib? Does it use Physlib's physical constants and units rather than its own? Is it generally useful and reusable? Are its hypotheses minimal and necessary? Are there general identities buried in `have` statements that should be lemmas of their own?
+3. **Content.** Is it a rewrite of something already in Mathlib, Physlib or PhyslibAlpha? Does it use Physlib's physical constants and units rather than its own? Is it generally useful and reusable? Are its hypotheses minimal and necessary? Are there general identities buried in `have` statements that should be lemmas of their own?
 4. **Naming and documentation.** Mathlib and Physlib naming conventions, correct namespaces, and documentation that helps rather than pads.
 5. **Neatness.** Clean, readable code, with no blank lines in proofs.
 
 ### What to do with each thing that falls short
 
-- **Already in Mathlib or Physlib:** delete PhyslibFrontier's version and use the upstream one everywhere. Search first, for example `grep -rn "name" .lake/packages/Physlib/Physlib .lake/packages/mathlib/Mathlib`, and make sure the upstream result really says the same thing.
+- **Already in Mathlib, Physlib or PhyslibAlpha:** delete PhyslibFrontier's version and use the upstream one everywhere. Search first, for example `grep -rn "name" .lake/packages/Physlib/Physlib .lake/packages/Physlib/PhyslibAlpha .lake/packages/mathlib/Mathlib`, and make sure the upstream result really says the same thing.
 - **Wrong abstraction, wrong use of type theory, too specific to be reusable, or not mainstream physics:** rewrite it properly if you can do that well in this change. Generalise it, restate it with the right types, drop unneeded hypotheses. Otherwise delete it.
 - **Wrong:** a definition that doesn't capture the physics it claims to, or a statement that doesn't say what its name and docstring say. Fix it if the fix is clear, otherwise delete it.
 - **In the wrong place, or badly named:** move or rename it, and update every use.
