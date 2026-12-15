@@ -139,6 +139,11 @@ class Core:
         return (f"{self.public_url}plugins/gitiles/{urllib.parse.quote(self.project)}/+/"
                 f"refs/heads/{self.branch}/{path}")
 
+    def history_url(self, path: str) -> str:
+        """The list of commits that changed a path on the main branch, on the Core server."""
+        return (f"{self.public_url}plugins/gitiles/{urllib.parse.quote(self.project)}/+log/"
+                f"refs/heads/{self.branch}/{path}")
+
     def goals(self) -> list[Item]:
         self.refresh()
         items = []

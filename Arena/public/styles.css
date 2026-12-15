@@ -798,3 +798,107 @@ details[open] > .site-disclosure > .site-chevron { transform: rotate(90deg); }
 .lean-attribute { color: var(--lean-attribute); }
 .lean-operator { color: var(--lean-operator); }
 .lean-sorry { color: var(--lean-sorry); font-weight: 700; text-decoration: underline wavy; text-underline-offset: 3px; }
+
+/* A goal's page: a header with its actions, then the question, the evidence and the scratchpad,
+   with progress and recent work beside them. Panels look like the Goals page's side panels. */
+.goal-back { margin: 0 0 14px; }
+.goal-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 28px;
+  margin: 0 0 18px; padding: 0 0 20px; border-bottom: 1px solid var(--border); }
+.goal-head-text { flex: 1 1 520px; min-width: 0; }
+.goal-eyebrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px; }
+.goal-eyebrow .filter-chip { padding: 4px 8px; font-size: 11px; }
+.goal-progress { padding: 4px 9px; border: 1px solid var(--progress); border-radius: 999px; color: var(--progress);
+  font-size: 11px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; }
+.progress-solved { --progress: var(--status-teal); }
+.progress-stated { --progress: var(--status-blue); }
+.progress-evidence { --progress: var(--status-yellow-edge); }
+.progress-open { --progress: var(--muted); }
+.goal-credit { margin: 6px 0 10px; }
+.goal-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.goal-tags:empty { display: none; }
+.goal-tags .filter-chip { padding: 4px 8px; font-size: 11px; }
+.goal-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.goal-actions .moderate-link { margin-left: 4px; }
+
+.goal-work-box { margin: 0 0 20px; padding: 14px 16px; border: 1px solid color-mix(in srgb, var(--status-blue) 45%, transparent);
+  border-radius: var(--radius); background: color-mix(in srgb, var(--status-blue) 7%, var(--background)); }
+.goal-work-box p { margin: 0 0 10px; }
+.goal-work-box p:last-child { margin: 10px 0 0; }
+.command-copy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.command-copy code { flex: 1 1 280px; min-width: 0; padding: 9px 12px; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--surface-secondary); font-family: var(--mono); font-size: .875rem; overflow-wrap: anywhere; }
+
+.goal-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
+.goal-main, .goal-aside { display: grid; gap: 20px; min-width: 0; }
+.goal-panel { border: 1px solid var(--border); background: var(--surface); }
+.goal-panel > h2, .goal-panel > summary { display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+  margin: 0; padding: 10px 16px; border-bottom: 1px solid var(--border); background: var(--surface-secondary);
+  font-size: .9375rem; font-weight: 640; letter-spacing: -.015em; }
+.goal-panel > h2 a { color: var(--accent); font-size: .75rem; font-weight: 400; letter-spacing: 0; text-decoration: none; }
+.goal-panel > h2 a:hover { text-decoration: underline; }
+.goal-panel-body { padding: 16px 18px; min-width: 0; }
+.goal-question { font-size: 1rem; }
+.goal-question > :last-child { margin-bottom: 0; }
+.goal-reference { margin: 12px 0 0; font-size: .875rem; overflow-wrap: anywhere; }
+
+.evidence-tabs { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--border); background: var(--surface); }
+.evidence-tab { display: inline-flex; align-items: center; gap: 7px; padding: 10px 16px; border: 0; border-bottom: 2px solid transparent;
+  background: none; color: var(--muted); font: 500 .875rem/1.2 var(--mono); cursor: pointer; }
+.evidence-tab:hover { color: var(--foreground); }
+.evidence-tab[aria-selected="true"] { border-bottom-color: var(--accent); color: var(--foreground); }
+.evidence-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--status-teal); }
+.evidence-tab.absent .evidence-dot { background: none; box-shadow: inset 0 0 0 1.5px var(--muted); }
+.evidence-absent { font: 400 11px/1 var(--font-sans); color: var(--muted); }
+.goal-panel .lean-code { margin: 0; }
+.evidence-missing { margin: 0; }
+
+.goal-scratchpad > summary { cursor: pointer; list-style: none; }
+.goal-scratchpad > summary::-webkit-details-marker { display: none; }
+.goal-scratchpad > summary span:first-child::before { content: "▸ "; color: var(--muted); }
+.goal-scratchpad[open] > summary span:first-child::before { content: "▾ "; }
+.goal-scratchpad:not([open]) > summary { border-bottom: 0; }
+
+.goal-steps { margin: 0; padding: 8px 16px 12px; list-style: none; }
+.goal-steps li { display: grid; grid-template-columns: 22px 1fr auto; align-items: center; gap: 8px; padding: 7px 0;
+  border-bottom: 1px solid var(--border); font-size: .875rem; }
+.goal-steps li code { color: var(--muted); font: 11px var(--mono); }
+.goal-step-mark { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--muted); font-size: 11px; color: var(--status-ink); }
+.goal-steps li.done .goal-step-mark { background: var(--status-teal); box-shadow: none; }
+.goal-steps li.todo { color: var(--muted); }
+.goal-steps li.goal-steps-note { display: block; border-bottom: 0; padding: 10px 0 0; color: var(--muted); font-size: .8rem; }
+.goal-changes { margin: 0; padding: 4px 16px 10px; list-style: none; }
+.goal-changes > li { padding: 10px 0; border-bottom: 1px solid var(--border); font-size: .875rem; }
+.goal-changes > li:last-child { border-bottom: 0; }
+.goal-change-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 8px; }
+.goal-change-head .pill { order: 0; }
+.goal-change-head a { overflow-wrap: anywhere; }
+.goal-changes .activity-meta { margin: 4px 0 0; }
+
+@media (max-width: 900px) {
+  .goal-layout { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .goal-actions .button { flex: 1 1 auto; text-align: center; }
+  .goal-panel-body { padding: 14px; }
+  .evidence-tab { padding: 10px 12px; }
+}
+/* Nothing in a goal's panels widens the page: wide equations, tables and code scroll in place. */
+.goal-panel { min-width: 0; overflow: hidden; }
+.goal-panel .katex-display { overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+.goal-panel .md-table { display: block; overflow-x: auto; }
+.goal-panel .md code { overflow-wrap: anywhere; }
+.panel-toggle { margin-left: auto; font-size: .8rem; font-weight: 500; }
+.goal-discussion .direction-list { margin: 0 0 12px; padding: 0; }
+.goal-discussion .direction-list:empty::before { content: "No comments yet."; color: var(--muted); font-size: .875rem; }
+.goal-discussion .direction-compose textarea { width: 100%; }
+/* On the Goals list, the comment count opens a row in place; the title opens the entry's page. */
+.goal-comments-toggle { padding: 0; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.goal-comments-toggle:is(:hover, :focus-visible) { color: var(--foreground); text-decoration: underline; }
+/* The goal page's panel headers in Physlib's brand blue, the lighter blue of its links and wordmark. */
+.goal-panel > h2, .goal-panel > summary { border-bottom-color: var(--brand-blue); background: var(--brand-blue); color: #fff; }
+.goal-panel > h2 a, .goal-panel > h2 .panel-toggle, .goal-panel > h2 .muted { color: #fff; }
+.goal-panel > h2 .muted { opacity: .8; }
+.goal-panel > h2 .panel-toggle:is(:hover, :focus-visible) { text-decoration: underline; }
+.goal-scratchpad > summary span:first-child::before { color: #fff; }
+.goal-scratchpad > summary .muted { color: #fff; opacity: .8; }

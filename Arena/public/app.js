@@ -72,7 +72,13 @@ function typeset(...nodes) {
     // One text node per paragraph: KaTeX leaves everything after an unclosed delimiter as
     // text, so a stray $ then only affects its own paragraph. "\\(" is Markdown's escape
     // of "\(", which is what the author meant (but "\\[" stays: it is LaTeX's line break).
-    for (const text of [...node.childNodes].filter((child) => child.nodeType === Node.TEXT_NODE)) {
+    // Every text node, in paragraphs and lists too, but not in code.
+    const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT,
+      { acceptNode: (text) => (text.parentElement.closest("code, pre.lean-code") ? NodeFilter.FILTER_REJECT
+                                                                                 : NodeFilter.FILTER_ACCEPT) });
+    const texts = [];
+    while (walker.nextNode()) texts.push(walker.currentNode);
+    for (const text of texts) {
       text.replaceWith(...text.data.replace(/\\\\([()])/g, "\\$1").split(/(?<=\n[ \t]*\n)/));
     }
     try {
@@ -88,12 +94,14 @@ function emptyNode(text) {
 
 // The repository files start with "# Title" and end with a credit line
 // after "---". Split them into the description and the credit, with the
-// credit's Markdown links reduced to their text.
+// credit's Markdown links reduced to their text. Only who proposed it, and
+// when, is shown: not which maintainer approved it.
 function parts(text) {
   const withoutTitle = text.replace(/^# .*\n+/, "");
   const cut = withoutTitle.lastIndexOf("\n---\n");
   if (cut < 0) return { body: withoutTitle.trim(), credit: "" };
-  const credit = withoutTitle.slice(cut + 5).trim().replace(/\[([^\]]*)\]\([^)]*\)/g, "$1");
+  const credit = withoutTitle.slice(cut + 5).trim().replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\s*Approved by @[\w-]+\.?/g, "").trim();
   return { body: withoutTitle.slice(0, cut).trim(), credit };
 }
 
@@ -179,6 +187,38 @@ async function moderate(action, extra = {}) {
   }
 }
 
+// A goal's Description and Evidence panels can be hidden. Each choice is remembered in this
+// browser, for every goal.
+for (const button of document.querySelectorAll(".panel-toggle[data-panel]")) {
+  const panel = document.getElementById(button.dataset.panel);
+  const key = `arena.hidden.${button.dataset.panel}`;
+  const show = (shown) => {
+    panel.hidden = !shown;
+    button.textContent = shown ? "Hide" : "Show";
+    button.setAttribute("aria-expanded", String(shown));
+  };
+  try { show(localStorage.getItem(key) !== "1"); } catch { show(true); }
+  button.addEventListener("click", () => {
+    const shown = panel.hidden;
+    show(shown);
+    try { localStorage.setItem(key, shown ? "0" : "1"); } catch { /* not remembered */ }
+  });
+}
+$("#goal-work").addEventListener("click", () => {
+  const box = $("#goal-work-box");
+  box.hidden = !box.hidden;
+  $("#goal-work").setAttribute("aria-expanded", String(!box.hidden));
+});
+$("#goal-work-copy").addEventListener("click", async () => {
+  const button = $("#goal-work-copy");
+  try {
+    await navigator.clipboard.writeText($("#goal-work-command").textContent);
+    button.textContent = "Copied";
+  } catch {
+    button.textContent = "Select and copy it";
+  }
+  setTimeout(() => { button.textContent = "Copy"; }, 2000);
+});
 $("#moderate-save").addEventListener("click", () => moderate("edit", { text: $("#moderate-text").value }));
 $("#moderate-move").addEventListener("click", () => moderate("move"));
 $("#moderate-remove").addEventListener("click", () => {
@@ -231,6 +271,70 @@ function facets(body) {
     return !match;
   });
   return { summary: kept.join("\n").trim(), tags, reference };
+}
+
+// The discussion of an entry: its comments, with a box to add one. `section` holds a `.direction-list`
+// and a `.direction-compose` form; `onCount` hears how many comments there are. Returns the loader.
+function discussion(section, item, onCount = () => {}) {
+  const comments = section.querySelector(".direction-list");
+  const compose = section.querySelector(".direction-compose");
+  const commentNode = (comment) => {
+    const row = element("li", undefined, "direction-row");
+    const body = element("div", undefined, "direction-comment");
+    const byline = element("div", undefined, "comment-byline");
+    const author = element("a", comment.author, "arena-profile site-tag");
+    author.href = `https://github.com/${encodeURIComponent(comment.author)}`;
+    author.target = "_blank";
+    author.rel = "noopener";
+    const when = element("span", undefined, "comment-time-reaction");
+    when.append(element("time", date(comment.created_at)));
+    byline.append(author, when);
+    if (state.user && (state.user.login === comment.author || state.user.maintainer)) {
+      const remove = element("button", "✕", "text-button direction-delete");
+      remove.setAttribute("aria-label", "Remove comment");
+      remove.title = "Remove comment";
+      remove.type = "button";
+      remove.addEventListener("click", async () => {
+        try {
+          await api("/api/comments/delete", { id: comment.id });
+          row.remove();
+          onCount(comments.childElementCount);
+        } catch (error) {
+          notice(error.message);
+        }
+      });
+      row.append(remove);
+    }
+    const text = element("p", comment.text, "direction-text");
+    body.append(byline, text);
+    typeset(text);
+    row.prepend(body);
+    return row;
+  };
+  const load = async () => {
+    const data = await api(`/api/comments?item=${encodeURIComponent(item)}`);
+    comments.replaceChildren(...data.comments.map(commentNode));
+    onCount(data.comments.length);
+  };
+  compose.elements.text.disabled = !state.user;
+  compose.querySelector("[type=submit]").hidden = !state.user;
+  section.querySelector(".sign-in-note").hidden = Boolean(state.user);
+  section.querySelector("[data-sign-in-inline]").onclick = (event) => {
+    event.preventDefault();
+    $("#access-dialog").showModal();
+  };
+  compose.onsubmit = async (event) => {
+    event.preventDefault();
+    try {
+      const { comment } = await api("/api/comments", { item, text: compose.elements.text.value });
+      comments.append(commentNode(comment));
+      onCount(comments.childElementCount);
+      compose.reset();
+    } catch (error) {
+      notice(error.message);
+    }
+  };
+  return load;
 }
 
 function goalRow({ kind, item, title, href, more, credit, summary, tags, status, statusKey, reference, activity = [] }, votes) {
@@ -286,78 +390,42 @@ function goalRow({ kind, item, title, href, more, credit, summary, tags, status,
   // The title opens the entry in place: all of its text, and a way on to the rest.
   const details = node.querySelector(".goal-details");
   const more_ = node.querySelector(".goal-more");
-  const comments = node.querySelector(".direction-list");
-  const compose = node.querySelector(".direction-compose");
-  const count = element("span", "");
-  const showCount = (n) => { count.textContent = `${n} comment${n === 1 ? "" : "s"}`; };
-  const commentNode = (comment) => {
-    const row = element("li", undefined, "direction-row");
-    const body = element("div", undefined, "direction-comment");
-    const byline = element("div", undefined, "comment-byline");
-    const author = element("a", comment.author, "arena-profile site-tag");
-    author.href = `https://github.com/${encodeURIComponent(comment.author)}`;
-    author.target = "_blank";
-    author.rel = "noopener";
-    const when = element("span", undefined, "comment-time-reaction");
-    when.append(element("time", date(comment.created_at)));
-    byline.append(author, when);
-    if (state.user && (state.user.login === comment.author || state.user.maintainer)) {
-      const remove = element("button", "✕", "text-button direction-delete");
-      remove.setAttribute("aria-label", "Remove comment");
-      remove.title = "Remove comment";
-      remove.type = "button";
-      remove.addEventListener("click", async () => {
-        try {
-          await api("/api/comments/delete", { id: comment.id });
-          row.remove();
-          showCount(comments.childElementCount);
-        } catch (error) {
-          notice(error.message);
-        }
-      });
-      row.append(remove);
-    }
-    body.append(byline, element("p", comment.text, "direction-text"));
-    row.prepend(body);
-    return row;
+  // The comment count opens the row in place, for its discussion; the title opens the entry's own page.
+  const count = element("button", "", "text-button goal-comments-toggle");
+  count.type = "button";
+  count.setAttribute("aria-expanded", "false");
+  let comments = 0;
+  const showCount = (n) => {
+    comments = n;
+    count.textContent = `${n} comment${n === 1 ? "" : "s"} ${node.classList.contains("goal-open") ? "▴" : "▾"}`;
   };
-  const loadComments = async () => {
-    const data = await api(`/api/comments?item=${encodeURIComponent(item)}`);
-    comments.replaceChildren(...data.comments.map(commentNode));
-    showCount(data.comments.length);
-  };
-  compose.elements.text.disabled = !state.user;
-  compose.querySelector("[type=submit]").hidden = !state.user;
-  node.querySelector(".sign-in-note").hidden = Boolean(state.user);
-  node.querySelector("[data-sign-in-inline]").addEventListener("click", (event) => {
-    event.preventDefault();
-    $("#access-dialog").showModal();
-  });
-  compose.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    try {
-      const { comment } = await api("/api/comments", { item, text: compose.elements.text.value });
-      comments.append(commentNode(comment));
-      showCount(comments.childElementCount);
-      compose.reset();
-    } catch (error) {
-      notice(error.message);
-    }
-  });
-  const toggle = element("button", title, "goal-title");
-  toggle.type = "button";
-  toggle.setAttribute("aria-expanded", "false");
-  toggle.addEventListener("click", () => {
-    const open = node.classList.toggle("goal-open");
-    toggle.setAttribute("aria-expanded", String(open));
+  const loadComments = discussion(node.querySelector(".directions"), item, showCount);
+  const setOpen = (open) => {
+    node.classList.toggle("goal-open", open);
+    for (const control of node.querySelectorAll("[aria-expanded]")) control.setAttribute("aria-expanded", String(open));
     details.hidden = !open;
+    showCount(comments);
     if (open) loadComments().catch((error) => notice(error.message));
-  });
+  };
+  count.addEventListener("click", () => setOpen(!node.classList.contains("goal-open")));
+  let toggle;
+  if (href) {
+    toggle = element("a", title, "goal-title");
+    toggle.href = href;
+  } else {                                  // a direction has no page of its own: its title opens the row
+    toggle = element("button", title, "goal-title");
+    toggle.type = "button";
+    toggle.setAttribute("aria-expanded", "false");
+    toggle.addEventListener("click", () => setOpen(!node.classList.contains("goal-open")));
+  }
   // Who proposed it and when sit beside the title, so the chips below keep to one line.
   node.querySelector("h3").append(toggle, ...activity.map((fact) => element("span", fact, "goal-byline")));
   if (more) {
     const heading = element("header", undefined, "discussion-heading");
-    heading.append(element("h4", more.heading), link(`${more.label} →`, href || more.href));
+    const target = href || more.href;
+    const open = target.startsWith("#") ? element("a", `${more.label} →`) : link(`${more.label} →`, target);
+    if (target.startsWith("#")) open.href = target;
+    heading.append(element("h4", more.heading), open);
     more_.append(heading);
     if (more.text) more_.append(element("p", more.text));
   }
@@ -463,7 +531,7 @@ async function showGoals(only) {
       return { item: `goal/${goal.id}`, title: goal.title, href: `#goal/${goal.id}`, summary: chosen.summary, reference: chosen.reference, credit,
                tags: [...chosen.tags, ...(evidence.length ? evidence : ["no evidence yet"])],
                status: "Merged", statusKey: "merged", activity: creditFacts(credit),
-               more: { heading: "Evidence", label: "View the question and its evidence",
+               more: { heading: "Evidence", label: "Open the goal's page",
                        text: evidence.length ? `Evidence so far: ${evidence.join(", ")}` : "No evidence yet" } };
     }),
     direction: directions.directions.map((direction) => {
@@ -481,7 +549,7 @@ async function showGoals(only) {
       // Everything listed here is in PhyslibFrontier: the change that added it was merged.
       status: "Merged", statusKey: "merged",
       activity: [paperByline(paper)],
-      more: { heading: "Results", label: "View the paper and its results",
+      more: { heading: "Results", label: "Open the paper's page",
               text: paper.links ? relationCounts(paper.relations) : "no results linked yet" },
     })),
   };
@@ -501,38 +569,111 @@ async function showGoals(only) {
   if (error) notice(error);
 }
 
+// A goal's page: the question, its evidence file by file, how far it has got, the changes made for it,
+// and the writers' scratchpad.
+const EVIDENCE = [
+  { name: "Basic.md", step: "Evidence written", missing: "No evidence is written yet." },
+  { name: "Challenge.lean", step: "Stated in Lean", missing: "The goal isn't stated in Lean yet." },
+  { name: "Solution.lean", step: "Proved in Lean", missing: "The challenge isn't proved yet." },
+];
+
+function goalProgress(files) {
+  if (files["Solution.lean"]) return ["Solved", "solved"];
+  if (files["Challenge.lean"]) return ["Challenge stated", "stated"];
+  if (files["Basic.md"]) return ["Evidence written", "evidence"];
+  return ["Not started", "open"];
+}
+
+function evidenceContent(name, text, base) {
+  if (name.endsWith(".lean")) return leanBlock(text);          // Lean's `$` is function application, not maths
+  const content = element("div", undefined, "md evidence-md");
+  content.append(renderMarkdown(text, base));
+  typeset(content);
+  return content;
+}
+
 async function showGoal(id) {
   const goal = await api(`/api/goals/${encodeURIComponent(id)}`);
   const { body, credit } = parts(goal.text);
+  const { summary, tags, reference } = facets(body);
   $("#goal-title").textContent = goal.title;
   $("#goal-credit").textContent = credit;
-  $("#goal-text").textContent = body;
-  typeset($("#goal-text"));
+  const [progress, progressKey] = goalProgress(goal.files);
+  $("#goal-progress").textContent = progress;
+  $("#goal-progress").className = `goal-progress progress-${progressKey}`;
+  $("#goal-tags").replaceChildren(...tags.map((tag) => element("span", tag, "filter-chip")));
+  const question = $("#goal-text");
+  question.replaceChildren(renderMarkdown(summary, `${goal.url}/`));
+  typeset(question);
+  $("#goal-reference").hidden = !reference;
+  $("#goal-reference").replaceChildren(...(reference ? ["Reference: ", link(reference, reference)] : []));
   $("#goal-source").href = goal.url;
+  $("#goal-history").href = goal.history_url;
   $("#goal-moderate").href = `#moderate/goal/${encodeURIComponent(id)}`;
-  const evidence = $("#goal-evidence");
-  const files = Object.entries(goal.files);
-  evidence.replaceChildren(...files.map(([name, text]) => {
-    const block = element("details", undefined, "file");
-    block.open = name === "Basic.md";
-    let content;
-    if (name.endsWith(".lean")) {
-      content = leanBlock(text);                       // Lean's `$` is function application, not maths
-    } else if (name.endsWith(".md")) {
-      content = element("div", undefined, "md evidence-md");
-      content.append(renderMarkdown(text, `${goal.url}/Evidence/`));
-      typeset(content);
-    } else {
-      content = element("pre", text, "prose");
-    }
-    block.append(element("summary", name), content);
-    return block;
+  $("#goal-work-command").textContent = `physlib-frontier work --goal ${id}`;
+  $("#goal-work-box").hidden = true;
+  $("#goal-work").setAttribute("aria-expanded", "false");
+
+  // Evidence: one tab per file, the first one there is open.
+  const tabs = $("#goal-evidence-tabs");
+  const panel = $("#goal-evidence");
+  const show = (name) => {
+    for (const tab of tabs.children) tab.setAttribute("aria-selected", String(tab.dataset.file === name));
+    const file = EVIDENCE.find((f) => f.name === name);
+    panel.replaceChildren(goal.files[name] ? evidenceContent(name, goal.files[name], `${goal.url}/Evidence/`)
+      : element("p", file.missing, "muted evidence-missing"));
+  };
+  tabs.replaceChildren(...EVIDENCE.map(({ name }) => {
+    const tab = element("button", undefined, `evidence-tab ${goal.files[name] ? "present" : "absent"}`);
+    tab.type = "button";
+    tab.setAttribute("role", "tab");
+    tab.dataset.file = name;
+    tab.append(element("span", "", "evidence-dot"), name);
+    if (!goal.files[name]) tab.append(element("span", "not yet", "evidence-absent"));
+    tab.addEventListener("click", () => show(name));
+    return tab;
   }));
-  if (!files.length) evidence.append(element("p", "No evidence yet: no writer has added any.", "muted"));
+  show((EVIDENCE.find((f) => goal.files[f.name]) || EVIDENCE[0]).name);
+
+  $("#goal-steps").replaceChildren(...EVIDENCE.map(({ name, step }) => {
+    const item = element("li", undefined, goal.files[name] ? "done" : "todo");
+    item.append(element("span", goal.files[name] ? "✓" : "", "goal-step-mark"), element("span", step),
+                element("code", name));
+    return item;
+  }), element("li", "A goal can also be answered from the library alone, with Basic.md naming the results.",
+              "goal-steps-note"));
+
   const scratchpad = $("#goal-scratchpad");
   scratchpad.replaceChildren(renderMarkdown(goal.scratchpad || "", `${goal.url}/`));
   typeset(scratchpad);
   $("#goal-scratchpad-box").hidden = !goal.scratchpad;
+
+  // The discussion: the same comments as on the Goals list.
+  const count = $("#goal-discussion-count");
+  discussion($(".goal-discussion"), `goal/${id}`,
+             (n) => { count.textContent = n ? `${n} comment${n === 1 ? "" : "s"}` : ""; })()
+    .catch((error) => notice(error.message));
+
+  // The changes made for this goal over the last 30 days, newest first.
+  const changes = $("#goal-changes");
+  changes.replaceChildren(element("li", "Loading…", "muted"));
+  try {
+    const data = await api("/api/activity");
+    const mine = data.changes.filter((c) => c.goal === id).sort((a, b) => b.updated - a.updated).slice(0, 8);
+    changes.replaceChildren(...mine.map((c) => {
+      const item = element("li", undefined, "goal-change");
+      const head = element("div", undefined, "goal-change-head");
+      head.append(element("span", c.status_text, `pill status-${c.status}`), link(c.subject, c.url));
+      const meta = element("p", [c.author, c.patch_set > 1 ? `patch set ${c.patch_set}` : null].filter(Boolean)
+        .join(" · ") + " · ", "activity-meta");
+      meta.append(when(c.updated));
+      item.append(head, meta);
+      return item;
+    }));
+    if (!mine.length) changes.append(element("li", "No changes for this goal in the last 30 days.", "muted"));
+  } catch {
+    changes.replaceChildren(element("li", "The changes couldn't be loaded.", "muted"));
+  }
 }
 
 const RELATION_CLASS = {

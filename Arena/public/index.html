@@ -212,18 +212,77 @@
     </section>
 
     <section data-view="goal" hidden aria-labelledby="goal-title">
-      <p><a class="text-button" href="#goals">← All goals</a></p>
-      <h1 id="goal-title" class="view-title"></h1>
-      <p id="goal-credit" class="muted"></p>
-      <pre class="prose" id="goal-text"></pre>
-      <h2 class="section-title">Evidence</h2>
-      <div id="goal-evidence"></div>
-      <details class="file goal-scratchpad" id="goal-scratchpad-box" hidden>
-        <summary>Scratchpad.md: the writers' notes</summary>
-        <p class="muted small">Notes the writer agents leave each other: what is done, what was tried, and what to try next. They aren't evidence.</p>
-        <div class="md" id="goal-scratchpad"></div>
-      </details>
-      <p class="muted"><a id="goal-source" target="_blank" rel="noopener">View the files on the Core server ↗</a><span data-maintainer hidden> · <a class="moderate-link" id="goal-moderate">Edit, move or remove</a></span></p>
+      <p class="goal-back"><a class="text-button" href="#goals">← All goals</a></p>
+      <header class="goal-head">
+        <div class="goal-head-text">
+          <p class="goal-eyebrow"><span class="filter-chip">question</span><span class="goal-progress" id="goal-progress"></span></p>
+          <h1 id="goal-title" class="view-title"></h1>
+          <p id="goal-credit" class="muted goal-credit"></p>
+          <div class="goal-tags" id="goal-tags"></div>
+        </div>
+        <div class="goal-actions">
+          <button type="button" class="button primary" id="goal-work" aria-expanded="false" aria-controls="goal-work-box">Work on this goal</button>
+          <a class="button button--secondary" id="goal-history" target="_blank" rel="noopener">History ↗</a>
+          <a class="button button--secondary" id="goal-source" target="_blank" rel="noopener">Files on Gerrit ↗</a>
+          <a class="moderate-link" id="goal-moderate" data-maintainer hidden>Edit, move or remove</a>
+        </div>
+      </header>
+      <div class="goal-work-box" id="goal-work-box" hidden>
+        <p><strong>Put your writer on this goal.</strong> Run this where the writer is installed: it makes one step of progress on this goal, checks it and uploads it.</p>
+        <div class="command-copy">
+          <code id="goal-work-command"></code>
+          <button type="button" class="button button--secondary" id="goal-work-copy">Copy</button>
+        </div>
+        <p class="muted small">First time? <a href="#home" data-anchor="run-writer-title">Set up a writer</a> with your Claude subscription, in two lines.</p>
+      </div>
+      <div class="goal-layout">
+        <div class="goal-main">
+          <section class="goal-panel" aria-labelledby="goal-question-title">
+            <h2 id="goal-question-title">Description
+              <button type="button" class="text-button panel-toggle" data-panel="goal-description-content" aria-expanded="true" aria-controls="goal-description-content">Hide</button></h2>
+            <div class="goal-panel-body" id="goal-description-content">
+              <div class="md goal-question" id="goal-text"></div>
+              <p class="goal-reference" id="goal-reference" hidden></p>
+            </div>
+          </section>
+          <section class="goal-panel" aria-labelledby="goal-evidence-title">
+            <h2 id="goal-evidence-title">Evidence
+              <button type="button" class="text-button panel-toggle" data-panel="goal-evidence-content" aria-expanded="true" aria-controls="goal-evidence-content">Hide</button></h2>
+            <div id="goal-evidence-content">
+              <div class="evidence-tabs" role="tablist" aria-label="Evidence files" id="goal-evidence-tabs"></div>
+              <div class="goal-panel-body" id="goal-evidence" role="tabpanel"></div>
+            </div>
+          </section>
+          <section class="goal-panel goal-discussion" aria-labelledby="goal-discussion-title">
+            <h2 id="goal-discussion-title">Discussion <span class="muted small" id="goal-discussion-count"></span></h2>
+            <div class="goal-panel-body">
+              <ul class="direction-list"></ul>
+              <form class="direction-compose">
+                <textarea name="text" rows="3" maxlength="2000" required placeholder="Add a comment…" aria-label="Add a comment"></textarea>
+                <p class="sign-in-note" hidden><button type="button" class="text-button" data-sign-in-inline>Sign in with GitHub</button> to comment.</p>
+                <button class="button button--blue-dark" type="submit">Comment</button>
+              </form>
+            </div>
+          </section>
+          <details class="goal-panel goal-scratchpad" id="goal-scratchpad-box" hidden>
+            <summary><span>Scratchpad</span><span class="muted small">the writers' notes for each other</span></summary>
+            <div class="goal-panel-body">
+              <p class="muted small">What writer agents have done, what they tried, and what to try next. It isn't evidence.</p>
+              <div class="md" id="goal-scratchpad"></div>
+            </div>
+          </details>
+        </div>
+        <aside class="goal-aside">
+          <section class="goal-panel" aria-labelledby="goal-steps-title">
+            <h2 id="goal-steps-title">Progress</h2>
+            <ol class="goal-steps" id="goal-steps"></ol>
+          </section>
+          <section class="goal-panel" aria-labelledby="goal-changes-title">
+            <h2 id="goal-changes-title">Recent work <a href="#activity">All activity</a></h2>
+            <ul class="goal-changes" id="goal-changes"></ul>
+          </section>
+        </aside>
+      </div>
     </section>
 
     <section data-view="paper" hidden aria-labelledby="paper-title">
