@@ -204,7 +204,15 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
                 paper = core.paper(match[1])
                 if paper is None:
                     return self.json(HTTPStatus.NOT_FOUND, {"error": "No such paper."})
-                return self.json(HTTPStatus.OK, paper)
+                return self.json(HTTPStatus.OK, {**paper, "history_url": core.history_url(f"Papers/{paper['id']}")})
+            match = re.fullmatch(r"/api/directions/([a-z0-9-]{1,64})", path)
+            if match:
+                direction = next((d for d in core.directions() if d.id == match[1]), None)
+                if direction is None:
+                    return self.json(HTTPStatus.NOT_FOUND, {"error": "No such direction."})
+                return self.json(HTTPStatus.OK, {**direction.public(),
+                                                 "scratchpad": core.direction_scratchpad(direction.id),
+                                                 "history_url": core.history_url(f"Directions/{direction.id}.md")})
             match = re.fullmatch(r"/api/goals/([a-z0-9-]{1,64})", path)
             if match:
                 goal = next((g for g in core.goals() if g.id == match[1]), None)

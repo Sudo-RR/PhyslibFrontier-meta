@@ -147,7 +147,7 @@ async function showModerate(argument = "") {
   } else if (kind === "direction") {
     item = (await api("/api/directions")).directions.find((direction) => direction.id === id);
     if (!item) throw new Error("No such direction.");
-    item = { ...item, back: "#directions" };
+    item = { ...item, back: `#direction/${encodeURIComponent(id)}` };
   } else {
     item = { ...(await api(`/api/papers/${encodeURIComponent(id)}`)), back: `#paper/${encodeURIComponent(id)}` };
   }
@@ -412,7 +412,7 @@ function goalRow({ kind, item, title, href, more, credit, summary, tags, status,
   if (href) {
     toggle = element("a", title, "goal-title");
     toggle.href = href;
-  } else {                                  // a direction has no page of its own: its title opens the row
+  } else {                                  // an entry without a page of its own: its title opens the row
     toggle = element("button", title, "goal-title");
     toggle.type = "button";
     toggle.setAttribute("aria-expanded", "false");
@@ -537,7 +537,9 @@ async function showGoals(only) {
     direction: directions.directions.map((direction) => {
       const { body, credit } = parts(direction.text);
       const chosen = facets(body);
-      return { item: `direction/${direction.id}`, title: direction.title, summary: chosen.summary, reference: chosen.reference, credit, tags: chosen.tags,
+      return { item: `direction/${direction.id}`, title: direction.title, href: `#direction/${direction.id}`,
+               more: { heading: "Direction", label: "Open the direction's page" },
+               summary: chosen.summary, reference: chosen.reference, credit, tags: chosen.tags,
                status: "Merged", statusKey: "merged", activity: creditFacts(credit) };
     }),
     paper: papers.papers.map((paper) => ({
@@ -592,29 +594,96 @@ function evidenceContent(name, text, base) {
   return content;
 }
 
-async function showGoal(id) {
-  const goal = await api(`/api/goals/${encodeURIComponent(id)}`);
-  const { body, credit } = parts(goal.text);
-  const { summary, tags, reference } = facets(body);
-  $("#goal-title").textContent = goal.title;
+// What each kind of entry's page says and has.
+const ENTRY = {
+  goal: { tag: "question", back: ["#goals", "← All goals"], api: "goals", item: "goal",
+          work: "Put your writer on this goal. Run this where the writer is installed: it makes one step of progress on this goal, checks it and uploads it.",
+          moderate: "Edit, move or remove", description: "Description" },
+  direction: { tag: "direction", back: ["#directions", "← All directions"], api: "directions", item: "direction",
+               work: "Put your writer on this direction. Run this where the writer is installed: it brings one part of the library in line with this direction, checks it and uploads it. Every writer also reads it, whatever it works on.",
+               moderate: "Edit, move or remove", description: "Description" },
+  paper: { tag: "paper", back: ["#papers", "← All papers"], api: "papers", item: "paper",
+           work: "Put your writer on this paper. Run this where the writer is installed: it links some of the paper's results to the library, checks it and uploads it.",
+           moderate: "Remove this paper", description: "Abstract" },
+};
+
+async function showEntry(kind, id) {
+  const about = ENTRY[kind];
+  const entry = await api(`/api/${about.api}/${encodeURIComponent(id)}`);
+  const { body, credit } = kind === "paper" ? { body: entry.abstract || "", credit: paperByline(entry) } : parts(entry.text);
+  const { summary, tags, reference } = kind === "paper" ? { summary: body, tags: [], reference: null } : facets(body);
+  $("#entry-back").href = about.back[0];
+  $("#entry-back").textContent = about.back[1];
+  $("#entry-kind").textContent = about.tag;
+  $("#goal-title").textContent = entry.title;
   $("#goal-credit").textContent = credit;
-  const [progress, progressKey] = goalProgress(goal.files);
-  $("#goal-progress").textContent = progress;
-  $("#goal-progress").className = `goal-progress progress-${progressKey}`;
+  $("#goal-progress").hidden = kind !== "goal";
+  if (kind === "goal") {
+    const [progress, progressKey] = goalProgress(entry.files);
+    $("#goal-progress").textContent = progress;
+    $("#goal-progress").className = `goal-progress progress-${progressKey}`;
+  }
   $("#goal-tags").replaceChildren(...tags.map((tag) => element("span", tag, "filter-chip")));
-  const question = $("#goal-text");
-  question.replaceChildren(renderMarkdown(summary, `${goal.url}/`));
-  typeset(question);
+  $("#entry-description-heading").textContent = about.description;
+  $("#entry-description-panel").hidden = !summary;
+  const description = $("#goal-text");
+  description.replaceChildren(kind === "paper" ? element("p", summary) : renderMarkdown(summary, `${entry.url}/`));
+  typeset(description);
   $("#goal-reference").hidden = !reference;
   $("#goal-reference").replaceChildren(...(reference ? ["Reference: ", link(reference, reference)] : []));
-  $("#goal-source").href = goal.url;
-  $("#goal-history").href = goal.history_url;
-  $("#goal-moderate").href = `#moderate/goal/${encodeURIComponent(id)}`;
-  $("#goal-work-command").textContent = `physlib-frontier work --goal ${id}`;
+  $("#entry-abs").hidden = $("#entry-pdf").hidden = kind !== "paper";
+  if (kind === "paper") { $("#entry-abs").href = entry.abs_url; $("#entry-pdf").href = entry.pdf_url; }
+  $("#goal-source").href = entry.url;
+  $("#goal-history").href = entry.history_url;
+  $("#goal-moderate").href = `#moderate/${kind}/${encodeURIComponent(id)}`;
+  $("#goal-moderate").textContent = about.moderate;
+  $("#entry-work-text").textContent = about.work;
+  $("#goal-work").textContent = `Work on this ${kind}`;
+  $("#goal-work-command").textContent = `physlib-frontier work --${kind} ${id}`;
   $("#goal-work-box").hidden = true;
   $("#goal-work").setAttribute("aria-expanded", "false");
 
-  // Evidence: one tab per file, the first one there is open.
+  // A goal's evidence and progress; a paper's results.
+  $("#entry-evidence-panel").hidden = $("#entry-progress-panel").hidden = kind !== "goal";
+  $("#entry-results-panel").hidden = kind !== "paper";
+  if (kind === "goal") showEvidence(entry);
+  if (kind === "paper") showPaperResults(entry);
+
+  const scratchpad = $("#goal-scratchpad");
+  scratchpad.replaceChildren(renderMarkdown(entry.scratchpad || "", `${entry.url}/`));
+  typeset(scratchpad);
+  $("#goal-scratchpad-box").hidden = !entry.scratchpad;
+
+  // The discussion: the same comments as on the Goals list.
+  const count = $("#goal-discussion-count");
+  discussion($(".goal-discussion"), `${about.item}/${id}`,
+             (n) => { count.textContent = n ? `${n} comment${n === 1 ? "" : "s"}` : ""; })()
+    .catch((error) => notice(error.message));
+
+  // The changes made for this entry over the last 30 days, newest first.
+  const changes = $("#goal-changes");
+  changes.replaceChildren(element("li", "Loading…", "muted"));
+  try {
+    const data = await api("/api/activity");
+    const mine = data.changes.filter((c) => c[kind] === id).sort((a, b) => b.updated - a.updated).slice(0, 8);
+    changes.replaceChildren(...mine.map((c) => {
+      const item = element("li", undefined, "goal-change");
+      const head = element("div", undefined, "goal-change-head");
+      head.append(element("span", c.status_text, `pill status-${c.status}`), link(c.subject, c.url));
+      const meta = element("p", [c.author, c.patch_set > 1 ? `patch set ${c.patch_set}` : null].filter(Boolean)
+        .join(" · ") + " · ", "activity-meta");
+      meta.append(when(c.updated));
+      item.append(head, meta);
+      return item;
+    }));
+    if (!mine.length) changes.append(element("li", `No changes for this ${kind} in the last 30 days.`, "muted"));
+  } catch {
+    changes.replaceChildren(element("li", "The changes couldn't be loaded.", "muted"));
+  }
+}
+
+// A goal's evidence: one tab per file, the first one there is open; and its progress.
+function showEvidence(goal) {
   const tabs = $("#goal-evidence-tabs");
   const panel = $("#goal-evidence");
   const show = (name) => {
@@ -634,7 +703,6 @@ async function showGoal(id) {
     return tab;
   }));
   show((EVIDENCE.find((f) => goal.files[f.name]) || EVIDENCE[0]).name);
-
   $("#goal-steps").replaceChildren(...EVIDENCE.map(({ name, step }) => {
     const item = element("li", undefined, goal.files[name] ? "done" : "todo");
     item.append(element("span", goal.files[name] ? "✓" : "", "goal-step-mark"), element("span", step),
@@ -642,38 +710,6 @@ async function showGoal(id) {
     return item;
   }), element("li", "A goal can also be answered from the library alone, with Basic.md naming the results.",
               "goal-steps-note"));
-
-  const scratchpad = $("#goal-scratchpad");
-  scratchpad.replaceChildren(renderMarkdown(goal.scratchpad || "", `${goal.url}/`));
-  typeset(scratchpad);
-  $("#goal-scratchpad-box").hidden = !goal.scratchpad;
-
-  // The discussion: the same comments as on the Goals list.
-  const count = $("#goal-discussion-count");
-  discussion($(".goal-discussion"), `goal/${id}`,
-             (n) => { count.textContent = n ? `${n} comment${n === 1 ? "" : "s"}` : ""; })()
-    .catch((error) => notice(error.message));
-
-  // The changes made for this goal over the last 30 days, newest first.
-  const changes = $("#goal-changes");
-  changes.replaceChildren(element("li", "Loading…", "muted"));
-  try {
-    const data = await api("/api/activity");
-    const mine = data.changes.filter((c) => c.goal === id).sort((a, b) => b.updated - a.updated).slice(0, 8);
-    changes.replaceChildren(...mine.map((c) => {
-      const item = element("li", undefined, "goal-change");
-      const head = element("div", undefined, "goal-change-head");
-      head.append(element("span", c.status_text, `pill status-${c.status}`), link(c.subject, c.url));
-      const meta = element("p", [c.author, c.patch_set > 1 ? `patch set ${c.patch_set}` : null].filter(Boolean)
-        .join(" · ") + " · ", "activity-meta");
-      meta.append(when(c.updated));
-      item.append(head, meta);
-      return item;
-    }));
-    if (!mine.length) changes.append(element("li", "No changes for this goal in the last 30 days.", "muted"));
-  } catch {
-    changes.replaceChildren(element("li", "The changes couldn't be loaded.", "muted"));
-  }
 }
 
 const RELATION_CLASS = {
@@ -717,17 +753,8 @@ function leanEnd(end) {
   return box;
 }
 
-async function showPaper(id) {
-  const paper = await api(`/api/papers/${encodeURIComponent(id)}`);
-  $("#paper-moderate").href = `#moderate/paper/${encodeURIComponent(id)}`;
-  $("#paper-title").textContent = paper.title;
-  $("#paper-meta").textContent = paperByline(paper);
-  $("#paper-abs").href = paper.abs_url;
-  $("#paper-pdf").href = paper.pdf_url;
-  $("#paper-source").href = paper.url;
-  $("#paper-abstract").textContent = paper.abstract || "";
-  typeset($("#paper-abstract"));
-  $("#paper-abstract-box").hidden = !paper.abstract;
+// A paper's results: each one, and how it is linked to the library.
+function showPaperResults(paper) {
   const problems = $("#paper-problems");
   problems.textContent = paper.problems.length ? `Some link files couldn't be read: ${paper.problems.join("; ")}` : "";
   problems.hidden = !paper.problems.length;
@@ -1340,10 +1367,11 @@ const VIEWS = {
   activity: showActivity,
   reviewing: showReviewing,
   goals: showGoals,
-  goal: showGoal,
+  goal: (id) => showEntry("goal", id),
+  direction: (id) => showEntry("direction", id),
   directions: () => showGoals("directions"),
   papers: () => showGoals("papers"),
-  paper: showPaper,
+  paper: (id) => showEntry("paper", id),
   submit: showSubmit,
   mine: showMine,
   review: showReview,
@@ -1357,8 +1385,9 @@ async function route() {
   const view = VIEWS[name] ? name : "home";
   notice("");
   // Directions and papers are lists on the Goals page, and their own pages belong under it.
-  const page = { directions: "goals", papers: "goals", submit: "goals" }[view] || view;
-  const area = { goal: "goals", paper: "goals", submit: "goals", mine: "goals", review: "goals", moderate: "goals" }[page] || page;
+  const page = { directions: "goals", papers: "goals", submit: "goals", goal: "entry", direction: "entry",
+                 paper: "entry" }[view] || view;
+  const area = { entry: "goals", submit: "goals", mine: "goals", review: "goals", moderate: "goals" }[page] || page;
   if (view !== "submit" && $("#submit-dialog").open) $("#submit-dialog").close();
   for (const section of document.querySelectorAll("main > section")) {
     section.hidden = section.dataset.view !== page;

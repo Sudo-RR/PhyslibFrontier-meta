@@ -23,6 +23,8 @@ CACHE_SECONDS = 60
 LABELS = (("Security-Check", "Security check"), ("Verified", "CI"), ("Code-Review", "Code review"))
 TASK_LINE = re.compile(r"^Task:\s*(\S+)\s*$", re.MULTILINE)
 GOAL_LINE = re.compile(r"^Goal:\s*(\S+)\s*$", re.MULTILINE)
+DIRECTION_LINE = re.compile(r"^Direction:\s*(\S+)\s*$", re.MULTILINE)
+PAPER_LINE = re.compile(r"^Paper:\s*(\S+)\s*$", re.MULTILINE)
 VOTE = re.compile(r"\b(Security-Check|Verified|Code-Review)([+-]\d)")
 
 # What each task is, in a word, for the page.
@@ -95,7 +97,8 @@ def shape(change: dict, public_url: str, project: str) -> dict:
     commit = revision.get("commit", {})
     tasks = TASK_LINE.findall(commit.get("message", ""))
     task = tasks[-1] if tasks else None
-    goals = GOAL_LINE.findall(commit.get("message", ""))
+    message = commit.get("message", "")
+    goals, directions, papers = GOAL_LINE.findall(message), DIRECTION_LINE.findall(message), PAPER_LINE.findall(message)
     votes = votes_of(change)
     status, status_text = status_of(change, votes)
     return {
@@ -106,6 +109,8 @@ def shape(change: dict, public_url: str, project: str) -> dict:
         "status_text": status_text,
         "task": task,
         "goal": goals[-1] if goals else None,
+        "direction": directions[-1] if directions else None,
+        "paper": papers[-1] if papers else None,
         "kind": TASK_KINDS.get(task, task or "No task"),
         "author": (commit.get("author") or {}).get("name"),
         "patch_set": revision.get("_number", 1),
