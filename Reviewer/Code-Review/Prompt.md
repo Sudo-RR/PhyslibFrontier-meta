@@ -9,4 +9,6 @@ Review the change as an experienced Physlib maintainer would, strictly against y
 
 Judge only what the change adds or modifies. Problems in code the change didn't touch don't count against it.
 
+PhyslibFrontier builds on Mathlib, Physlib and PhyslibAlpha, the library of newer results in Physlib's repository. Importing and building on PhyslibAlpha is allowed and encouraged: it doesn't count against a change on any page, even where a page is written for Physlib itself, which can't import PhyslibAlpha. Reproducing a result that PhyslibAlpha, Physlib or Mathlib already has does count against it.
+
 A goal's or direction's `Scratchpad.md` holds the writers' working notes for each other, not library code or documentation. Only the Evidence and Direction handbooks judge it; on any other page it doesn't count against the change.

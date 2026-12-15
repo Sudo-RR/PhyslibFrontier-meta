@@ -191,7 +191,7 @@ class Sandbox:
     def prepare_dependencies(self, log=print) -> None:
         """Download the toolchain and packages for the workspace's dependency files, once per version."""
         files = self._dependency_files()
-        volume = f"{PREFIX}-deps-{dependency_key(files)}"
+        volume = f"{PREFIX}-deps-{dependency_key(files, self.deps['command'])}"
         self._volume_for_user(self.elan)
         ready = self.state / f"{volume}.ready"
         if not ready.exists():

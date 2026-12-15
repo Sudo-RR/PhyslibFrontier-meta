@@ -17,7 +17,7 @@
 
 [writer-task.clean-up]
 name = "Clean up"
-description = "Brings code within ./PhyslibFrontier up to the standard of the Physlib contribution handbook and review checklist: simplifying it, making it shorter, more concise and more human-readable, rewriting what is done the wrong way, and deleting code that is wrong, duplicates Mathlib or Physlib, or is not general, reusable library code. It also cleans up goals' evidence, one goal per change: what isn't evidence moves from ./Goals/<id>/Evidence/Basic.md to ./Goals/<id>/Scratchpad.md, and claims the Lean doesn't support are corrected."
+description = "Brings code within ./PhyslibFrontier up to the standard of the Physlib contribution handbook and review checklist: simplifying it, making it shorter, more concise and more human-readable, rewriting what is done the wrong way, and deleting code that is wrong, duplicates Mathlib, Physlib or PhyslibAlpha, or is not general, reusable library code. It also cleans up goals' evidence, one goal per change: what isn't evidence moves from ./Goals/<id>/Evidence/Basic.md to ./Goals/<id>/Scratchpad.md, and claims the Lean doesn't support are corrected."
 permissions = ["PhyslibFrontier.lean", "./PhyslibFrontier/*.lean", "docs/references.bib", "./Goals/*/Evidence/Basic.md", "./Goals/*/Scratchpad.md"]
 prompt = "Tasks/CleanUp/Prompt.md"
 
