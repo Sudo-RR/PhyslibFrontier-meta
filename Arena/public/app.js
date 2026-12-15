@@ -94,12 +94,14 @@ function emptyNode(text) {
 
 // The repository files start with "# Title" and end with a credit line
 // after "---". Split them into the description and the credit, with the
-// credit's Markdown links reduced to their text.
+// credit's Markdown links reduced to their text. Only who proposed it, and
+// when, is shown: not which maintainer approved it.
 function parts(text) {
   const withoutTitle = text.replace(/^# .*\n+/, "");
   const cut = withoutTitle.lastIndexOf("\n---\n");
   if (cut < 0) return { body: withoutTitle.trim(), credit: "" };
-  const credit = withoutTitle.slice(cut + 5).trim().replace(/\[([^\]]*)\]\([^)]*\)/g, "$1");
+  const credit = withoutTitle.slice(cut + 5).trim().replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\s*Approved by @[\w-]+\.?/g, "").trim();
   return { body: withoutTitle.slice(0, cut).trim(), credit };
 }
 
@@ -185,6 +187,19 @@ async function moderate(action, extra = {}) {
   }
 }
 
+// Whether the evidence is shown is remembered in this browser, for every goal.
+const EVIDENCE_HIDDEN = "arena.evidenceHidden";
+function showEvidence(shown) {
+  $("#goal-evidence-content").hidden = !shown;
+  $("#goal-evidence-toggle").textContent = shown ? "Hide" : "Show";
+  $("#goal-evidence-toggle").setAttribute("aria-expanded", String(shown));
+}
+try { showEvidence(localStorage.getItem(EVIDENCE_HIDDEN) !== "1"); } catch { showEvidence(true); }
+$("#goal-evidence-toggle").addEventListener("click", () => {
+  const shown = $("#goal-evidence-content").hidden;
+  showEvidence(shown);
+  try { localStorage.setItem(EVIDENCE_HIDDEN, shown ? "0" : "1"); } catch { /* not remembered */ }
+});
 $("#goal-work").addEventListener("click", () => {
   const box = $("#goal-work-box");
   box.hidden = !box.hidden;
@@ -254,6 +269,70 @@ function facets(body) {
   return { summary: kept.join("\n").trim(), tags, reference };
 }
 
+// The discussion of an entry: its comments, with a box to add one. `section` holds a `.direction-list`
+// and a `.direction-compose` form; `onCount` hears how many comments there are. Returns the loader.
+function discussion(section, item, onCount = () => {}) {
+  const comments = section.querySelector(".direction-list");
+  const compose = section.querySelector(".direction-compose");
+  const commentNode = (comment) => {
+    const row = element("li", undefined, "direction-row");
+    const body = element("div", undefined, "direction-comment");
+    const byline = element("div", undefined, "comment-byline");
+    const author = element("a", comment.author, "arena-profile site-tag");
+    author.href = `https://github.com/${encodeURIComponent(comment.author)}`;
+    author.target = "_blank";
+    author.rel = "noopener";
+    const when = element("span", undefined, "comment-time-reaction");
+    when.append(element("time", date(comment.created_at)));
+    byline.append(author, when);
+    if (state.user && (state.user.login === comment.author || state.user.maintainer)) {
+      const remove = element("button", "✕", "text-button direction-delete");
+      remove.setAttribute("aria-label", "Remove comment");
+      remove.title = "Remove comment";
+      remove.type = "button";
+      remove.addEventListener("click", async () => {
+        try {
+          await api("/api/comments/delete", { id: comment.id });
+          row.remove();
+          onCount(comments.childElementCount);
+        } catch (error) {
+          notice(error.message);
+        }
+      });
+      row.append(remove);
+    }
+    const text = element("p", comment.text, "direction-text");
+    body.append(byline, text);
+    typeset(text);
+    row.prepend(body);
+    return row;
+  };
+  const load = async () => {
+    const data = await api(`/api/comments?item=${encodeURIComponent(item)}`);
+    comments.replaceChildren(...data.comments.map(commentNode));
+    onCount(data.comments.length);
+  };
+  compose.elements.text.disabled = !state.user;
+  compose.querySelector("[type=submit]").hidden = !state.user;
+  section.querySelector(".sign-in-note").hidden = Boolean(state.user);
+  section.querySelector("[data-sign-in-inline]").onclick = (event) => {
+    event.preventDefault();
+    $("#access-dialog").showModal();
+  };
+  compose.onsubmit = async (event) => {
+    event.preventDefault();
+    try {
+      const { comment } = await api("/api/comments", { item, text: compose.elements.text.value });
+      comments.append(commentNode(comment));
+      onCount(comments.childElementCount);
+      compose.reset();
+    } catch (error) {
+      notice(error.message);
+    }
+  };
+  return load;
+}
+
 function goalRow({ kind, item, title, href, more, credit, summary, tags, status, statusKey, reference, activity = [] }, votes) {
   const node = $("#goal-row-template").content.firstElementChild.cloneNode(true);
   const score = node.querySelector(".vote-score");
@@ -307,64 +386,9 @@ function goalRow({ kind, item, title, href, more, credit, summary, tags, status,
   // The title opens the entry in place: all of its text, and a way on to the rest.
   const details = node.querySelector(".goal-details");
   const more_ = node.querySelector(".goal-more");
-  const comments = node.querySelector(".direction-list");
-  const compose = node.querySelector(".direction-compose");
   const count = element("span", "");
   const showCount = (n) => { count.textContent = `${n} comment${n === 1 ? "" : "s"}`; };
-  const commentNode = (comment) => {
-    const row = element("li", undefined, "direction-row");
-    const body = element("div", undefined, "direction-comment");
-    const byline = element("div", undefined, "comment-byline");
-    const author = element("a", comment.author, "arena-profile site-tag");
-    author.href = `https://github.com/${encodeURIComponent(comment.author)}`;
-    author.target = "_blank";
-    author.rel = "noopener";
-    const when = element("span", undefined, "comment-time-reaction");
-    when.append(element("time", date(comment.created_at)));
-    byline.append(author, when);
-    if (state.user && (state.user.login === comment.author || state.user.maintainer)) {
-      const remove = element("button", "✕", "text-button direction-delete");
-      remove.setAttribute("aria-label", "Remove comment");
-      remove.title = "Remove comment";
-      remove.type = "button";
-      remove.addEventListener("click", async () => {
-        try {
-          await api("/api/comments/delete", { id: comment.id });
-          row.remove();
-          showCount(comments.childElementCount);
-        } catch (error) {
-          notice(error.message);
-        }
-      });
-      row.append(remove);
-    }
-    body.append(byline, element("p", comment.text, "direction-text"));
-    row.prepend(body);
-    return row;
-  };
-  const loadComments = async () => {
-    const data = await api(`/api/comments?item=${encodeURIComponent(item)}`);
-    comments.replaceChildren(...data.comments.map(commentNode));
-    showCount(data.comments.length);
-  };
-  compose.elements.text.disabled = !state.user;
-  compose.querySelector("[type=submit]").hidden = !state.user;
-  node.querySelector(".sign-in-note").hidden = Boolean(state.user);
-  node.querySelector("[data-sign-in-inline]").addEventListener("click", (event) => {
-    event.preventDefault();
-    $("#access-dialog").showModal();
-  });
-  compose.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    try {
-      const { comment } = await api("/api/comments", { item, text: compose.elements.text.value });
-      comments.append(commentNode(comment));
-      showCount(comments.childElementCount);
-      compose.reset();
-    } catch (error) {
-      notice(error.message);
-    }
-  });
+  const loadComments = discussion(node.querySelector(".directions"), item, showCount);
   const toggle = element("button", title, "goal-title");
   toggle.type = "button";
   toggle.setAttribute("aria-expanded", "false");
@@ -600,6 +624,12 @@ async function showGoal(id) {
   scratchpad.replaceChildren(renderMarkdown(goal.scratchpad || "", `${goal.url}/`));
   typeset(scratchpad);
   $("#goal-scratchpad-box").hidden = !goal.scratchpad;
+
+  // The discussion: the same comments as on the Goals list.
+  const count = $("#goal-discussion-count");
+  discussion($(".goal-discussion"), `goal/${id}`,
+             (n) => { count.textContent = n ? `${n} comment${n === 1 ? "" : "s"}` : ""; })()
+    .catch((error) => notice(error.message));
 
   // The changes made for this goal over the last 30 days, newest first.
   const changes = $("#goal-changes");

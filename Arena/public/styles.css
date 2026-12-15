@@ -888,3 +888,7 @@ details[open] > .site-disclosure > .site-chevron { transform: rotate(90deg); }
 .goal-panel .katex-display { overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
 .goal-panel .md-table { display: block; overflow-x: auto; }
 .goal-panel .md code { overflow-wrap: anywhere; }
+.panel-toggle { margin-left: auto; font-size: .8rem; font-weight: 500; }
+.goal-discussion .direction-list { margin: 0 0 12px; padding: 0; }
+.goal-discussion .direction-list:empty::before { content: "No comments yet."; color: var(--muted); font-size: .875rem; }
+.goal-discussion .direction-compose textarea { width: 100%; }

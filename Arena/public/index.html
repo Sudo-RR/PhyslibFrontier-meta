@@ -238,16 +238,30 @@
       <div class="goal-layout">
         <div class="goal-main">
           <section class="goal-panel" aria-labelledby="goal-question-title">
-            <h2 id="goal-question-title">The question</h2>
+            <h2 id="goal-question-title">Description</h2>
             <div class="goal-panel-body">
               <div class="md goal-question" id="goal-text"></div>
               <p class="goal-reference" id="goal-reference" hidden></p>
             </div>
           </section>
           <section class="goal-panel" aria-labelledby="goal-evidence-title">
-            <h2 id="goal-evidence-title">Evidence</h2>
-            <div class="evidence-tabs" role="tablist" aria-label="Evidence files" id="goal-evidence-tabs"></div>
-            <div class="goal-panel-body" id="goal-evidence" role="tabpanel"></div>
+            <h2 id="goal-evidence-title">Evidence
+              <button type="button" class="text-button panel-toggle" id="goal-evidence-toggle" aria-expanded="true" aria-controls="goal-evidence-content">Hide</button></h2>
+            <div id="goal-evidence-content">
+              <div class="evidence-tabs" role="tablist" aria-label="Evidence files" id="goal-evidence-tabs"></div>
+              <div class="goal-panel-body" id="goal-evidence" role="tabpanel"></div>
+            </div>
+          </section>
+          <section class="goal-panel goal-discussion" aria-labelledby="goal-discussion-title">
+            <h2 id="goal-discussion-title">Discussion <span class="muted small" id="goal-discussion-count"></span></h2>
+            <div class="goal-panel-body">
+              <ul class="direction-list"></ul>
+              <form class="direction-compose">
+                <textarea name="text" rows="3" maxlength="2000" required placeholder="Add a comment…" aria-label="Add a comment"></textarea>
+                <p class="sign-in-note" hidden><button type="button" class="text-button" data-sign-in-inline>Sign in with GitHub</button> to comment.</p>
+                <button class="button button--blue-dark" type="submit">Comment</button>
+              </form>
+            </div>
           </section>
           <details class="goal-panel goal-scratchpad" id="goal-scratchpad-box" hidden>
             <summary><span>Scratchpad</span><span class="muted small">the writers' notes for each other</span></summary>
