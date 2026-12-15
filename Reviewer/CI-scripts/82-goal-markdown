@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+"""A change that only changes Markdown must be updating a goal's evidence.
+
+Writers make progress in Lean: building up the theory around a goal in the
+library, or its challenge and solution. Their notes for each other go in a
+goal's or direction's `Scratchpad.md`, alongside that Lean. So a change whose
+added and modified files are all Markdown must update a goal's
+`Evidence/Basic.md` (with that goal's `Scratchpad.md`, if it likes): for
+example to give the answer from Lean already in the library. Whether the
+Basic.md describes only Lean that exists is for the code review (the Evidence
+handbook). A change that only edits scratchpads fails.
+
+The `clean-up` task, which also moves what isn't evidence out of a goal's
+Basic.md into its scratchpad, may change only Markdown. Changes that touch any other
+kind of file, such as Lean or `references.bib`, aren't affected.
+"""
+
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
+from common import changed_files, finish, task  # noqa: E402
+
+BASIC = re.compile(r"Goals/([^/]+)/Evidence/Basic\.md")
+SCRATCHPAD = re.compile(r"Goals/([^/]+)/Scratchpad\.md")
+
+
+def problems() -> list[tuple[str, int, str]]:
+    files = changed_files()
+    if not files or not all(path.endswith(".md") for path in files) or task() == "clean-up":
+        return []
+    updated = {match[1] for path in files if (match := BASIC.fullmatch(path))}
+    found = []
+    for path in files:
+        goal = (BASIC.fullmatch(path) or SCRATCHPAD.fullmatch(path) or [None, None])[1]
+        if goal is None or goal not in updated:
+            found.append((path, 1, "this change changes only Markdown. That is allowed only to update a goal's "
+                                   "Evidence/Basic.md; otherwise make progress in Lean, and put notes in the goal's "
+                                   "or direction's Scratchpad.md alongside it."))
+    return found
+
+
+if __name__ == "__main__":
+    sys.exit(finish("Markdown-only changes", problems(),
+                    "Make progress in Lean. A change of only Markdown may only update a goal's Basic.md."))

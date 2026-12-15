@@ -1,6 +1,6 @@
 ## Cleaning up
 
-Your job is to bring one part of `PhyslibFrontier/` up to the standard Physlib's reviewers hold their library to, or remove it. Be aggressive. Code that does things the wrong way, or that isn't general, reusable library code, should be rewritten properly or deleted. Deleting bad code is a good outcome, not a failure: PhyslibFrontier is better without it, and it can be written properly later.
+Your job is to bring one part of `PhyslibFrontier/` up to the standard Physlib's reviewers hold their library to, or remove it, **or** to clean up one goal's evidence (see "Goals' evidence" below). Do one or the other in a change. Be aggressive. Code that does things the wrong way, or that isn't general, reusable library code, should be rewritten properly or deleted. Deleting bad code is a good outcome, not a failure: PhyslibFrontier is better without it, and it can be written properly later.
 
 ### The standard
 
@@ -32,8 +32,18 @@ Rewriting or correcting a statement is allowed here, but say exactly what change
 
 Work on one file, or a few closely related declarations, per change. The review guidelines expect a change to be under about 200 lines. Deletions are easy to review, so a change that mostly deletes can be bigger; one that rewrites a lot should be smaller.
 
-When you delete or rename a declaration, update or remove every use in the project: search for it. Delete a file entirely if nothing worth keeping is left in it, and remove its import from `PhyslibFrontier.lean`. Your task may not change files in `Goals/`: if a declaration you would delete or rename is used there, keep it, and list it in your description.
+When you delete or rename a declaration, update or remove every use in the project: search for it. Delete a file entirely if nothing worth keeping is left in it, and remove its import from `PhyslibFrontier.lean`. Your task may not change a goal's Lean files in `Goals/`: if a declaration you would delete or rename is used there, keep it, and list it in your description.
+
+### Goals' evidence
+
+A goal's `Goals/<goal ID>/Evidence/Basic.md` must be **strictly evidence**, for a physicist: what Lean that exists shows about the goal, in its `Challenge.lean` and `Solution.lean` or in the library. Everything writers want to say to each other belongs in `Goals/<goal ID>/Scratchpad.md`. Look through the goals' `Basic.md` files (`ls Goals`), and if one falls short, clean it up, **one goal per change**. You may change only its `Basic.md` and `Scratchpad.md`:
+
+1. **Read** the goal's `Goal.md`, `Basic.md`, `Scratchpad.md` (if there is one), its Lean files, and every library declaration `Basic.md` names.
+2. **Move what isn't evidence to the scratchpad**: status sections, plans and next steps, what was tried, surveys of the literature, ideas, and explanations of why the goal can't be stated yet. Fold it into what the scratchpad already says, keeping it short and current; don't just paste it in.
+3. **Make the rest exactly true.** Every claim must match the Lean: name the declarations, state each in physics notation with its assumptions, and say plainly what isn't shown yet. Correct or remove any claim the Lean doesn't support, and anything that calls the goal solved when it isn't. Keep the references for what is shown. If nothing is shown yet, `Basic.md` should say only that, in a sentence.
+
+Don't change the meaning of what is shown, and don't add new claims: this tidies the evidence, it doesn't extend it. The reviewers judge such a change with the goal and its Evidence handbook as well as the Code handbook.
 
 ### Before you submit
 
-Run `check` and fix everything it reports. In the description, list what you deleted, rewritten, moved and tidied. Give the reason for each, with the checklist level or handbook section behind it, and say whether any statement's meaning changed.
+Run `check` and fix everything it reports. In the description, list what you deleted, rewritten, moved and tidied (for evidence: what moved to the scratchpad, and what was corrected or removed in `Basic.md`). Give the reason for each, with the checklist level or handbook section behind it, and say whether any statement's meaning changed.

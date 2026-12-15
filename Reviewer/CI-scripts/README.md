@@ -14,6 +14,7 @@ Most are adapted from [Physlib's required linters](https://github.com/leanprover
 | `50-no-theorems` | No `theorem` keyword anywhere: every result is a `lemma`. The word in comments, doc-strings, strings and names is fine. | Replaces `theorem_lint.lean` |
 | `60-lean-linters` | Lean's environment linters (`#lint`), such as missing doc-strings, unused arguments, and `simp` lemmas that can't fire. | `runPhyslibLinters.lean` |
 | `80-goal-evidence` | Each changed Lean file under `Goals/` compiles with no error, warning or other output (the build doesn't compile them), and no declaration in any changed Lean file depends on an axiom beyond `propext`, `Classical.choice` and `Quot.sound`. | New here |
+| `82-goal-markdown` | A change whose added and modified files are all Markdown must update a goal's `Evidence/Basic.md` (it may update that goal's `Scratchpad.md` too). A change of only scratchpads fails: progress is made in Lean, with notes alongside it. The `clean-up` task, which also cleans up goals' evidence, is exempt. | New here |
 
 ## The copyright header
 
@@ -44,6 +45,7 @@ The reviewer gives each script, read-only:
 
 - `/ci-input/changed-files.txt`: the files the change adds or modifies, one per line.
 - `/ci-input/source/`: the change's code, exactly as committed.
+- `/ci-input/task.txt`: the task the change names on its `Task:` line, if any.
 
 The working folder, `/work`, holds the built project. Read source files from `/ci-input/source/`, not from `/work`, because the build runs the change's code and could have modified `/work`.
 

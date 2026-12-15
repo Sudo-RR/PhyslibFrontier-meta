@@ -7,6 +7,7 @@ shows what is merged there, which is exactly what the agents see:
     Goals/<id>/Evidence/Basic.md        the writers' evidence, for physicists
     Goals/<id>/Evidence/Challenge.lean  the question stated in Lean
     Goals/<id>/Evidence/Solution.lean   its proof
+    Goals/<id>/Scratchpad.md            the writers' notes for each other
     Directions/<id>.md                  an approved, general direction
     Papers/<arXiv id>/                  a paper, and links from its results to
                                         the library (see papers.py)
@@ -169,6 +170,13 @@ class Core:
         self.refresh()
         folder = self.checkout / "Goals" / goal_id / "Evidence"
         return {name: text for name in EVIDENCE_FILES if (text := _read(folder / name)) is not None}
+
+    def goal_scratchpad(self, goal_id: str) -> str | None:
+        """The writers' notes for each other about one goal, if there are any."""
+        if not ITEM_ID.fullmatch(goal_id):
+            raise KeyError(goal_id)
+        self.refresh()
+        return _read(self.checkout / "Goals" / goal_id / "Scratchpad.md")
 
     def _paper_folders(self) -> list[Path]:
         folder = self.checkout / "Papers"

@@ -125,8 +125,8 @@ class Repo:
         return self.git("diff", "--name-only", "--no-renames", *only, self.base(rev), rev
                         ).decode(errors="replace").splitlines()
 
-    def write_ci_input(self, rev: str) -> None:
-        """Give the CI scripts the files the change adds or modifies, and a copy of its code.
+    def write_ci_input(self, rev: str, task_id: str | None = None) -> None:
+        """Give the CI scripts the files the change adds or modifies, its task, and a copy of its code.
 
         The copy is mounted read-only, so the scripts lint the code as committed
         even if the build modified /work.
@@ -136,6 +136,7 @@ class Repo:
         self.export(rev, source)
         (CI_INPUT / "changed-files.txt").write_text(
             "".join(f"{path}\n" for path in self.changed_files(rev, include_deleted=False)))
+        (CI_INPUT / "task.txt").write_text(f"{task_id or ''}\n")
 
     def export(self, rev: str, dest: Path) -> None:
         """Unpack the code at rev into dest, replacing what was there."""

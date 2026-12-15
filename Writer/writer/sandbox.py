@@ -111,6 +111,7 @@ class Sandbox:
         if ci_input:
             mounts += [f"type=bind,src={ci_input / 'source'},dst=/ci-input/source,readonly",
                        f"type=bind,src={ci_input / 'changed-files.txt'},dst=/ci-input/changed-files.txt,readonly",
+                       f"type=bind,src={ci_input / 'task.txt'},dst=/ci-input/task.txt,readonly",
                        f"type=bind,src={WRITER.parent / 'Reviewer' / 'CI-scripts'},dst=/ci-scripts,readonly"]
         return mounts
 

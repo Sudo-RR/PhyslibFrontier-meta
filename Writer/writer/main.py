@@ -518,7 +518,7 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
         raise SystemExit(f"The project's dependency files aren't allowed: {error}") from None
 
     def check() -> str:
-        workspace.prepare_ci_input(base, DATA / "ci-input")
+        workspace.prepare_ci_input(base, DATA / "ci-input", task_id)
         passed, report = ci_report(sandbox.run_ci(reviewer_cfg["ci"]["build_command"], DATA / "ci-input"))
         return ("All checks passed.\n\n" if passed else "Some checks failed.\n\n") + report
 
@@ -529,8 +529,19 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
         log(f"Note: the task's prompt file {task['prompt']} doesn't exist; using its description only.")
     if revision:
         task_prompt += "\n\n" + (WRITER / "Tasks" / "Revise" / "Prompt.md").read_text()
-    handbooks = handbook.for_task(reviewer_cfg["code_review"], DATA, works_on, log)
-    system = system_prompt(task_id, task, task_prompt, goal, direction, directions, handbooks, paper, feedback)
+    # The writers' notes for each other: the goal's or direction's Scratchpad.md, as it is on main.
+    scratchpad = None
+    if goal or direction:
+        path = f"Goals/{goal[0]}/Scratchpad.md" if goal else f"Directions/{direction[0]}/Scratchpad.md"
+        scratchpad = (path, workspace.committed_file(main_rev, path))
+    task_handbooks = handbook.for_task(reviewer_cfg["code_review"], DATA, works_on, log)
+    # A task without its own goal, such as clean-up, may also clean up one goal's evidence. The
+    # reviewers then review it with that goal and the Evidence handbook, so the agent gets both.
+    goal_handbooks = handbook.for_task(reviewer_cfg["code_review"], DATA, "goal", log) \
+        if not works_on and any(rule.startswith("./Goals/") for rule in task.get("permissions", [])) else None
+    handbooks = goal_handbooks or task_handbooks
+    system = system_prompt(task_id, task, task_prompt, goal, direction, directions, handbooks, paper, feedback,
+                           scratchpad)
 
     def commit_message(title: str, description: str) -> str:
         message = f"{title}\n\n{description}\n\nTask: {task_id}"
@@ -551,10 +562,27 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
         cfg.get("review", {}).get("parallel", 20))
     # "full": the round's full review, once one has scored every page. Every later review is a
     # review-check of its points (see local_review.py); the reviewers always review afresh.
-    reviews = {"rounds": 0, "passed": None, "full": None, "max": cfg.get("review", {}).get("max_rounds", 3)}
+    reviews = {"rounds": 0, "passed": None, "full": None, "full_handbooks": None,
+               "max": cfg.get("review", {}).get("max_rounds", 3)}
+
+    def cleaned_goal() -> str | None:
+        """For a task without its own goal: the one goal whose files the change touches (the reviewers
+        refuse more than one), as Reviewer/app/main.py's evidence_goal does."""
+        if not goal_handbooks:
+            return None
+        changed, deleted = workspace.changes(base)
+        goals = sorted({path.split("/")[1] for path in changed + deleted
+                        if path.startswith("Goals/") and path.count("/") >= 2 and may_change(path)})
+        return goals[0] if len(goals) == 1 else None
 
     def local_check(change: str, indent: str = "") -> dict:
         """The round's first full review, or a review-check of that review's points."""
+        # The handbooks the reviewers will use for the change as it now stands: with the Evidence
+        # handbook when it cleans up a goal's evidence. A check of a full review against other
+        # handbooks wouldn't cover every page, so then the review is full again.
+        reviewer.handbooks = goal_handbooks if goal_handbooks and cleaned_goal() else task_handbooks
+        if reviews["full"] is not None and reviews["full_handbooks"] != sorted(reviewer.handbooks):
+            reviews["full"] = None
         if reviews["full"] is not None:
             log(f"{indent}Checking the points of the full review (under a minute).")
             return reviewer.check(change, reviews["full"])
@@ -564,7 +592,7 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
         # security check must have passed (a review-check doesn't run it again).
         if not result["error"] and result["security"].get("decision") == "pass" \
                 and all(isinstance(page, dict) for page in result["pages"].values()):
-            reviews["full"] = result
+            reviews["full"], reviews["full_handbooks"] = result, sorted(reviewer.handbooks)
         return result
 
     def described(title: str, description: str) -> str:
@@ -574,8 +602,9 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
         return local_review.ai.describe_change(
             task, task_id, commit_message(title, description), files,
             workspace.diff(base, reviewer_cfg["ai"]["diff_context_lines"], files),
-            goal=goal[1] if goal else None, direction=direction[1] if direction else None,
-            paper=paper[1] if paper else None)
+            goal=goal[1] if goal else (workspace.committed_file(main_rev, f"Goals/{g}/Goal.md")
+                                       if (g := cleaned_goal()) else None),
+            direction=direction[1] if direction else None, paper=paper[1] if paper else None)
 
     def review(title: str, description: str) -> str:
         if reviews["rounds"] >= reviews["max"]:
@@ -602,7 +631,7 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
     while True:
         attempt += 1
         system = system_prompt(task_id, task, current_prompt, goal, direction, directions, handbooks, paper,
-                               current_feedback)
+                               current_feedback, scratchpad)
         ctx.submission = None
         reviews["rounds"] = 0
         log(f"Starting the agent on task `{task_id}`.\n" if attempt == 1 else

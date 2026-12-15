@@ -120,6 +120,19 @@ def permission_problem(task: dict | None, task_id: str | None, commit_message: s
             f"but this change also changes:\n{listed}{more}")
 
 
+def evidence_goal(task: dict | None, changed: list[str]) -> tuple[str | None, str | None]:
+    """The goal whose files a change for a task without its own goal (such as clean-up, which also
+    cleans up evidence) touches, as (goal id, problem). Such a change is reviewed with that goal and
+    the Evidence handbook, and may touch one goal's files at a time."""
+    if not task or task.get("works_on") or task.get("made_by"):
+        return None, None
+    goals = sorted({path.split("/")[1] for path in changed if path.startswith("Goals/") and path.count("/") >= 2})
+    if len(goals) > 1:
+        return None, ("A change may clean up one goal's evidence at a time, but this one changes the files of "
+                      + ", ".join(f"`{goal}`" for goal in goals[:10]) + ".")
+    return (goals[0] if goals else None), None
+
+
 def log(message: str) -> None:
     print(f"[reviewer] {message}", flush=True)
 
@@ -257,6 +270,9 @@ class Reviewer:
         problem = permission_problem(task, task_id, commit_message, changed)
         if problem is None and task and task.get("made_by") == "arena":
             problem = self._arena_problem(change, rev, commit_message, changed, task)
+        cleaned_goal, goal_problem = evidence_goal(task, changed)
+        if problem is None:
+            problem = goal_problem
         if problem is None:
             problem = self._links_problem(rev, changed)
         if problem:
@@ -266,7 +282,7 @@ class Reviewer:
         described = describe_change(task, task_id, commit_message, changed,
                                     self.repo.diff(rev, self.cfg["ai"]["diff_context_lines"]),
                                     goal=None if task and task.get("made_by") == "arena"
-                                    else self._goal_text(rev, commit_message),
+                                    else self._goal_text(rev, commit_message, cleaned_goal),
                                     direction=None if task and task.get("made_by") == "arena"
                                     else self._direction_text(rev, commit_message),
                                     paper=None if task and task.get("made_by") == "arena"
@@ -324,7 +340,7 @@ class Reviewer:
         # 3. CI: the first time any of the change's code runs, in the sandbox.
         try:
             self.repo.export(rev, CHECKOUT)
-            self.repo.write_ci_input(rev)
+            self.repo.write_ci_input(rev, task_id)
         except tarfile.FilterError as error:
             labels["Verified"] = votes["verified_fail"]
             self._finish(change, rev, labels, "\n\n".join(
@@ -347,7 +363,7 @@ class Reviewer:
         parts.append(f"CI: passed ({', '.join(step.name for step in steps)}).")
 
         # 4. Code review.
-        code_review, message, comments = self._code_review(described, changed, task)
+        code_review, message, comments = self._code_review(described, changed, task, "goal" if cleaned_goal else None)
         if code_review is not None:
             labels["Code-Review"] = votes["code_review_approve"] if code_review else votes["code_review_changes"]
         parts.append(message)
@@ -366,13 +382,14 @@ class Reviewer:
         except GerritError as error:
             log(f"Couldn't submit change {change['_number']}: {error}")
 
-    def _goal_text(self, rev: str, commit_message: str) -> str | None:
-        """The goal a change names, read from the repository where the change starts.
+    def _goal_text(self, rev: str, commit_message: str, goal: str | None = None) -> str | None:
+        """The goal a change names (or `goal`, the one whose evidence it cleans up), read from the
+        repository where the change starts.
 
         Read at the change's base on the target branch, never from the change
         itself, so a change can't rewrite the goal it is judged against.
         """
-        goal = last(GOAL_LINE, commit_message)
+        goal = last(GOAL_LINE, commit_message) or goal
         if goal is None:
             return None
         if not ITEM_ID.fullmatch(goal):
@@ -514,7 +531,8 @@ class Reviewer:
                         return f"`{path}` line {number}: `{field}` must be a non-empty string."
         return None
 
-    def _code_review(self, described: str, changed: list[str], task: dict | None) -> tuple[bool | None, str, dict]:
+    def _code_review(self, described: str, changed: list[str], task: dict | None,
+                     works_on: str | None = None) -> tuple[bool | None, str, dict]:
         """Score the change against every page of the handbooks its task needs, one AI reviewer per page.
 
         Every change gets the handbooks without a `works_on`, such as the Code
@@ -528,7 +546,7 @@ class Reviewer:
         physlib = handbooks.physlib_pages(cfg, HANDBOOK, log)
         if not physlib and any(h.get("with_physlib") for h in cfg.get("handbook", [])):
             return None, "Code review: no vote, because Physlib's contribution handbook couldn't be loaded.", {}
-        chosen = handbooks.for_task(cfg, CONFIG.parent, physlib, (task or {}).get("works_on"))
+        chosen = handbooks.for_task(cfg, CONFIG.parent, physlib, (task or {}).get("works_on") or works_on)
         total = sum(len(pages) for pages in chosen.values())
         if not total:
             return None, "Code review: no vote, because no handbook pages were found.", {}
