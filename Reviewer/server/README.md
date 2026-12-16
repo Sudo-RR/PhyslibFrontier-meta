@@ -4,7 +4,7 @@ This folder runs a reviewer server: the reviewer program in [`../app`](../app) a
 
 | File | What it is | Edit it to |
 | --- | --- | --- |
-| [`setup`](setup) | Sets up the reviewer, checks its account and API key, starts it, and installs the update timer. | change how a reviewer is installed |
+| [`setup`](setup) | Sets up the reviewer, checks its account, starts it, and installs the update timer. | change how a reviewer is installed |
 | [`update`](update), [`lib/common.sh`](lib/common.sh) | Applies new commits; run by the timer. Identical copies live in [`Core/server`](../../Core/server) and [`Arena/server`](../../Arena/server); a GitHub check fails if they differ. | change every copy together |
 
 ## Set it up
@@ -12,20 +12,20 @@ This folder runs a reviewer server: the reviewer program in [`../app`](../app) a
 You need a Linux host with Docker (including `docker compose`), [gVisor](https://gvisor.dev/docs/user_guide/install/) registered as the Docker runtime `runsc`, git and curl.
 
 1. **Get the reviewer's Gerrit account.** Ask a Core administrator to run `./Core/server/setup --create-reviewer-account <name>` on the Core's server. It creates the account, adds it to `Certified Reviewers`, and prints its HTTP password once. Its password can vote and merge, so keep it private.
-2. **Get an Anthropic API key** for the AI reviews. Put it in a workspace with a spend limit.
-3. **Clone this repository** on the host and run the script. It asks for the account's username, its HTTP password and the API key, and checks that each one works. Then it builds the sandbox and starts the reviewer:
+2. **Clone this repository** on the host and run the script. It asks for the account's username and its HTTP password, and checks they work. Then it builds the sandbox and starts the reviewer:
    ```sh
    git clone https://github.com/physlib-community/PhyslibFrontier-meta.git
    cd PhyslibFrontier-meta
    ./Reviewer/server/setup
    ```
-4. **Check the account is certified.** The script reports whether the account is in `Certified Reviewers`. Until it is, its votes are refused.
+3. **Check the account is certified.** The script reports whether the account is in `Certified Reviewers`. Until it is, its votes are refused.
+4. **List the server for reviewer keys.** The reviewer has no API key of its own: it reviews only with the keys people add on PhyslibArena. When it first starts, its log (`docker compose -p physlib-reviewer logs reviewer`) prints an entry for [`../reviewer-keys/servers.json`](../reviewer-keys/servers.json). Add it there by pull request; once it's merged, the Arena encrypts keys for this server too, and the reviewer starts using them.
 
 The script finishes by installing the `physlib-reviewer-update` timer, and asks for your password (sudo) to do that.
 
 The reviewer won't start until both prompts (`Code-Review/Prompt.md` and `Security-Checks/Prompt.md`) have instructions in them. Watch it with `docker compose -p physlib-reviewer logs -f reviewer`.
 
-Re-run the script at any time to check the setup again, or to restart the reviewer after editing `reviewer.toml` or the prompts. To change a secret, run `./Reviewer/server/setup --replace gerrit-http-password` or `--replace anthropic-api-key`.
+Re-run the script at any time to check the setup again, or to restart the reviewer after editing `reviewer.toml` or the prompts. To change the Gerrit password, run `./Reviewer/server/setup --replace gerrit-http-password`.
 
 To try it against a local Core server (`./Core/initial-setup --local`), run `./Reviewer/server/setup --local`. It keeps its settings and secrets separate from production, and doesn't install the update timer. It works without gVisor, but then the sandbox is an ordinary container.
 
@@ -40,7 +40,7 @@ Every 5 minutes, `update` looks for new commits on `main` (`UPDATE_BRANCH` in `.
 
 Things to know:
 
-- **Updates run with full control of this server**, including its API key. Anyone who can merge to `main` on GitHub can change what runs here. Protect `main`: require pull requests and reviews, and block force pushes.
+- **Updates run with full control of this server**, including its private encryption key for reviewer keys. Anyone who can merge to `main` on GitHub can change what runs here. Protect `main`: require pull requests and reviews, and block force pushes.
 - **Updates never ask for anything.** If a commit needs a new setting or secret, the update fails, says why in the logs, and the old version keeps running until you run `./Reviewer/server/setup` by hand.
 - **Logs:** `journalctl -u physlib-reviewer-update`.
 - **Pause updates:** `sudo systemctl stop physlib-reviewer-update.timer`. Use `start` to resume.

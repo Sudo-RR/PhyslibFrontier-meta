@@ -861,7 +861,137 @@ async function showMine() {
     return node;
   }));
   if (!submissions.length) list.append(emptyNode("You haven't submitted anything yet."));
+  await showReviewerKeys();
 }
+
+// ------------------------------------------------------------ reviewer keys (Profile)
+
+// What each state of a key means to its owner (Arena/backend/reviewer_keys.py has the states).
+const KEY_STATES = {
+  new: ["dot", "Not used yet"],
+  working: ["check", "Working"],
+  invalid: ["x", "Refused by Anthropic"],
+  unreadable: ["x", "The reviewer couldn't decrypt it"],
+  out_of_credit: ["hourglass", "Out of credit or at its spend limit"],
+  rate_limited: ["hourglass", "Rate limited"],
+  error: ["hourglass", "Failed once; resting"],
+};
+let reviewerKeySetup = null;
+
+async function showReviewerKeys() {
+  try {
+    [reviewerKeySetup, { keys: reviewerKeyList }] = await Promise.all([
+      reviewerKeySetup ? Promise.resolve(reviewerKeySetup) : api("/api/reviewer-keys/setup"), api("/api/reviewer-keys/mine")]);
+  } catch (error) {
+    $("#reviewer-key-list").replaceChildren(emptyNode(`Couldn't load your reviewer keys: ${error.message}`));
+    return;
+  }
+  const open = reviewerKeySetup.servers.length > 0;
+  $("#reviewer-keys-closed").hidden = open;
+  $("#reviewer-key-add").hidden = !open || reviewerKeyList.length >= reviewerKeySetup.max_keys;
+  const form = $("#reviewer-key-form");
+  form.elements.daily_limit.max = reviewerKeySetup.max_daily;
+  const consent = () => { $("#reviewer-key-consent").textContent = reviewerKeySetup.consent[form.elements.scope.value]; };
+  form.elements.scope.forEach((radio) => { radio.onchange = consent; });
+  consent();
+  renderReviewerKeys();
+}
+let reviewerKeyList = [];
+
+function renderReviewerKeys() {
+  const list = $("#reviewer-key-list");
+  list.replaceChildren(...reviewerKeyList.map(reviewerKeyRow));
+  if (!reviewerKeyList.length) list.append(emptyNode("You haven't added a reviewer key."));
+}
+
+function reviewerKeyRow(key) {
+  const row = element("li", undefined, `key-row key-${key.state}${key.paused ? " key-paused" : ""}`);
+  const [symbol, words] = key.paused ? ["pause", "Paused"] : (KEY_STATES[key.state] || ["dot", key.state]);
+  const head = element("p", undefined, "key-head");
+  head.append(icon(symbol, words), element("strong", `Key …${key.hint}`),
+              element("span", key.scope === "own" ? "only my changes" : "anyone's changes", "key-scope-label"),
+              element("span", words, "key-state"));
+  const facts = [`${key.reviews_today} of ${key.daily_limit} reviews today`, `${key.total_reviews} in all`,
+                 key.last_used ? `last used ${date(key.last_used)}` : null, `added ${date(key.created_at)}`];
+  if (key.resting_until) facts.push(`tried again after ${new Date(key.resting_until * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`);
+  row.append(head, element("p", facts.filter(Boolean).join(" · "), "activity-meta"));
+  if (key.message) row.append(element("p", key.message, "key-message"));
+
+  const controls = element("div", undefined, "key-controls");
+  const limit = element("input");
+  Object.assign(limit, { type: "number", min: 1, max: reviewerKeySetup?.max_daily || 500, step: 1, value: key.daily_limit });
+  limit.setAttribute("aria-label", "Reviews a day, at most");
+  const save = element("button", "Save limit", "button button--secondary");
+  save.type = "button";
+  save.onclick = () => changeReviewerKey("update", { id: key.id, daily_limit: Number(limit.value) });
+  const pause = element("button", key.paused ? "Resume" : "Pause", "button button--secondary");
+  pause.type = "button";
+  pause.onclick = () => changeReviewerKey("update", { id: key.id, paused: !key.paused });
+  controls.append(limit, save, pause);
+  if (["invalid", "unreadable", "error", "out_of_credit", "rate_limited"].includes(key.state)) {
+    const retry = element("button", "Try it again", "button button--secondary");
+    retry.type = "button";
+    retry.onclick = () => changeReviewerKey("update", { id: key.id, retry: true });
+    controls.append(retry);
+  }
+  // Deleting asks once more on the button itself, rather than in a browser dialog.
+  const remove = element("button", "Delete", "button button--secondary key-delete");
+  remove.type = "button";
+  remove.onclick = () => {
+    if (remove.dataset.armed) return changeReviewerKey("delete", { id: key.id });
+    remove.dataset.armed = "1";
+    remove.textContent = "Delete: are you sure?";
+  };
+  controls.append(remove);
+  row.append(controls);
+  return row;
+}
+
+async function changeReviewerKey(action, body) {
+  try {
+    ({ keys: reviewerKeyList } = await api(`/api/reviewer-keys/${action}`, body));
+    renderReviewerKeys();
+    $("#reviewer-key-add").hidden = reviewerKeyList.length >= (reviewerKeySetup?.max_keys || 5);
+  } catch (error) {
+    notice(error.message);
+  }
+}
+
+$("#reviewer-key-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const status = $("#reviewer-key-status");
+  const say = (text, bad) => { status.textContent = text; status.hidden = false; status.classList.toggle("key-status--bad", Boolean(bad)); };
+  const apiKey = form.elements.key.value.trim();
+  if (!/^sk-ant-[A-Za-z0-9_-]{20,}$/.test(apiKey)) return say("That doesn't look like an Anthropic API key (sk-ant-…).", true);
+  if (!state.user) return say("Sign in first.", true);
+  const button = form.querySelector("[type=submit]");
+  button.disabled = true;
+  say("Encrypting in your browser…");
+  try {
+    // Loaded only here: the post-quantum encryption (vendor/noble) is needed nowhere else.
+    const encryption = await import("./reviewer-key-encrypt.js");
+    if (!(await encryption.supported())) throw new Error("This browser can't do the encryption (it needs X25519 in WebCrypto); try a current Chrome, Firefox or Safari.");
+    const id = crypto.randomUUID();
+    const scope = form.elements.scope.value;
+    const ciphertexts = {};
+    for (const server of reviewerKeySetup.servers) {
+      ciphertexts[server.id] = await encryption.encryptKey(server.encryption_key, apiKey, { id, owner: state.user.login, scope });
+    }
+    form.elements.key.value = "";   // the key itself never goes further than this page
+    await api("/api/reviewer-keys", {
+      id, scope, ciphertexts, hint: apiKey.slice(-4), daily_limit: Number(form.elements.daily_limit.value),
+      consent: form.elements.consent.checked, consent_version: reviewerKeySetup.consent_version,
+    });
+    say("Added. The reviewer checks it the first time it uses it.");
+    form.elements.consent.checked = false;
+    await showReviewerKeys();
+  } catch (error) {
+    say(error.message, true);
+  } finally {
+    button.disabled = false;
+  }
+});
 
 async function showReview() {
   const list = $("#review-list");

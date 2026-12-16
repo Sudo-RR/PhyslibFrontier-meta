@@ -975,3 +975,43 @@ details[open] > .site-disclosure > .site-chevron { transform: rotate(90deg); }
 .run-writer .muted code, .goal-work-box code { font-family: var(--mono); font-size: .85em; }
 .side-writer-choice { display: grid; gap: 4px; margin: 0; padding-inline: 14px; font-size: .8rem; color: var(--muted); }
 .side-writer-choice select { width: 100%; min-width: 0; padding: 7px 10px; font-size: .875rem; color: var(--foreground); }
+
+/* Reviewer keys, on the Profile page. */
+.reviewer-keys { margin-top: 8px; }
+.reviewer-keys-lead { max-width: 68ch; margin: 0 0 16px; color: var(--muted); }
+.key-list { display: grid; gap: 0; margin: 0 0 16px; padding: 0; list-style: none; }
+.key-row { padding: 12px 0 12px 14px; border-top: 1px solid var(--border); box-shadow: inset 3px 0 0 var(--key-edge, var(--border)); }
+.key-row:last-child { border-bottom: 1px solid var(--border); }
+.key-working { --key-edge: var(--status-teal); }
+.key-invalid, .key-unreadable { --key-edge: var(--status-vermilion); }
+.key-out_of_credit, .key-rate_limited, .key-error { --key-edge: var(--status-yellow-edge); }
+.key-paused { --key-edge: var(--muted); }
+.key-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0; }
+.key-head .icon { align-self: center; color: var(--key-edge, var(--muted)); }
+.key-scope-label, .key-state { color: var(--muted); font-size: .875rem; }
+.key-state::before { content: "· "; }
+.key-message { margin: 6px 0 0; font-size: .875rem; }
+.key-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.key-controls input[type=number] { width: 6.5em; }
+.key-add { margin: 0 0 16px; }
+.key-add > summary { display: inline-flex; list-style: none; cursor: pointer; }
+.key-add > summary::-webkit-details-marker { display: none; }
+.key-add[open] > summary { margin-bottom: 14px; }
+.key-form { display: grid; gap: 14px; max-width: 640px; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius); }
+.key-step { margin: 0; }
+.key-field { display: grid; gap: 6px; font-weight: 550; }
+.key-field input[type=password], .key-field input[type=number] { max-width: 100%; font: inherit; font-weight: 400; }
+.key-field input[type=password] { width: 100%; }
+.key-field input[type=number] { width: 7em; }
+.key-scope { margin: 0; padding: 0; border: 0; }
+.key-scope legend { padding: 0; margin-bottom: 6px; }
+.key-scope label { display: flex; align-items: center; gap: 8px; font-weight: 400; }
+.key-consent { display: flex; align-items: flex-start; gap: 8px; font-size: .9375rem; }
+.key-consent input { margin-top: .3em; flex: none; }
+.key-actions { display: flex; justify-content: flex-start; }
+.key-status { margin: 0; }
+.key-status--bad { color: var(--status-vermilion); }
+.key-how { max-width: 68ch; margin: 0 0 24px; font-size: .9375rem; }
+.key-how summary { cursor: pointer; font-weight: 550; }
+.key-how ul { padding-left: 1.2em; }
+.key-how li { margin: 6px 0; }

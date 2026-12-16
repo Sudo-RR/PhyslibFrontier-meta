@@ -11,6 +11,7 @@ A small Python web server using only the standard library (Python 3.10 or later)
 | [`activity.py`](activity.py) | The Activity dashboard: reads the last 30 days of changes from the Core (at most every 20 seconds) and gives each a status, its votes, its log (claims, uploads, the reviewer's progress and verdicts), its claim's state and deadline, and what the reviewer is doing on it, read with `Reviewer/app/changelog.py` and the `[claims]` settings of `Reviewer/reviewer.toml` (`--reviewer-dir`). |
 | [`papers.py`](papers.py) | Reads a paper's Literature Links files, applies its `_defaults.json`, and shapes the links for the page. |
 | [`arxiv.py`](arxiv.py) | Looks a submitted paper up on arXiv's API, and writes its `_defaults.json`. |
+| [`reviewer_keys.py`](reviewer_keys.py) | Reviewer keys: Anthropic API keys people add on their Profile page for the reviewer to use, stored only as the ciphertext their browser made (`../public/reviewer-key-encrypt.js`), in `reviewer-keys.sqlite3`. Chooses a key for each review a reviewer server asks for, counts it against the key's daily limit, and records how the key did. The reviewer servers and their public keys are listed in `Reviewer/reviewer-keys/servers.json` (`--reviewer-dir`). |
 | [`github_auth.py`](github_auth.py) | "Sign in with GitHub": OAuth with PKCE, sessions stored only as hashes. It keeps no GitHub tokens. |
 
 ## API
@@ -27,9 +28,15 @@ A small Python web server using only the standard library (Python 3.10 or later)
 | `GET /api/submissions/mine` | signed in | your submissions and their status |
 | `GET /api/submissions/pending` | maintainers | the holding area |
 | `POST /api/submissions/decide` | maintainers | `{id, decision: "approve" \| "reject", note}`; approving opens a change |
+| `GET /api/reviewer-keys/setup` | anyone | the reviewer servers' public encryption keys, the wording to agree to, the limits |
+| `GET /api/reviewer-keys/mine` | signed in | your reviewer keys: scope, daily limit, paused, state, reviews today and in all (never the ciphertext) |
+| `POST /api/reviewer-keys` | signed in | add `{id, scope: "own" \| "anyone", daily_limit, hint, consent, consent_version, ciphertexts: {server: base64}}` |
+| `POST /api/reviewer-keys/update`, `/delete` | signed in | `{id, daily_limit?, paused?, retry?}`, or `{id}` to delete; only your own keys |
+| `POST /api/reviewer-keys/lease` | reviewer servers | `{change, owner}`: one key for reviewing that change, as ciphertext (its owner's own first, else one open to anyone), counted against its daily limit |
+| `POST /api/reviewer-keys/report` | reviewer servers | `{id, state, message, used}`: how a key did; `used: false` gives back the review it counted |
 | `/auth/github/start`, `/callback`, `/logout` | anyone | sign-in |
 
-Every `POST` must be JSON and come from the Arena's own address (`Origin` check). Each person can have at most five submissions waiting.
+Reviewer servers prove who they are with a bearer token (and `X-Reviewer: <id>`), checked against the SHA-256 in `servers.json`; their two paths skip the sign-in and `Origin` checks. Every other `POST` must be JSON and come from the Arena's own address (`Origin` check). Each person can have at most five submissions waiting.
 
 ## Modes
 

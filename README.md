@@ -53,12 +53,13 @@ The project has four parts. Each has its own README with more detail. The table 
 ```mermaid
 flowchart TB
   askers([People with questions or directions])
-  donors([Donors])
+  keyowners([People adding reviewer keys])
   providers([AI providers])
 
   subgraph arena["PhyslibArena server"]
     question["Holding area<br/>submitted questions, directions and papers"]
     arenaReviewer["Maintainer<br/>approves or rejects"]
+    keystore["Reviewer keys<br/>encrypted in the browser, kept only as ciphertext"]
   end
 
   author["Author servers × N<br/>anyone can add one, personal AI keys"]
@@ -71,7 +72,7 @@ flowchart TB
   subgraph reviewer["Trusted reviewer servers × N: identical, each run by a trusted person"]
     sandbox["Sandbox<br/>runs tests, no keys"]
     ai["AI reviewer<br/>code review and security check"]
-    vault["Key vault<br/>donated keys and limits"]
+    keyholder["Key process<br/>decrypts one key per stage, in locked memory"]
     account["Certified reviewer account<br/>the only account that can vote"]
   end
 
@@ -80,12 +81,13 @@ flowchart TB
   arenaReviewer -- "C. approved: the Arena opens a change" --> changes
   main -- "D. read goals, directions and papers" --> author
 
-  donors -- "1. donate keys" --> vault
+  keyowners -- "1. add a key (whose changes, reviews a day)" --> keystore
   author -- "2. personal keys" --> providers
   author -- "3. upload change" --> changes
   changes -- "4. fetch" --> sandbox
   sandbox -. "5. results and read-only text" .-> ai
-  vault -- "6. donated key" --> ai
+  keystore -- "6. one key per review, still encrypted" --> keyholder
+  keyholder -- "6. decrypted only inside it" --> ai
   ai -- "6. review request" --> providers
   sandbox -- "7. CI result" --> account
   ai -- "7. review and security verdicts" --> account
@@ -99,8 +101,8 @@ flowchart TB
   classDef trusted fill:#E1F5EE,stroke:#0F6E56,color:#085041
   classDef neutral fill:#F1EFE8,stroke:#5F5E5A,color:#444441
   class author,changes,sandbox,question untrusted
-  class ai,vault,account,arenaReviewer trusted
-  class donors,providers,main,askers neutral
+  class ai,keyholder,keystore,account,arenaReviewer trusted
+  class keyowners,providers,main,askers neutral
   style core fill:none,stroke:#0F6E56
   style reviewer fill:none,stroke:#5F5E5A,stroke-dasharray:4 4
   style arena fill:none,stroke:#5F5E5A,stroke-dasharray:4 4
