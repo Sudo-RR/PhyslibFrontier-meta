@@ -76,7 +76,7 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
         if file.is_file() and not file.is_symlink():
             relative = file.relative_to(frontend).as_posix()
             static_files[f"/{relative}"] = relative
-    activity = Activity(core.public_url, core.api_url, core.project)
+    activity = Activity(core.public_url, core.api_url, core.project, reviewer_dir=reviewer_dir)
     reviewing = Reviewing(reviewer_dir, data_dir)
 
     def submission_activity(submission, viewer: str | None, maintainer: bool) -> dict:

@@ -462,7 +462,7 @@ async function showGoalSide() {
     holding: submissions.filter((submission) => submission.status === "pending")
       .map((submission) => ({ title: submissionWords(submission) })),
   };
-  for (const status of ["in_review", "sent_back"]) {
+  for (const status of ["working", "in_review", "sent_back"]) {
     entries[status] = changes.filter((change) => change.status === status)
       .map((change) => ({ title: change.subject, href: change.url, note: `${change.author} · ${change.status_text}` }));
   }
@@ -914,14 +914,19 @@ async function showReview() {
 // The stages a change goes through, in order, with the colour each is shown in.
 const STAGES = [
   { status: "holding", label: "In the holding area", hint: "submitted, waiting for a maintainer" },
+  { status: "working", label: "Being worked on", hint: "a writer has claimed the goal" },
   { status: "in_review", label: "Waiting for review", hint: "uploaded, the reviewer hasn't voted yet" },
   { status: "sent_back", label: "Sent back", hint: "a check failed; a writer can revise it" },
   { status: "approved", label: "Approved", hint: "every check passed, merging" },
   { status: "merged", label: "Merged", hint: "in PhyslibFrontier" },
   { status: "abandoned", label: "Abandoned", hint: "closed without merging" },
 ];
+// The reviewer's stages, as its progress notes name what comes next.
+const REVIEW_STEPS = ["Security check", "Dependencies", "Build and CI", "Code review", "Verdict"];
 let activityFilter = null;
 let activityTimer = null;
+let activityShown = 40;
+let goalTitles = null;
 
 function ago(seconds) {
   const minutes = Math.round((Date.now() / 1000 - seconds) / 60);
@@ -939,6 +944,16 @@ function when(seconds) {
   return node;
 }
 
+// A deadline: "14:30 (in 42 min)", in the viewer's time.
+function until(seconds) {
+  const minutes = Math.round((seconds - Date.now() / 1000) / 60);
+  const clock = new Date(seconds * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const left = minutes <= 0 ? "now" : minutes < 60 ? `in ${minutes} min` : `in ${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+  const node = element("time", `${clock} (${left})`, "deadline");
+  node.dateTime = new Date(seconds * 1000).toISOString();
+  return node;
+}
+
 function voteChip(name, value) {
   const mark = value > 0 ? "✓" : value < 0 ? "✗" : "…";
   const chip = element("span", `${name} ${mark}`, `vote ${value > 0 ? "vote-ok" : value < 0 ? "vote-bad" : "vote-wait"}`);
@@ -951,8 +966,105 @@ function submissionWords(submission) {
   return submission.title ? `${what}: ${submission.title}` : `${what} from @${submission.author}`;
 }
 
+// Which of REVIEW_STEPS the reviewer is on, from its latest note.
+function reviewStep(progress) {
+  const text = progress.text || "";
+  if (/Next: the code review/.test(text)) return 3;
+  if (/Next: downloading the dependencies/.test(text)) return 1;
+  if (/Next: the build/.test(text)) return 2;
+  return 0;
+}
+
+function showReviewerNow(changes) {
+  const box = $("#now-reviewer");
+  const current = changes.find((c) => c.progress);
+  const waiting = changes.filter((c) => c.status === "in_review" && !c.progress).sort((a, b) => a.updated - b.updated);
+  const parts = [];
+  if (current) {
+    const step = reviewStep(current.progress);
+    const head = element("p", undefined, "now-line");
+    head.append(element("span", "Reviewing ", "now-state now-busy"), link(current.subject, current.url));
+    const steps = element("ol", undefined, "review-steps");
+    steps.setAttribute("aria-label", "Stages of the review");
+    steps.append(...REVIEW_STEPS.map((name, index) => {
+      const item = element("li", name, index < step ? "step-done" : index === step ? "step-now" : "step-next");
+      if (index === step) item.setAttribute("aria-current", "step");
+      return item;
+    }));
+    const meta = element("p", `Patch set ${current.patch_set} · ${current.kind} · ${current.author || "someone"} · started `, "activity-meta");
+    meta.append(when(current.progress.started), document.createTextNode(" · last note "), when(current.progress.at));
+    parts.push(head, steps, meta);
+  } else {
+    parts.push(element("p", waiting.length ? "About to start: it looks for new changes every minute." : "Idle: nothing is waiting for review.", "now-line now-idle"));
+  }
+  if (waiting.length) {
+    const queue = element("div", undefined, "now-queue");
+    queue.append(element("p", `Waiting: ${waiting.length} change${waiting.length === 1 ? "" : "s"}, oldest first`, "now-subtitle"));
+    const list = element("ol");
+    list.append(...waiting.slice(0, 5).map((c) => { const item = element("li"); item.append(link(c.subject, c.url)); return item; }));
+    queue.append(list);
+    parts.push(queue);
+  }
+  box.replaceChildren(...parts);
+}
+
+function claimWords(claim) {
+  const left = claim.more_time_left;
+  switch (claim.state) {
+    case "working": return ["Writing", claim.lapsed ? "the claim has lapsed and is being released" : "claim until", `${left} extension${left === 1 ? "" : "s"} left`];
+    case "in_review": return ["In review", "", ""];
+    case "sent_back": return ["Sent back", claim.lapsed ? "the writer didn't start revising in time" : "writer has until", `${claim.revisions_left} revision${claim.revisions_left === 1 ? "" : "s"} left`];
+    case "blocked": return ["Blocked by the security check", claim.lapsed ? "lapsed" : "lapses", ""];
+    case "approved": return ["Approved, merging", "", ""];
+    case "needs_person": return ["Waiting for a person", "", ""];
+    case "out_of_revisions": return ["Out of revisions, being abandoned", "", ""];
+    default: return [claim.state, "", ""];
+  }
+}
+
+function showClaimsNow(changes) {
+  const claims = changes.filter((c) => c.claim && c.claim.state !== "closed")
+    .sort((a, b) => (a.claim.deadline || Infinity) - (b.claim.deadline || Infinity));
+  $("#now-claims").replaceChildren(...claims.map((c) => {
+    const [state, deadlineWords, extra] = claimWords(c.claim);
+    const item = element("li", undefined, `now-claim status-${c.status}`);
+    const goal = c.claim.goal || c.goal;
+    const title = goalTitles?.[goal] || goal || c.subject;
+    const head = element("p", undefined, "now-claim-head");
+    head.append(goal ? link(title, `#goal/${goal}`) : element("span", title));
+    const line = element("p", `${c.author || "A writer"} · ${state}`, "activity-meta");
+    if (deadlineWords) {
+      line.append(document.createTextNode(` · ${deadlineWords}`));
+      if (c.claim.deadline && !c.claim.lapsed) line.append(document.createTextNode(" "), until(c.claim.deadline));
+    }
+    if (extra) line.append(document.createTextNode(` · ${extra}`));
+    line.append(document.createTextNode(" · "), link(`change ${c.number}`, c.url));
+    item.append(head, line);
+    return item;
+  }));
+  if (!claims.length) $("#now-claims").append(emptyNode("No goal is claimed right now."));
+}
+
+// One event of a change's log, as a line: when, what, and what the message said.
+function logEntry(event, withSubject) {
+  const item = element("li", undefined, `event event-${event.kind}`);
+  const text = withSubject && event.href ? link(`${event.text} — ${event.subject}`, event.href)
+    : element("span", withSubject && event.subject ? `${event.text} — ${event.subject}` : event.text);
+  item.append(when(event.at), text);
+  if (!withSubject && event.detail && event.detail !== event.text) {
+    const detail = element("p", event.detail.length > 600 ? `${event.detail.slice(0, 600)}…` : event.detail, "event-detail");
+    item.append(detail);
+  }
+  return item;
+}
+
 async function showActivity() {
   const data = await api("/api/activity");
+  if (!goalTitles) {
+    try { goalTitles = Object.fromEntries((await api("/api/goals")).goals.map((g) => [g.id, g.title])); } catch { goalTitles = {}; }
+  }
+  showReviewerNow(data.changes);
+  showClaimsNow(data.changes);
   const holding = data.submissions.filter((s) => s.status === "pending");
   const counts = Object.fromEntries(STAGES.map((stage) => [stage.status, 0]));
   counts.holding = holding.length;
@@ -972,7 +1084,9 @@ async function showActivity() {
     return card;
   }));
 
-  // The changes, and the submissions still in the holding area, newest activity first.
+  // The changes, and the submissions still in the holding area, newest activity first. Each change's
+  // log opens under it; which ones are open survives the page's updates.
+  const open = new Set([...document.querySelectorAll("#activity-changes details[open]")].map((d) => d.dataset.number));
   const rows = [
     ...holding.map((s) => ({ status: "holding", at: s.created_at, submission: s })),
     ...data.changes.map((c) => ({ status: c.status, at: c.updated, change: c })),
@@ -985,12 +1099,25 @@ async function showActivity() {
     if (row.change) {
       const c = row.change;
       head.append(element("span", c.status_text, `pill status-${c.status}`), link(c.subject, c.url));
-      const meta = [c.kind, c.author, c.patch_set > 1 ? `revised (patch set ${c.patch_set})` : null].filter(Boolean);
+      const meta = [c.kind, c.author, c.patch_set > 1 && !c.claim ? `revised (patch set ${c.patch_set})` : null].filter(Boolean);
       const line = element("p", meta.join(" · ") + " · ", "activity-meta");
       line.append(when(c.updated));
       const votes = element("div", undefined, "votes");
       votes.append(...Object.entries(c.votes).map(([name, value]) => voteChip(name, value)));
       item.append(head, line, votes);
+      const latest = c.events[c.events.length - 1];
+      if (latest) {
+        const log = element("details", undefined, "change-log");
+        log.dataset.number = String(c.number);
+        log.open = open.has(String(c.number));
+        const summary = element("summary");
+        summary.append(element("span", `Latest: ${latest.text}`, "change-log-latest"),
+                       element("span", `Log · ${c.events.length}`, "change-log-count"));
+        const entries = element("ol", undefined, "activity-feed change-log-entries");
+        entries.append(...c.events.map((event) => logEntry(event, false)));
+        log.append(summary, entries);
+        item.append(log);
+      }
     } else {
       const s = row.submission;
       head.append(element("span", "In the holding area", "pill status-holding"),
@@ -1003,7 +1130,7 @@ async function showActivity() {
   }));
   if (!rows.length) $("#activity-changes").append(emptyNode(activityFilter ? "Nothing at this stage." : "Nothing in the last 30 days."));
 
-  // Every event, newest first: submissions, approvals, uploads, reviews, merges.
+  // The whole log, newest first: submissions, approvals, claims, uploads, the reviewer's progress, merges.
   const events = [];
   for (const s of data.submissions) {
     events.push({ at: s.created_at, kind: "submitted", text: `${submissionWords(s)} — submitted by @${s.author}` });
@@ -1014,16 +1141,16 @@ async function showActivity() {
     }
   }
   for (const c of data.changes) {
-    for (const e of c.events) events.push({ at: e.at, kind: e.kind, text: `${e.text} — ${c.subject}`, href: c.url });
+    c.events.forEach((e, order) => events.push({ ...e, order, subject: c.subject, href: c.url }));
   }
-  events.sort((a, b) => b.at - a.at);
-  $("#activity-feed").replaceChildren(...events.slice(0, 60).map((e) => {
-    const item = element("li", undefined, `event event-${e.kind}`);
-    const text = e.href ? link(e.text, e.href) : element("span", e.text);
-    item.append(when(e.at), text);
-    return item;
-  }));
+  // Newest first; events of one change in the same second keep their order, reversed.
+  events.sort((a, b) => b.at - a.at || (b.order ?? 0) - (a.order ?? 0));
+  $("#activity-feed").replaceChildren(...events.slice(0, activityShown).map((e) => logEntry(e, true)));
   if (!events.length) $("#activity-feed").append(emptyNode("No events in the last 30 days."));
+  const more = $("#activity-more");
+  more.hidden = events.length <= activityShown;
+  more.textContent = `Show more (${events.length - activityShown} older)`;
+  more.onclick = () => { activityShown += 60; showActivity().catch((error) => notice(error.message)); };
   $("#activity-updated").textContent = `Updated ${new Date().toLocaleTimeString()}. ${data.error || ""}`;
 }
 
@@ -1406,7 +1533,7 @@ async function route() {
   if (view === "activity") {
     activityTimer = setInterval(() => {
       if (!document.hidden) showActivity().catch((error) => notice(error.message));
-    }, 60_000);
+    }, 30_000);
   }
   try {
     await VIEWS[view](argument);

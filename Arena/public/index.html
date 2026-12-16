@@ -160,7 +160,18 @@
 
     <section data-view="activity" hidden aria-labelledby="activity-title">
       <h1 id="activity-title" class="view-title">Activity</h1>
-      <p class="view-lead">Everything happening in PhyslibFrontier over the last 30 days: what has been submitted, what is being reviewed, sent back, merged or abandoned. It updates every minute.</p>
+      <p class="view-lead">What the writers and the reviewer are doing right now, and everything that has happened to changes in PhyslibFrontier over the last 30 days. It updates every 30 seconds.</p>
+      <div class="now-grid">
+        <section class="now-card" aria-labelledby="now-reviewer-title">
+          <h2 class="now-title" id="now-reviewer-title">The reviewer</h2>
+          <div id="now-reviewer"></div>
+        </section>
+        <section class="now-card" aria-labelledby="now-claims-title">
+          <h2 class="now-title" id="now-claims-title">Goals being worked on</h2>
+          <p class="now-hint">A writer claims a goal before starting on it, and no other writer takes it while the claim stands: an hour, three more on request, and an hour to start revising after each review.</p>
+          <ul class="now-claims" id="now-claims"></ul>
+        </section>
+      </div>
       <div class="pipeline" id="activity-summary" role="group" aria-label="Changes by stage"></div>
       <div class="activity-grid">
         <div>
@@ -168,8 +179,9 @@
           <ul class="activity-changes" id="activity-changes"></ul>
         </div>
         <div>
-          <h2 class="section-title">Latest events</h2>
+          <h2 class="section-title">Log</h2>
           <ol class="activity-feed" id="activity-feed"></ol>
+          <button class="text-button activity-more" id="activity-more" type="button" hidden>Show more</button>
         </div>
       </div>
       <p class="muted small" id="activity-updated"></p>
