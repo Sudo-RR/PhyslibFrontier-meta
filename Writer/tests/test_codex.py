@@ -186,11 +186,13 @@ class CodexTests(unittest.TestCase):
         with self.assertRaises(codex_cli.CodexError):
             codex_cli._exec({}, "system", "note")
 
-    def fake_codex(self, writing_tools):
-        """A stand-in for `codex exec` that sends the stand-in model the tools it would offer."""
+    def fake_codex(self, writing_tools, review_tools=None):
+        """A stand-in for `codex exec` that sends the stand-in model the tools it would offer (names,
+        or tool objects as Codex sends them)."""
         def session(settings, system, text, *, server=None, schema=None, extra=None, codex_home=None, timeout=None):
             url = next(part for part in extra if "base_url" in part).split('base_url="')[1].split('"')[0]
-            tools = [{"name": name} for name in writing_tools] if server else [{"name": "request_user_input"}]
+            listed = writing_tools if server else (review_tools or ["request_user_input"])
+            tools = [tool if isinstance(tool, dict) else {"name": tool} for tool in listed]
             request = urllib.request.Request(url + "/responses", json.dumps({"tools": tools, "input": []}).encode(),
                                              {"Content-Type": "application/json"})
             with self.assertRaises(urllib.error.HTTPError):
@@ -205,6 +207,25 @@ class CodexTests(unittest.TestCase):
             self.assertIn("shell", codex_cli._inspect_tools())
         with patch.object(codex_cli, "_exec", self.fake_codex(["web_search"])):
             self.assertIn("no writer tools", codex_cli._inspect_tools())
+
+    @staticmethod
+    def message_user(*names):
+        """A `message_user` namespace as newer Codex versions send it."""
+        return {"type": "namespace", "name": "message_user", "description": "Ask the user questions.",
+                "tools": [{"type": "function", "name": name} for name in names]}
+
+    def test_tool_check_accepts_the_question_tool_in_message_user_only(self):
+        question = self.message_user("request_user_input")
+        with patch.object(codex_cli, "_exec", self.fake_codex(["mcp__writer", "web_search", question], [question])):
+            self.assertIsNone(codex_cli._inspect_tools())
+        sender = self.message_user("request_user_input", "send_message_to_user_async")
+        with patch.object(codex_cli, "_exec", self.fake_codex(["mcp__writer", "web_search", sender])):
+            self.assertIn("message_user/send_message_to_user_async", codex_cli._inspect_tools())
+        with patch.object(codex_cli, "_exec", self.fake_codex(["mcp__writer"], [sender])):   # the review too
+            self.assertIn("message_user/send_message_to_user_async", codex_cli._inspect_tools())
+        with patch.object(codex_cli, "_exec", self.fake_codex(["mcp__writer", {"type": "namespace", "name": "other",
+                                                                               "tools": []}])):
+            self.assertIn("other", codex_cli._inspect_tools())   # other namespaces are still refused whole
 
     def test_tool_check_runs_once_per_version(self):
         inspected = []
