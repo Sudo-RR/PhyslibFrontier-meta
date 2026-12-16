@@ -152,6 +152,8 @@ class Workspace:
 
     def commit(self, files: list[str], message: str, name: str, email: str) -> str:
         """Commit the files, with a new Change-Id unless the message already has one (a claim's)."""
+        if not files:   # `git add -A --` with no paths would stage everything
+            raise ValueError("Nothing to commit: no files were given.")
         if not re.search(r"^Change-Id: I[0-9a-f]{40}$", message, re.MULTILINE):
             message = f"{message.rstrip()}\n\nChange-Id: I{hashlib.sha1(uuid.uuid4().bytes).hexdigest()}"
         self.git("add", "-A", "--", *files)
@@ -159,8 +161,16 @@ class Workspace:
                  "commit", "-q", "--no-verify", "-F", "-", stdin=f"{message.rstrip()}\n")
         return self.git("rev-parse", "HEAD").strip()
 
-    def amend(self, files: list[str], message: str, name: str, email: str) -> str:
-        """Replace the checked-out patch set with a new one: same parent, same Change-Id (in message)."""
+    def amend(self, base: str, files: list[str], message: str, name: str, email: str) -> str:
+        """Replace the checked-out patch set with a new one: same parent (`base`), same Change-Id (in message).
+
+        The new patch set is exactly the parent plus `files` as they are now (changed, added or
+        deleted), as `changes(base)` lists them. So the staging area starts from the parent, not the
+        previous patch set: otherwise what an earlier patch set added and this one deletes, or edited
+        and this one puts back as it was, matches the parent, isn't listed, and would be carried over."""
+        if not files:   # `git add -A --` with no paths would stage everything
+            raise ValueError("Nothing to commit: no files were given.")
+        self.git("read-tree", base)
         self.git("add", "-A", "--", *files)
         self.git("-c", f"user.name={name}", "-c", f"user.email={email}",
                  "commit", "-q", "--amend", "--no-verify", "-F", "-", stdin=message.rstrip() + "\n")
