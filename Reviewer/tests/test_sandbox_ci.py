@@ -1,0 +1,70 @@
+"""How the reviewer runs CI (app/sandbox.py): the packages are copied outside gVisor, before any of
+the change's code runs, and the build and every CI script run under gVisor.
+
+Run from the repository root: python3 -m unittest discover -s Reviewer/tests
+"""
+
+import sys
+import tempfile
+import tomllib
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "Reviewer" / "app"))
+import sandbox  # noqa: E402
+
+
+class CiSteps(unittest.TestCase):
+    def setUp(self):
+        self.box = sandbox.Sandbox.__new__(sandbox.Sandbox)
+        self.box.cfg = tomllib.loads((ROOT / "Reviewer" / "reviewer.toml").read_text())
+        self.box.image, self.box.runtime, self.box.prefix = "sandbox-image", "runsc", "physlib-reviewer"
+        self.box.elan, self.box.host_ci_scripts = "physlib-reviewer_elan", "/host/CI-scripts"
+        self.logs = Path(tempfile.mkdtemp())
+        self.runs = []
+
+    def ci(self, failing=()):
+        def run(args, **kwargs):
+            self.runs.append(args)
+            return mock.Mock(returncode=1 if any(f in " ".join(args) for f in failing) else 0)
+        scripts = Path(tempfile.mkdtemp())
+        for script in ("10-copyright", "20-style"):
+            (scripts / script).write_text("#!/bin/sh\n"); (scripts / script).chmod(0o755)
+        with mock.patch.object(sandbox.subprocess, "run", run), mock.patch.object(sandbox, "CI_SCRIPTS", scripts):
+            return self.box.ci("physlib-reviewer-deps-abc", self.logs)
+
+    @staticmethod
+    def option(args, name):
+        return args[args.index(name) + 1]
+
+    def test_the_packages_are_copied_outside_gvisor_then_everything_else_runs_under_it(self):
+        steps = self.ci()
+        self.assertEqual([s.name for s in steps], ["packages", "build", "10-copyright", "20-style"])
+        copy, build, *scripts = self.runs
+        self.assertEqual(self.option(copy, "--runtime"), "runc")
+        self.assertIn("rm -rf /work/.lake && mkdir -p /work/.lake/packages && cp -a /deps/. /work/.lake/packages/", copy[-1])
+        self.assertIn("type=volume,src=physlib-reviewer-deps-abc,dst=/deps,readonly", copy)
+        for args in (copy, build, *scripts):   # every container: no network, no capabilities, read-only root
+            self.assertEqual(self.option(args, "--network"), "none")
+            self.assertEqual(self.option(args, "--cap-drop"), "ALL")
+            self.assertIn("--read-only", args)
+            self.assertEqual(self.option(args, "--user"), f"{sandbox.RUNNER}:{sandbox.RUNNER}")
+        for args in (build, *scripts):         # the change's code: only under gVisor, never with the packages' source
+            self.assertEqual(self.option(args, "--runtime"), "runsc")
+            self.assertFalse(any("/deps" in a for a in args))
+        self.assertEqual(build[build.index("timeout") + 2:], self.box.cfg["ci"]["build_command"])
+
+    def test_more_cpus_and_memory(self):
+        self.ci()
+        self.assertEqual((self.option(self.runs[1], "--cpus"), self.option(self.runs[1], "--memory")), ("16", "64g"))
+
+    def test_a_failed_copy_stops_before_the_build(self):
+        steps = self.ci(failing=("cp -a",))
+        self.assertEqual([s.name for s in steps], ["packages"])
+        self.assertEqual(len(self.runs), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

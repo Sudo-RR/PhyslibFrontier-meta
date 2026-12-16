@@ -95,8 +95,8 @@ keep = 3                    # how many dependency sets to keep on disk
 build_command = ["env", "LEAN_ABORT_ON_PANIC=1", "lake", "build", "--iofail"]
 build_timeout_minutes = 60
 script_timeout_minutes = 30
-cpus = 4
-memory = "8g"
+cpus = 16                   # of the reviewer server's 172: Lean compiles independent modules in parallel
+memory = "64g"
 pids = 512
 log_lines = 60              # lines of a failing step's output posted as feedback
 
