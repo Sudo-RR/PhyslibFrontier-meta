@@ -471,7 +471,7 @@ async function showGoalSide() {
     const section = element("section", undefined, `side-stage status-${stage.status}`);
     // The holding area is where maintainers approve proposals, so for them its name leads there.
     const heading = element("h3");
-    heading.append(stage.status === "holding" && state.user?.maintainer ? link(stage.label, "#review") : stage.label);
+    heading.append(icon(stage.icon), stage.status === "holding" && state.user?.maintainer ? link(stage.label, "#review") : stage.label);
     heading.append(element("span", String(items.length), "goal-side-count"));
     section.append(heading);
     // An empty stage is one line; its explanation is on the Activity page.
@@ -669,7 +669,7 @@ async function showEntry(kind, id) {
     changes.replaceChildren(...mine.map((c) => {
       const item = element("li", undefined, "goal-change");
       const head = element("div", undefined, "goal-change-head");
-      head.append(element("span", c.status_text, `pill status-${c.status}`), link(c.subject, c.url));
+      head.append(statusPill(c.status, c.status_text), link(c.subject, c.url));
       const meta = element("p", [c.author, c.patch_set > 1 ? `patch set ${c.patch_set}` : null].filter(Boolean)
         .join(" · ") + " · ", "activity-meta");
       meta.append(when(c.updated));
@@ -913,14 +913,47 @@ async function showReview() {
 
 // The stages a change goes through, in order, with the colour each is shown in.
 const STAGES = [
-  { status: "holding", label: "In the holding area", hint: "submitted, waiting for a maintainer" },
-  { status: "working", label: "Being worked on", hint: "a writer has claimed the goal" },
-  { status: "in_review", label: "Waiting for review", hint: "uploaded, the reviewer hasn't voted yet" },
-  { status: "sent_back", label: "Sent back", hint: "a check failed; a writer can revise it" },
-  { status: "approved", label: "Approved", hint: "every check passed, merging" },
-  { status: "merged", label: "Merged", hint: "in PhyslibFrontier" },
-  { status: "abandoned", label: "Abandoned", hint: "closed without merging" },
+  { status: "holding", icon: "inbox", label: "In the holding area", hint: "submitted, waiting for a maintainer" },
+  { status: "working", icon: "pencil", label: "Being worked on", hint: "a writer has claimed the goal" },
+  { status: "in_review", icon: "clock", label: "Waiting for review", hint: "uploaded, the reviewer hasn't voted yet" },
+  { status: "sent_back", icon: "return", label: "Sent back", hint: "a check failed; a writer can revise it" },
+  { status: "approved", icon: "check", label: "Approved", hint: "every check passed, merging" },
+  { status: "merged", icon: "merge", label: "Merged", hint: "in PhyslibFrontier" },
+  { status: "abandoned", icon: "x", label: "Abandoned", hint: "closed without merging" },
 ];
+// The symbol for each kind of event in a log (an event may name its own: "icon").
+const EVENT_ICONS = { submitted: "plus", approved: "check", upload: "upload", review: "check", sent_back: "return",
+                      merged: "merge", abandoned: "x", claim: "flag", progress: "search" };
+
+// A symbol from the sprite in index.html. With a label it is announced; without, it is decoration
+// beside words that say the same.
+function icon(name, label) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("class", `icon icon-${name}`);
+  svg.setAttribute("viewBox", "0 0 24 24");
+  if (label) {
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", label);
+  } else {
+    svg.setAttribute("aria-hidden", "true");
+  }
+  const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+  use.setAttribute("href", `#i-${name}`);
+  svg.append(use);
+  return svg;
+}
+
+function stageIcon(status) {
+  return icon(STAGES.find((stage) => stage.status === status)?.icon || "dot");
+}
+
+// A status as a chip: its symbol, then its words.
+function statusPill(status, text) {
+  const pill = element("span", undefined, `pill status-${status}`);
+  pill.append(stageIcon(status), document.createTextNode(text));
+  return pill;
+}
+
 // The reviewer's stages, as its progress notes name what comes next.
 const REVIEW_STEPS = ["Security check", "Dependencies", "Build and CI", "Code review", "Verdict"];
 let activityFilter = null;
@@ -955,9 +988,10 @@ function until(seconds) {
 }
 
 function voteChip(name, value) {
-  const mark = value > 0 ? "✓" : value < 0 ? "✗" : "…";
-  const chip = element("span", `${name} ${mark}`, `vote ${value > 0 ? "vote-ok" : value < 0 ? "vote-bad" : "vote-wait"}`);
-  chip.title = value > 0 ? "passed" : value < 0 ? "failed" : "not yet";
+  const words = value > 0 ? "passed" : value < 0 ? "failed" : "not yet";
+  const chip = element("span", undefined, `vote ${value > 0 ? "vote-ok" : value < 0 ? "vote-bad" : "vote-wait"}`);
+  chip.append(icon(value > 0 ? "check" : value < 0 ? "x" : "dot", words), document.createTextNode(name));
+  chip.title = `${name}: ${words}`;
   return chip;
 }
 
@@ -983,11 +1017,15 @@ function showReviewerNow(changes) {
   if (current) {
     const step = reviewStep(current.progress);
     const head = element("p", undefined, "now-line");
-    head.append(element("span", "Reviewing ", "now-state now-busy"), link(current.subject, current.url));
-    const steps = element("ol", undefined, "review-steps");
+    const busy = element("span", undefined, "now-state now-busy");
+    busy.append(icon("search"), document.createTextNode("Reviewing "));
+    head.append(busy, link(current.subject, current.url));
+    const steps = element("ol", undefined, "reviewer-steps");
     steps.setAttribute("aria-label", "Stages of the review");
     steps.append(...REVIEW_STEPS.map((name, index) => {
-      const item = element("li", name, index < step ? "step-done" : index === step ? "step-now" : "step-next");
+      const item = element("li", undefined, index < step ? "step-done" : index === step ? "step-now" : "step-next");
+      item.append(icon(index < step ? "check" : index === step ? "search" : "dot",
+                       index < step ? "done" : index === step ? "now" : "next"), document.createTextNode(name));
       if (index === step) item.setAttribute("aria-current", "step");
       return item;
     }));
@@ -1031,10 +1069,12 @@ function showClaimsNow(changes) {
     const goal = c.claim.goal || c.goal;
     const title = goalTitles?.[goal] || goal || c.subject;
     const head = element("p", undefined, "now-claim-head");
-    head.append(goal ? link(title, `#goal/${goal}`) : element("span", title));
+    const symbol = { working: "pencil", in_review: "clock", sent_back: "return", blocked: "x", approved: "check",
+                     out_of_revisions: "x" }[c.claim.state] || "dot";
+    head.append(icon(symbol, state), goal ? link(title, `#goal/${goal}`) : element("span", title));
     const line = element("p", `${c.author || "A writer"} · ${state}`, "activity-meta");
     if (deadlineWords) {
-      line.append(document.createTextNode(` · ${deadlineWords}`));
+      line.append(document.createTextNode(" · "), icon("hourglass"), document.createTextNode(` ${deadlineWords}`));
       if (c.claim.deadline && !c.claim.lapsed) line.append(document.createTextNode(" "), until(c.claim.deadline));
     }
     if (extra) line.append(document.createTextNode(` · ${extra}`));
@@ -1048,6 +1088,9 @@ function showClaimsNow(changes) {
 // One event of a change's log, as a line: when, what, and what the message said.
 function logEntry(event, withSubject) {
   const item = element("li", undefined, `event event-${event.kind}`);
+  const badge = element("span", undefined, "log-badge");
+  badge.append(icon(event.icon || EVENT_ICONS[event.kind] || "dot"));
+  item.append(badge);
   const text = withSubject && event.href ? link(`${event.text} — ${event.subject}`, event.href)
     : element("span", withSubject && event.subject ? `${event.text} — ${event.subject}` : event.text);
   item.append(when(event.at), text);
@@ -1075,7 +1118,9 @@ async function showActivity() {
     const card = element("button", undefined, `stage status-${stage.status}`);
     card.type = "button";
     card.setAttribute("aria-pressed", String(activityFilter === stage.status));
-    card.append(element("span", String(counts[stage.status] || 0), "stage-count"),
+    const top = element("span", undefined, "stage-top");
+    top.append(element("span", String(counts[stage.status] || 0), "stage-count"), icon(stage.icon));
+    card.append(top,
                 element("span", stage.label, "stage-label"), element("span", stage.hint, "stage-hint"));
     card.addEventListener("click", () => {
       activityFilter = activityFilter === stage.status ? null : stage.status;
@@ -1098,7 +1143,7 @@ async function showActivity() {
     const head = element("div", undefined, "activity-change-head");
     if (row.change) {
       const c = row.change;
-      head.append(element("span", c.status_text, `pill status-${c.status}`), link(c.subject, c.url));
+      head.append(statusPill(c.status, c.status_text), link(c.subject, c.url));
       const meta = [c.kind, c.author, c.patch_set > 1 && !c.claim ? `revised (patch set ${c.patch_set})` : null].filter(Boolean);
       const line = element("p", meta.join(" · ") + " · ", "activity-meta");
       line.append(when(c.updated));
@@ -1120,7 +1165,7 @@ async function showActivity() {
       }
     } else {
       const s = row.submission;
-      head.append(element("span", "In the holding area", "pill status-holding"),
+      head.append(statusPill("holding", "In the holding area"),
                   element("span", submissionWords(s), "activity-title"));
       const line = element("p", `submitted by @${s.author} on the Arena · `, "activity-meta");
       line.append(when(s.created_at));
@@ -1137,7 +1182,7 @@ async function showActivity() {
     if (s.status === "approved" && s.decided_at) {
       events.push({ at: s.decided_at, kind: "approved", text: `Approved by @${s.decided_by}, opened as a change`, href: s.change_url });
     } else if (s.status === "rejected" && s.decided_at) {
-      events.push({ at: s.decided_at, kind: "abandoned", text: `${submissionWords(s)} — not taken up by a maintainer` });
+      events.push({ at: s.decided_at, kind: "abandoned", icon: "x", text: `${submissionWords(s)} — not taken up by a maintainer` });
     }
   }
   for (const c of data.changes) {

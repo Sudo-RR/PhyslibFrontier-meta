@@ -138,7 +138,7 @@ html { scroll-padding-top: 66px; }
 .side-stage { padding: 12px 14px; }
 .side-stage + .side-stage { border-top: 1px solid var(--border); }
 .side-stage h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: .8125rem; font-weight: 600; }
-.side-stage h3::before { flex: none; width: 8px; height: 8px; background: var(--stage, var(--muted)); outline: 1px solid var(--stage-edge, transparent); outline-offset: -1px; content: ""; }
+.side-stage h3 .icon { color: var(--stage-edge, var(--muted)); }
 .side-stage h3 span { margin-inline-start: auto; color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
 .side-stage-empty { padding-block: 8px; }
 .side-stage-empty h3 { color: var(--muted); font-weight: 400; }
@@ -245,11 +245,14 @@ dialog .sign-in-note { margin: 0 auto 0 0; color: var(--muted); font-size: .75re
 .status-holding, .event-submitted { --stage: var(--status-yellow); --stage-ink: var(--status-yellow-ink); --stage-edge: var(--status-yellow-edge); }
 .status-working, .event-claim { --stage: var(--status-violet); }
 .status-in_review, .event-upload, .event-progress { --stage: var(--status-blue); }
-.event-progress::before { background: var(--background); }
 .status-sent_back, .event-sent_back { --stage: var(--status-vermilion); }
 .status-approved, .event-approved, .event-review { --stage: var(--status-teal); }
 .status-merged, .event-merged { --stage: var(--status-navy); }
 .status-abandoned, .event-abandoned { --stage: color-mix(in oklab, var(--foreground) 35%, var(--background)); }
+
+/* The Activity page's symbols (index.html): drawn in the text's colour, sized to the text. */
+.icon { flex: none; width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round;
+  stroke-linejoin: round; vertical-align: -.15em; }
 
 /* The stages as one card, a column each. */
 .pipeline { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin: 0 0 28px; overflow: hidden;
@@ -261,6 +264,8 @@ dialog .sign-in-note { margin: 0 auto 0 0; color: var(--muted); font-size: .75re
 .stage:first-child { border-inline-start: 0; }
 .stage:hover { background: var(--surface-secondary); }
 .stage[aria-pressed="true"] { background: color-mix(in oklab, var(--stage) 12%, var(--surface)); }
+.stage-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.stage-top .icon { width: 1.25rem; height: 1.25rem; color: var(--stage-edge); }
 .stage-count { color: var(--foreground); font: 500 1.75rem/1.15 var(--font-sans); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .stage-label { font-weight: 600; font-size: .8125rem; }
 .stage-hint { color: var(--muted); font-size: .75rem; line-height: 1.35; }
@@ -275,18 +280,21 @@ dialog .sign-in-note { margin: 0 auto 0 0; color: var(--muted); font-size: .75re
 .activity-change-head a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .activity-meta { margin: 4px 0 0; color: var(--muted); font-size: .75rem; }
 /* Status and votes as the site's square chips: a solid chip for the status, outlined ones for the checks. */
-.pill { order: 2; flex: none; padding: 5px 8px; border: 1px solid var(--stage); border-radius: 0; font-size: 11px; line-height: 1.3; font-weight: 500; text-transform: lowercase; white-space: nowrap;
+.pill { order: 2; flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 5px 8px; border: 1px solid var(--stage); border-radius: 0; font-size: 11px; line-height: 1.3; font-weight: 500; text-transform: lowercase; white-space: nowrap;
   color: var(--foreground); background: var(--surface); border-color: var(--filter-border); box-shadow: inset 3px 0 0 var(--stage-edge); padding-inline-start: 10px; }
 .pill.status-abandoned { color: var(--filter-text); }
 .votes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-.vote { padding: 5px 8px; border: 1px solid var(--filter-border); border-radius: 0; background: var(--surface); color: var(--filter-text); font-size: 11px; line-height: 1.3; text-transform: lowercase; white-space: nowrap; }
+.vote { display: inline-flex; align-items: center; gap: 5px; padding: 5px 8px; border: 1px solid var(--filter-border); border-radius: 0; background: var(--surface); color: var(--filter-text); font-size: 11px; line-height: 1.3; text-transform: lowercase; white-space: nowrap; }
 .vote-ok { color: var(--foreground); box-shadow: inset 3px 0 0 var(--status-teal); padding-inline-start: 10px; }
 .vote-bad { color: var(--foreground); font-weight: 600; box-shadow: inset 3px 0 0 var(--status-vermilion); padding-inline-start: 10px; }
 .vote-wait { border-style: dashed; }
 .activity-feed { margin: 12px 0 0; padding: 0 0 0 14px; list-style: none; border-left: 1px solid var(--border); }
 .event { position: relative; display: grid; gap: 1px; padding: 0 0 14px 14px; font-size: .8125rem; line-height: 1.5; overflow-wrap: anywhere; }
-.event::before { position: absolute; left: -19.5px; top: 5px; width: 10px; height: 10px; border-radius: 50%; content: "";
-  background: var(--stage); outline: 1px solid var(--stage-edge); outline-offset: -1px; box-shadow: 0 0 0 3px var(--background); }
+/* Each entry's symbol sits on the log's line, in a ring of its stage's colour. */
+.log-badge { position: absolute; left: -24.5px; top: 0; display: grid; place-items: center; width: 20px; height: 20px;
+  border: 1.5px solid var(--stage-edge); border-radius: 50%; background: var(--background); color: var(--foreground);
+  box-shadow: 0 0 0 3px var(--background); }
+.log-badge .icon { width: 12px; height: 12px; stroke-width: 2.4; }
 .when { color: var(--muted); font-size: .75rem; }
 .event a { color: var(--foreground); text-decoration: none; }
 .event a:hover { color: var(--accent); text-decoration: underline; }
@@ -299,16 +307,16 @@ dialog .sign-in-note { margin: 0 auto 0 0; color: var(--muted); font-size: .75re
 .now-line { margin: 0; font-size: .9375rem; line-height: 1.45; overflow-wrap: anywhere; }
 .now-line a { font-weight: 550; text-decoration: none; }
 .now-line a:hover { text-decoration: underline; }
-.now-busy::before { display: inline-block; width: 8px; height: 8px; margin-inline-end: 7px; border-radius: 50%; vertical-align: 1px;
-  background: var(--status-blue); content: ""; animation: now-pulse 1.6s ease-in-out infinite; }
-@keyframes now-pulse { 50% { opacity: .25; } }
-@media (prefers-reduced-motion: reduce) { .now-busy::before { animation: none; } }
+.now-busy .icon { margin-inline-end: 6px; color: var(--status-blue); animation: now-pulse 1.6s ease-in-out infinite; }
+@keyframes now-pulse { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .now-busy .icon { animation: none; } }
 .now-idle { color: var(--muted); }
-.review-steps { display: flex; flex-wrap: wrap; gap: 4px; margin: 12px 0 2px; padding: 0; list-style: none; counter-reset: step; }
-.review-steps li { flex: 1 1 0; min-width: 5.5rem; padding: 6px 8px 5px; border-top: 3px solid var(--border); color: var(--muted); font-size: .75rem; line-height: 1.3; }
-.review-steps li::before { counter-increment: step; content: counter(step) ". "; font-variant-numeric: tabular-nums; }
-.review-steps .step-done { border-top-color: var(--status-teal); color: var(--foreground); }
-.review-steps .step-now { border-top-color: var(--status-blue); color: var(--foreground); font-weight: 600;
+.reviewer-steps { display: flex; flex-wrap: wrap; gap: 4px; margin: 12px 0 2px; padding: 0; list-style: none; counter-reset: step; }
+.reviewer-steps li { display: flex; align-items: flex-start; gap: 5px; flex: 1 0 auto; padding: 6px 8px 5px;
+  border-top: 3px solid var(--border); color: var(--muted); font-size: .75rem; line-height: 1.3; }
+.reviewer-steps .icon { margin-top: 1px; }
+.reviewer-steps .step-done { border-top-color: var(--status-teal); color: var(--foreground); }
+.reviewer-steps .step-now { border-top-color: var(--status-blue); color: var(--foreground); font-weight: 600;
   background: color-mix(in srgb, var(--status-blue) 9%, transparent); }
 .now-queue { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border); }
 .now-subtitle { margin: 0 0 6px; color: var(--muted); font-size: .75rem; }
@@ -317,7 +325,8 @@ dialog .sign-in-note { margin: 0 auto 0 0; color: var(--muted); font-size: .75re
 .now-queue a:hover, .now-claim-head a:hover { color: var(--accent); text-decoration: underline; }
 .now-claims { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
 .now-claim { padding: 9px 0 9px 12px; border-top: 1px solid var(--border); box-shadow: inset 3px 0 0 var(--stage, var(--status-violet)); }
-.now-claim-head { margin: 0; font-size: .875rem; font-weight: 550; line-height: 1.4; }
+.now-claim-head { display: flex; align-items: baseline; gap: 7px; margin: 0; font-size: .875rem; font-weight: 550; line-height: 1.4; }
+.now-claim-head .icon { color: var(--stage-edge, var(--status-violet)); align-self: center; }
 .deadline { font-variant-numeric: tabular-nums; color: var(--foreground); }
 
 /* A change's log, under it: the latest entry, and the whole log when opened. */
