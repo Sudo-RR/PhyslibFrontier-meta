@@ -34,6 +34,7 @@ A small Python web server using only the standard library (Python 3.10 or later)
 | `POST /api/reviewer-keys/update`, `/delete` | signed in | `{id, daily_limit?, paused?, retry?}`, or `{id}` to delete; only your own keys |
 | `POST /api/reviewer-keys/lease` | reviewer servers | `{change, owner}`: one key for reviewing that change, as ciphertext (its owner's own first, else one open to anyone), counted against its daily limit |
 | `POST /api/reviewer-keys/report` | reviewer servers | `{id, state, message, used}`: how a key did; `used: false` gives back the review it counted |
+| `POST /api/account/delete` | signed in | `{confirm: <your login>}`: deletes your reviewer keys, votes, comments and submissions, takes your name off decisions you made as a maintainer, and ends all your sign-ins; what was approved stays in the repository |
 | `/auth/github/start`, `/callback`, `/logout` | anyone | sign-in |
 
 Reviewer servers prove who they are with a bearer token (and `X-Reviewer: <id>`), checked against the SHA-256 in `servers.json`; their two paths skip the sign-in and `Origin` checks. Every other `POST` must be JSON and come from the Arena's own address (`Origin` check). Each person can have at most five submissions waiting.

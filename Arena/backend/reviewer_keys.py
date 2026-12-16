@@ -93,6 +93,7 @@ class ReviewerKeys:
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.database, timeout=10)
+        conn.execute("PRAGMA secure_delete = ON")   # a deleted key's ciphertext is overwritten, not left in the file
         conn.row_factory = sqlite3.Row
         return conn
 
@@ -203,6 +204,14 @@ class ReviewerKeys:
             if conn.execute("DELETE FROM reviewer_keys WHERE id = ? AND owner = ?", (key_id, owner)).rowcount != 1:
                 raise KeyError(key_id)
             conn.execute("DELETE FROM reviewer_key_days WHERE key = ?", (key_id,))
+
+    def forget(self, owner: str) -> dict:
+        """Delete all of someone's reviewer keys (deleting their account): no server can lease them again."""
+        with closing(self._connect()) as conn, conn:
+            ids = [row[0] for row in conn.execute("SELECT id FROM reviewer_keys WHERE owner = ?", (owner,))]
+            conn.executemany("DELETE FROM reviewer_key_days WHERE key = ?", [(i,) for i in ids])
+            conn.execute("DELETE FROM reviewer_keys WHERE owner = ?", (owner,))
+        return {"reviewer_keys": len(ids)}
 
     # ------------------------------------------------------------ the reviewer servers' requests
 

@@ -210,6 +210,12 @@ class GithubAuth:
             ''', (digest(token), int(self._clock()))).fetchone()
         return GithubUser(row['github_id'], row['login']) if row else None
 
+    def logout_everywhere(self, login: str) -> str:
+        """End every session of `login`, on every device (deleting their account); clears this cookie."""
+        with closing(self._connect()) as conn, conn:
+            conn.execute('DELETE FROM github_sessions WHERE login = ?', (login,))
+        return self._cookie(SESSION_COOKIE, '', 0)
+
     def logout(self, cookie_header: str | None) -> str:
         token = cookie_token(cookie_header, SESSION_COOKIE)
         if token:

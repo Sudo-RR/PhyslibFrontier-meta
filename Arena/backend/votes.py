@@ -56,7 +56,9 @@ class Votes:
             conn.executescript(SCHEMA)
 
     def _connect(self) -> sqlite3.Connection:
-        return sqlite3.connect(self.database, timeout=10)
+        conn = sqlite3.connect(self.database, timeout=10)
+        conn.execute("PRAGMA secure_delete = ON")   # what is deleted is overwritten, not left in the file
+        return conn
 
     def set(self, item: str, voter: str, value: int) -> int:
         """Record one person's vote (1 up, -1 down, 0 none), and return the entry's new score."""
@@ -124,3 +126,10 @@ class Votes:
             if row[0] != by and not maintainer:
                 raise ValueError("Only its author or a maintainer can remove a comment.")
             conn.execute("DELETE FROM comments WHERE id = ?", (comment_id,))
+
+    def forget(self, person: str) -> dict:
+        """Delete someone's votes and comments (deleting their account)."""
+        with closing(self._connect()) as conn, conn:
+            votes = conn.execute("DELETE FROM votes WHERE voter = ?", (person,)).rowcount
+            comments = conn.execute("DELETE FROM comments WHERE author = ?", (person,)).rowcount
+        return {"votes": votes, "comments": comments}

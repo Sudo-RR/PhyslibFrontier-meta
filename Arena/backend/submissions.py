@@ -45,6 +45,10 @@ CREATE INDEX IF NOT EXISTS submissions_by_author ON submissions (author, created
 """
 
 
+# Who decided a submission, once the maintainer who did has deleted their account.
+FORMER = "a former maintainer"
+
+
 @dataclass
 class Submission:
     id: str
@@ -102,6 +106,7 @@ class Submissions:
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.database, timeout=10)
+        conn.execute("PRAGMA secure_delete = ON")   # what is deleted is overwritten, not left in the file
         conn.row_factory = sqlite3.Row
         return conn
 
@@ -169,3 +174,12 @@ class Submissions:
         if not updated:
             raise ValueError("This submission has already been decided.")
         return self.get(submission_id)
+
+    def forget(self, person: str) -> dict:
+        """Delete someone's submissions, pending or decided (deleting their account), and take their name
+        off the decisions they made as a maintainer. What was approved is in the repository, which
+        this doesn't change."""
+        with closing(self._connect()) as conn, conn:
+            removed = conn.execute("DELETE FROM submissions WHERE author = ?", (person,)).rowcount
+            conn.execute("UPDATE submissions SET decided_by = ? WHERE decided_by = ?", (FORMER, person))
+        return {"submissions": removed}

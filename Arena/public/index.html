@@ -394,12 +394,33 @@
           <h1 id="mine-title" class="page-title-editorial">Profile</h1>
           <p>Signed in with GitHub as <span id="profile-login"></span>.</p>
         </div>
-        <a class="button button--secondary" id="sign-out" href="/auth/github/logout">Sign out</a>
+        <div class="profile-actions">
+          <a class="button button--secondary" id="sign-out" href="/auth/github/logout">Sign out</a>
+          <button class="button button--secondary" type="button" id="delete-account-open" aria-expanded="false" aria-controls="delete-account">Delete account</button>
+        </div>
       </div>
-      <h2 class="section-title">My tickets</h2>
-      <ul class="item-list" id="mine-list"></ul>
-      <h2 class="section-title">My upvotes</h2>
-      <ul class="item-list" id="mine-votes"></ul>
+
+      <section class="delete-account" id="delete-account" hidden aria-labelledby="delete-account-title">
+        <h2 class="section-title" id="delete-account-title">Delete your account</h2>
+        <p>This deletes everything PhyslibArena keeps about you, at once and for good:</p>
+        <ul>
+          <li>your reviewer keys: no reviewer can use them again;</li>
+          <li>your votes and comments;</li>
+          <li>your submissions, waiting or decided;</li>
+          <li>your sign-ins, on every device.</li>
+        </ul>
+        <p><strong>What stays:</strong> questions, directions and papers already approved are part of PhyslibFrontier's repository, which records who proposed them; deleting your account doesn't change the repository. Your GitHub account and your account on the Core server aren't affected. You can sign in again at any time, and start afresh.</p>
+        <form class="delete-account-form" id="delete-account-form" autocomplete="off">
+          <label class="key-field">Type your GitHub login to confirm
+            <input name="confirm" type="text" autocomplete="off" spellcheck="false" autocapitalize="off" required>
+          </label>
+          <div class="key-actions">
+            <button class="button button--danger" type="submit">Delete my account</button>
+            <button class="button button--secondary" type="button" id="delete-account-cancel">Cancel</button>
+          </div>
+          <p class="key-status" id="delete-account-status" role="status" hidden></p>
+        </form>
+      </section>
 
       <section class="reviewer-keys" aria-labelledby="reviewer-keys-title">
         <h2 class="section-title" id="reviewer-keys-title">My reviewer keys</h2>
@@ -440,6 +461,11 @@
           <p>The code is public: <a href="https://github.com/physlib-community/PhyslibFrontier-meta/blob/main/Arena/public/reviewer-key-encrypt.js" target="_blank" rel="noopener">the encryption in your browser</a>, <a href="https://github.com/physlib-community/PhyslibFrontier-meta/blob/main/Arena/backend/reviewer_keys.py" target="_blank" rel="noopener">the Arena's side</a>, and <a href="https://github.com/physlib-community/PhyslibFrontier-meta/blob/main/Reviewer/app/keyholder.py" target="_blank" rel="noopener">the reviewer's</a>.</p>
         </details>
       </section>
+
+      <h2 class="section-title">My tickets</h2>
+      <ul class="item-list" id="mine-list"></ul>
+      <h2 class="section-title">My upvotes</h2>
+      <ul class="item-list" id="mine-votes"></ul>
     </section>
 
     <section data-view="review" hidden aria-labelledby="review-title">
