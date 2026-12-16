@@ -43,9 +43,9 @@ score 5.
 ## How to work
 
 - Read the code before changing it. Change only what the task needs.
-- Aim for a change of around 500 lines, enough to be worth a review cycle. This is a goal, not a \
-limit: an important change can be only a few lines, so never pad one to reach it. If the work is \
-much bigger, make the first self-contained step now, usually the key definitions and their basic \
+- Aim for a change of around 500 lines, enough to be worth a review cycle. This isn't a hard limit. \
+Some important changes are only a few lines long, so don't add filler just to reach 500. If the work \
+is much bigger, make the first self-contained step now, usually the key definitions and their basic \
 results, and say in your description what the next changes should add. A change that mostly deletes \
 or moves code can be larger.
 - You may only change the files your task allows; the tools refuse other edits.
