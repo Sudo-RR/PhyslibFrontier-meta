@@ -297,10 +297,10 @@ class Sandbox:
             "--mount", f"type=volume,src={volume},dst=/v", self.image, "chown", f"{RUNNER}:{RUNNER}", "/v")
 
     def _step(self, name: str, command: list[str], *, mounts: list[str], network: str,
-              workdir: str, timeout_minutes: int, log: Path) -> Step:
+              workdir: str, timeout_minutes: int, log: Path, runtime: str | None = None) -> Step:
         ci = self.cfg["ci"]
         container = f"{self.prefix}-step-{uuid.uuid4().hex[:12]}"
-        args = ["docker", "run", "--rm", "--name", container, "--runtime", self.runtime,
+        args = ["docker", "run", "--rm", "--name", container, "--runtime", runtime or self.runtime,
                 "--user", f"{RUNNER}:{RUNNER}", "--read-only", "--tmpfs", "/tmp:size=1g",
                 "--cap-drop", "ALL", "--security-opt", "no-new-privileges:true",
                 "--cpus", str(ci["cpus"]), "--memory", ci["memory"], "--pids-limit", str(ci["pids"]),
@@ -360,13 +360,21 @@ class Sandbox:
         ci = self.cfg["ci"]
         work = f"type=volume,src={self.prefix}_checkout,dst=/work"
         elan = f"type=volume,src={self.elan},dst=/elan,readonly"
-        # Each build gets its own copy of the packages, so a change can't
-        # tamper with the copy the next change builds against.
-        copy_then_build = ["sh", "-c", 'mkdir -p /work/.lake/packages && cp -a /deps/. /work/.lake/packages/ && exec "$@"', "build",
-                           *ci["build_command"]]
-        steps = [self._step("build", copy_then_build, network="none", workdir="/work",
-                            timeout_minutes=ci["build_timeout_minutes"], log=log_dir / "build.log",
-                            mounts=[work, elan, f"type=volume,src={deps_volume},dst=/deps,readonly"])]
+        # Each build gets its own copy of the packages, so a change can't tamper with the copy the
+        # next change builds against. The copy runs before any of the change's code, in an ordinary
+        # container rather than gVisor: under gVisor copying Mathlib's 170,000 files takes about 7.5
+        # minutes, and about 20 s without it. It only copies trusted files from the read-only
+        # dependencies volume, into a .lake made afresh (whatever the change put at .lake is deleted
+        # first, so nothing of the change's is followed or used); the build itself runs under gVisor.
+        copy = ["sh", "-c", "rm -rf /work/.lake && mkdir -p /work/.lake/packages && cp -a /deps/. /work/.lake/packages/"]
+        steps = [self._step("packages", copy, network="none", workdir="/work", runtime="runc",
+                            timeout_minutes=ci["build_timeout_minutes"], log=log_dir / "packages.log",
+                            mounts=[work, f"type=volume,src={deps_volume},dst=/deps,readonly"])]
+        if not steps[-1].passed:
+            return steps
+        steps.append(self._step("build", ci["build_command"], network="none", workdir="/work",
+                                timeout_minutes=ci["build_timeout_minutes"], log=log_dir / "build.log",
+                                mounts=[work, elan]))
         if not steps[-1].passed:
             return steps
 
