@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""No changed Lean file imports anything from PhyslibAlpha.
+
+PhyslibAlpha is a second library in Physlib's repository, so its files are in the dependencies and
+Lean would accept `import PhyslibAlpha.…`. PhyslibFrontier doesn't depend on it: what it needs is
+proved here, or comes from Physlib or Mathlib. This reads the imports of every changed Lean file,
+in every form Lean allows (`import`, `public import`, `meta import`, `import all`, several
+modules to an import, names in «»), ignoring comments, and fails on any module that is
+`PhyslibAlpha` or inside it.
+"""
+
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
+from common import SOURCE, changed_lean_files, finish  # noqa: E402
+
+LIBRARY = "PhyslibAlpha"
+# One import: optional modifiers, the keyword, optional `all`, then the module names.
+IMPORT = re.compile(r"(?:(?:public|private)\s+)?(?:meta\s+)?import\s+(?:all\s+)?(?P<modules>.*)")
+HEADER_WORDS = re.compile(r"(?:module|prelude)\b")
+NAMES = re.compile(r"[^\s]+(?:\s+[^\s]+)*")
+
+
+def without_comments(text: str) -> str:
+    """The text with comments blanked out (nested /- -/ blocks and -- lines), lines kept in place."""
+    out, depth, i = [], 0, 0
+    while i < len(text):
+        if text.startswith("/-", i):
+            depth, i = depth + 1, i + 2
+            out.append("  ")
+        elif depth and text.startswith("-/", i):
+            depth, i = depth - 1, i + 2
+            out.append("  ")
+        elif depth:
+            out.append("\n" if text[i] == "\n" else " ")
+            i += 1
+        elif text.startswith("--", i):
+            end = text.find("\n", i)
+            end = len(text) if end < 0 else end
+            out.append(" " * (end - i))
+            i = end
+        else:
+            out.append(text[i])
+            i += 1
+    return "".join(out)
+
+
+def imported(text: str) -> list[tuple[int, str]]:
+    """The modules the file's header imports, with their line numbers."""
+    found, in_import = [], False
+    for number, line in enumerate(without_comments(text).splitlines(), 1):
+        line = line.strip()
+        if not line:
+            continue
+        match = IMPORT.fullmatch(line)
+        if match:
+            names, in_import = match["modules"], True
+        elif HEADER_WORDS.match(line):
+            in_import = False
+            continue
+        elif in_import and NAMES.fullmatch(line) and not re.match(r"[@#]|[a-z_]+\b(?!\.)", line):
+            names = line                     # the modules of an import, carried on to the next line
+        else:
+            break                            # the header ends at the first command
+        found += [(number, name.replace("«", "").replace("»", "")) for name in names.split()]
+    return found
+
+
+def problems(path: str) -> list[tuple[str, int, str]]:
+    text = (SOURCE / path).read_text(encoding="utf-8")
+    return [(path, number, f"imports `{module}`, from {LIBRARY}. PhyslibFrontier doesn't depend on {LIBRARY}: "
+                           "prove what you need here, or use Physlib or Mathlib.")
+            for number, module in imported(text) if module == LIBRARY or module.startswith(LIBRARY + ".")]
+
+
+if __name__ == "__main__":
+    found = [problem for path in changed_lean_files() for problem in problems(path)]
+    sys.exit(finish("No PhyslibAlpha", found,
+                    f"PhyslibFrontier doesn't depend on {LIBRARY}: no file may import from it."))

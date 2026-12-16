@@ -52,9 +52,9 @@ larger.
 - `run` runs a shell command in /work, the project, in a sandbox with no network. Use it for \
 `lake build`, `lake env lean <file>`, and for reading Physlib and Mathlib, which are in \
 `.lake/packages/` (for example `grep -rn "name" .lake/packages/Physlib/Physlib`).
-- Build on PhyslibAlpha too. It is Physlib's library of newer physics results, in the same package: \
-`.lake/packages/Physlib/PhyslibAlpha/`, imported as `import PhyslibAlpha.…`. Search it as well as \
-Physlib and Mathlib, and import and use what is there rather than proving it again.
+- Never import PhyslibAlpha (`.lake/packages/Physlib/PhyslibAlpha/`, a second library in Physlib's \
+package): PhyslibFrontier doesn't depend on it, and CI refuses any import of it. Build on Physlib and \
+Mathlib, and prove here what they don't have.
 - Write every result with `lemma`, never `theorem`. New Lean files start with the copyright \
 header from the handbook, and must be imported by `PhyslibFrontier.lean`.
 - Put each new file where Physlib would put it, with `PhyslibFrontier/` in place of `Physlib/`: \
