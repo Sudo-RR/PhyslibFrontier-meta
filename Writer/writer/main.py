@@ -31,12 +31,13 @@ Each run starts from the Core server's latest code, runs the agent, runs the
 reviewers' checks, and, if they pass and you agree, uploads the change with
 your Gerrit account. Run ./Writer/setup once first.
 
-A goal is worked on by one writer at a time. Before starting on one, the writer
-claims it on the Core server, with a work-in-progress change that the real work
-later replaces; while it is open no other writer takes that goal. The claim
-lasts an hour, and the writer asks for more time (up to three times) while the
-agent works. With --loop, while the change is in review the writer goes on with
-other work, other goals included (at most two at once); without --loop, `work`
+A question, direction or paper is worked on by one writer at a time. Before
+starting on one, the writer claims it on the Core server, with a
+work-in-progress change that the real work later replaces; while it is open no
+other writer takes it. (Other tasks, such as clean-up, claim nothing.) The
+claim lasts an hour, and the writer asks for more time (up to three times)
+while the agent works. With --loop, while the change is in review the writer
+goes on with other work, holding at most two claims at once; without --loop, `work`
 looks after its one change, revising it after each review until it merges or is
 abandoned. If the reviewers send it back, its
 writer has an hour to start revising it, and asks for more time while it
@@ -96,7 +97,7 @@ def _load(name: str, path: Path):
     return module
 
 
-# The rules for claims on goals and for reading a change's log, shared with the reviewer and PhyslibArena.
+# The rules for claims and for reading a change's log, shared with the reviewer and PhyslibArena.
 changelog = _load("changelog", META / "Reviewer" / "app" / "changelog.py")
 
 
@@ -165,7 +166,7 @@ def papers_in(workspace: Workspace, rev: str) -> dict[str, tuple[str, str | None
 TASK_LINE = re.compile(r"^Task:\s*(\S+)\s*$", re.MULTILINE)
 MAX_PATCH_SETS = 4       # a writer revises a change at most 3 times; after that, it's left to a person
 OTHERS_IDLE_DAYS = 3     # someone else's change is revised only after this long without activity
-# (A claimed change for a goal follows the claim rules instead: Reviewer/app/changelog.py.)
+# (A claimed change for a question, direction or paper follows the claim rules instead: Reviewer/app/changelog.py.)
 reviewer_cfg_cache: dict = {}
 
 
@@ -187,7 +188,7 @@ def gerrit_get(cfg: dict, env: dict, path: str):
     return gerrit_request(cfg, env, path)
 
 
-# ------------------------------------------------------------ claims on goals (Reviewer/app/changelog.py)
+# ------------------------------------------------------------ claims on questions, directions and papers (Reviewer/app/changelog.py)
 
 CHANGE_OPTIONS = "o=CURRENT_REVISION&o=CURRENT_COMMIT&o=MESSAGES&o=DETAILED_ACCOUNTS"
 
@@ -207,10 +208,12 @@ def my_account(cfg: dict, env: dict) -> int:
 
 
 class Claim:
-    """A claim on a goal: the work-in-progress change that holds it while the writer works on it."""
+    """A claim on a question, direction or paper: the work-in-progress change that holds it while the
+    writer works on it. `item` is ("goal", id), ("direction", id) or ("paper", id)."""
 
-    def __init__(self, cfg: dict, env: dict, reviewer_cfg: dict, change: dict, goal: str, new: bool):
-        self.cfg, self.env, self.change, self.goal, self.new = cfg, env, change, goal, new
+    def __init__(self, cfg: dict, env: dict, reviewer_cfg: dict, change: dict, item: tuple[str, str], new: bool):
+        self.cfg, self.env, self.change, self.item, self.new = cfg, env, change, item, new
+        self.what = changelog.describe(item)   # "question `q`", for messages
         self.rules = changelog.settings(reviewer_cfg)
         self.uploaded = False
         self._stop = threading.Event()
@@ -236,10 +239,10 @@ class Claim:
                 if self._stop.wait(interval):
                     return
                 try:
-                    self.note(changelog.MORE_TIME, f"Need more time on goal {self.goal} ({number} of {times}).")
-                    log(f"  (Asked for more time on goal {self.goal}: {number} of {times}.)")
+                    self.note(changelog.MORE_TIME, f"Need more time on {self.what} ({number} of {times}).")
+                    log(f"  (Asked for more time on {self.what}: {number} of {times}.)")
                 except (OSError, ValueError) as error:
-                    log(f"  (Couldn't ask for more time on goal {self.goal}: {error})")
+                    log(f"  (Couldn't ask for more time on {self.what}: {error})")
 
         threading.Thread(target=beat, daemon=True).start()
 
@@ -247,46 +250,50 @@ class Claim:
         self._stop.set()
 
     def release(self, why: str) -> None:
-        """Give the goal up: abandon the claim's change."""
+        """Give the item up: abandon the claim's change."""
         self.stop()
         try:
             gerrit_request(self.cfg, self.env, f"changes/{self.change['id']}/abandon",
-                           {"message": f"Released by the writer: {why} Goal `{self.goal}` is free again.",
-                            "notify": "NONE"})
-            log(f"Released the claim on goal `{self.goal}` (change {self.number}).")
+                           {"message": f"Released by the writer: {why} {self.what[0].upper()}{self.what[1:]} is "
+                                       "free again.", "notify": "NONE"})
+            log(f"Released the claim on {self.what} (change {self.number}).")
         except (OSError, ValueError) as error:
-            log(f"Couldn't release the claim on goal `{self.goal}` (change {self.number}): {error}. "
+            log(f"Couldn't release the claim on {self.what} (change {self.number}): {error}. "
                 "It lapses by itself within the hour.")
 
 
-def claim_goal(cfg: dict, env: dict, reviewer_cfg: dict, goal_id: str, title: str) -> Claim | None:
-    """Claim a goal: open a work-in-progress change for it. None if another writer claimed it first."""
+def claim_item(cfg: dict, env: dict, reviewer_cfg: dict, kind: str, item_id: str, title: str) -> Claim | None:
+    """Claim a question, direction or paper (`kind` "goal", "direction" or "paper"): open a
+    work-in-progress change for it. None if another writer claimed it first."""
     core = cfg["core"]
-    message = (f"Working on goal {goal_id}: {title}"[:200] + "\n\nA claim on the goal: the writer's change "
-               f"will replace this empty patch set.\n\nTask: goal\nGoal: {goal_id}")
+    item = (kind, item_id)
+    word = changelog.word(kind)
+    # The commit message names the item as the real change will (Task: goal / Goal: id, and so on).
+    message = (f"Working on {word} {item_id}: {title}"[:200] + f"\n\nA claim on the {word}: the writer's change "
+               f"will replace this empty patch set.\n\nTask: {kind}\n{kind.capitalize()}: {item_id}")
     try:
         change = gerrit_request(cfg, env, "changes/", {"project": core["project"], "branch": core["branch"],
                                                        "subject": message, "work_in_progress": True})
     except (OSError, ValueError) as error:
-        raise SystemExit(f"Couldn't claim goal `{goal_id}` on {core['url']} ({error}).") from None
-    claim = Claim(cfg, env, reviewer_cfg, change, goal_id, new=True)
+        raise SystemExit(f"Couldn't claim {changelog.describe(item)} on {core['url']} ({error}).") from None
+    claim = Claim(cfg, env, reviewer_cfg, change, item, new=True)
     hours = float(claim.rules["hours"])
-    claim.note(changelog.CLAIM, f"Working on goal {goal_id}. No other writer works on it while this change is "
+    claim.note(changelog.CLAIM, f"Working on {word} {item_id}. No other writer works on it while this change is "
                                 f"open. The claim lasts until {changelog.when(time.time() + hours * 3600)}, and the "
                                 f"writer may ask for more time {claim.rules['more_time']:g} times.")
     # Someone may have claimed it at the same moment: the change opened first holds it.
-    first = changelog.holders(open_changes(cfg, env), goal_id, besides=change)
+    first = changelog.holders(open_changes(cfg, env), item, besides=change)
     if first:
         claim.release(f"{changelog.holder(first[0])} claimed it first, in change {first[0]['_number']}.")
         return None
-    log(f"Claimed goal `{goal_id}`: change {claim.number}, "
+    log(f"Claimed {claim.what}: change {claim.number}, "
         f"{core['url'].rstrip('/')}/c/{core['project']}/+/{claim.number}")
     return claim
 
 
 class Watcher:
-    """While a round runs: asks for more time on your claimed changes the reviewers sent back, so their
-    goals stay yours until the writer is free to revise them (your sent-back changes come first in
+    """While a round runs: asks for more time on your claimed changes the reviewers sent back, so what
+    they work on stays yours until the writer is free to revise them (your sent-back changes come first in
     every round). Checks every minute; asks when less than a quarter of an hour is left."""
 
     def __init__(self, cfg: dict, env: dict, reviewer_cfg: dict, busy_with):
@@ -316,7 +323,8 @@ class Watcher:
                 number, times = state["more_time_used"] + 1, state["more_time_used"] + state["more_time_left"]
                 try:
                     gerrit_request(self.cfg, self.env, f"changes/{change['id']}/revisions/current/review",
-                                   {"message": f"Need more time on goal {state['goal']} ({number} of {times}): the "
+                                   {"message": f"Need more time on {changelog.describe((state['kind'], state['item']))} "
+                                               f"({number} of {times}): the "
                                                "writer is finishing another change first, then revises this one.",
                                     "tag": changelog.MORE_TIME, "notify": "NONE"})
                     log(f"  (Asked for more time on change {change['_number']}, sent back while the writer is busy: "
@@ -349,12 +357,12 @@ def find_revision(cfg: dict, env: dict, tasks: dict, number: int | None = None) 
     for change in candidates:
         if change.get("status") != "NEW":
             continue
-        # A change for a goal is only ever revised by the writer holding the goal, and a claimed one
-        # only while its claim stands (the reviewer abandons it once the claim lapses).
-        if changelog.goal_of(change) and (change.get("owner") or {}).get("_account_id") != me:
+        # A change for a question, direction or paper is only ever revised by the writer holding it,
+        # and a claimed one only while its claim stands (the reviewer abandons it once the claim lapses).
+        if changelog.item_of(change) and (change.get("owner") or {}).get("_account_id") != me:
             if number is not None:
-                raise SystemExit(f"Change {number} works on goal `{changelog.goal_of(change)}`, held by "
-                                 f"{changelog.holder(change)}: only its own writer revises it.")
+                raise SystemExit(f"Change {number} works on {changelog.describe(changelog.item_of(change))}, held "
+                                 f"by {changelog.holder(change)}: only its own writer revises it.")
             continue
         state = changelog.claim_state(change, reviewer_cfg_cache.get("cfg"), time.time())
         if state is not None:
@@ -554,17 +562,16 @@ submit. Your title and description describe the whole change as it now stands.""
 AUTO_TASKS = {"goal": 4, "paper": 2, "direction": 2, "clean-up": 1, "attribution": 1}
 
 
-def pick_task(workspace: Workspace, rev: str, directions: dict, tasks: dict, taken: set[str],
+def pick_task(workspace: Workspace, rev: str, directions: dict, tasks: dict, taken: set[tuple[str, str]],
               full: bool) -> str:
-    """A task chosen at random; a goal only if one is open and unclaimed, and you may claim another."""
+    """A task chosen at random; a question, direction or paper only if one is free (open, and not
+    claimed by another writer) and you may claim another."""
     weights = dict(AUTO_TASKS)
-    if full or not any(not solved and goal_id not in taken
-                          for goal_id, (_, solved) in goals_in(workspace, rev).items()):
-        weights.pop("goal")
-    if not papers_in(workspace, rev):
-        weights.pop("paper")
-    if not directions:
-        weights.pop("direction")
+    free = {"goal": [g for g, (_, solved) in goals_in(workspace, rev).items() if not solved],
+            "paper": list(papers_in(workspace, rev)), "direction": list(directions)}
+    for kind, ids in free.items():
+        if full or not any((kind, item_id) not in taken for item_id in ids):
+            weights.pop(kind)
     names = [name for name in weights if name in tasks]
     return random.choices(names, weights=[weights[name] for name in names])[0]
 
@@ -714,18 +721,19 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
         log(f"Fetching the latest {core['project']} from {core['url']}")
         base = main_rev = workspace.reset(project_url, core["branch"])
     directions = directions_in(workspace, main_rev)
-    # Claims on goals (not when trying things out with --no-upload): who holds which goal now.
+    # Claims on questions, directions and papers (not when trying things out with --no-upload):
+    # who holds which now.
     claims_on = not args.no_upload
-    if revision and claims_on and changelog.is_claim(revision):
-        held["claim"] = Claim(cfg, env, reviewer_cfg, revision, changelog.goal_of(revision), new=False)
-    elif claims_on and not revision and (task_id == "auto" or works_on == "goal"):
+    if revision and claims_on and changelog.is_claim(revision) and changelog.item_of(revision):
+        held["claim"] = Claim(cfg, env, reviewer_cfg, revision, changelog.item_of(revision), new=False)
+    elif claims_on and not revision and (task_id == "auto" or works_on in changelog.ITEM_LINES):
         now_open, me = open_changes(cfg, env), my_account(cfg, env)
-        # Each goal with an open change, and the change opened first for it (which holds it).
+        # Each item with an open change, and the change opened first for it (which holds it).
         taken = {}
         for change in sorted(now_open, key=lambda c: (c.get("created", ""), c.get("_number", 0)), reverse=True):
-            if changelog.goal_of(change):
-                taken[changelog.goal_of(change)] = change
-        mine = [c for c in now_open if changelog.is_claim(c) and changelog.goal_of(c)
+            if changelog.item_of(change):
+                taken[changelog.item_of(change)] = change
+        mine = [c for c in now_open if changelog.is_claim(c) and changelog.item_of(c)
                 and (c.get("owner") or {}).get("_account_id") == me]
     else:
         taken, mine = {}, []
@@ -738,45 +746,57 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
     goal = direction = paper = None
     document = None
     votes = arena_votes(cfg) if works_on and not (args.goal or args.direction or args.paper) else {}
-    if works_on == "goal":
-        found = goals_in(workspace, main_rev)
-        if args.goal and args.goal in taken and not revision:
-            other = taken[args.goal]
-            raise SystemExit(f"Goal `{args.goal}` is being worked on by {changelog.holder(other)} in change "
-                             f"{other['_number']}: one writer works on a goal at a time.")
-        if full and not revision:
-            raise SystemExit(f"You already hold {len(mine)} goals ("
-                             + ", ".join(f"`{changelog.goal_of(c)}` in change {c['_number']}" for c in mine)
+    given = {"goal": args.goal, "direction": args.direction, "paper": args.paper}.get(works_on)
+    if works_on in changelog.ITEM_LINES and claims_on and not revision:
+        word = changelog.word(works_on)
+        if given and (works_on, given) in taken:
+            other = taken[(works_on, given)]
+            raise SystemExit(f"{changelog.describe((works_on, given)).capitalize()} is being worked on by "
+                             f"{changelog.holder(other)} in change {other['_number']}: one writer works on a "
+                             f"{word} at a time.")
+        if full:
+            raise SystemExit(f"You already hold {len(mine)} claims ("
+                             + ", ".join(f"{changelog.describe(changelog.item_of(c))} in change {c['_number']}"
+                                         for c in mine)
                              + "), as many as a writer may at once. `work` revises them if they're sent back.")
-        free = [g for g, (_, solved) in found.items() if not solved and g not in taken]
+
+    def take(known, ids: list[str], what: str, unknown: str, title_of) -> str:
+        """Choose one of `ids` (or the one asked for, which must be in `known`) and, unless revising or
+        trying things out, claim it; if another writer claims it at the same moment, choose again."""
+        free = [i for i in ids if (works_on, i) not in taken]
         while True:
-            goal_id = args.goal or choose(free, "open, unclaimed goal", "goal", votes)
-            if goal_id not in found:
-                raise SystemExit(f"There is no goal `{goal_id}` (no Goals/{goal_id}/Goal.md). See ./Writer/write goals.")
+            item_id = given or choose(free, what, works_on, votes)
+            if item_id not in known:
+                raise SystemExit(unknown.format(item_id))
             if revision or not claims_on:
-                break
-            claim = claim_goal(cfg, env, reviewer_cfg, goal_id, found[goal_id][0])
+                return item_id
+            claim = claim_item(cfg, env, reviewer_cfg, works_on, item_id, title_of(item_id))
             if claim is not None:
                 held["claim"] = claim
-                break
-            if args.goal or goal_id not in free or len(free) == 1:
-                raise SystemExit(f"Goal `{goal_id}` was just claimed by another writer.")
-            free.remove(goal_id)
+                return item_id
+            if given or item_id not in free or len(free) == 1:
+                raise SystemExit(f"{changelog.describe((works_on, item_id)).capitalize()} was just claimed by "
+                                 "another writer.")
+            free.remove(item_id)
+
+    if works_on == "goal":
+        found = goals_in(workspace, main_rev)
+        goal_id = take(found, [g for g, (_, solved) in found.items() if not solved], "open, unclaimed question",
+                       "There is no question `{0}` (no Goals/{0}/Goal.md). See ./Writer/write goals.",
+                       lambda i: found[i][0])
         goal = (goal_id, workspace.committed_file(main_rev, f"Goals/{goal_id}/Goal.md"))
-        log(f"Working on goal `{goal_id}`: {found[goal_id][0]}")
+        log(f"Working on question `{goal_id}`: {found[goal_id][0]}")
     elif works_on == "direction":
-        direction_id = args.direction or choose(list(directions), "direction", "direction", votes)
-        if direction_id not in directions:
-            raise SystemExit(f"There is no direction `{direction_id}` (no Directions/{direction_id}.md). "
-                             "See ./Writer/write directions.")
+        direction_id = take(directions, list(directions), "unclaimed direction",
+                            "There is no direction `{0}` (no Directions/{0}.md). See ./Writer/write directions.",
+                            lambda i: goal_title(directions[i], i))
         direction = (direction_id, directions[direction_id])
         log(f"Applying direction `{direction_id}`: {goal_title(direction[1], direction_id)}")
     elif works_on == "paper":
         found = papers_in(workspace, main_rev)
-        paper_id = args.paper or choose(list(found), "paper", "paper", votes)
-        if paper_id not in found:
-            raise SystemExit(f"There is no paper `{paper_id}` (no Papers/{paper_id}/_defaults.json). "
-                             "See ./Writer/write papers.")
+        paper_id = take(found, list(found), "unclaimed paper",
+                        "There is no paper `{0}` (no Papers/{0}/_defaults.json). See ./Writer/write papers.",
+                        lambda i: found[i][0])
         title, version, _ = found[paper_id]
         paper = (paper_id, workspace.committed_file(main_rev, f"Papers/{paper_id}/_defaults.json"))
         log(f"Linking paper `{paper_id}`: {title}\nDownloading it from arxiv.org.")
@@ -916,7 +936,7 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
     if claim and not claim.new:
         patch_set = revision["revisions"][revision["current_revision"]]["_number"]
         claim.note(changelog.WORKING_AGAIN,
-                   f"Working again on goal {claim.goal}, on the review of patch set {patch_set}. The claim lasts "
+                   f"Working again on {claim.what}, on the review of patch set {patch_set}. The claim lasts "
                    f"until {changelog.when(time.time() + float(claim.rules['hours']) * 3600)}.",
                    work_in_progress=True)
     if claim:
@@ -1007,7 +1027,7 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
                                 ready=claim is not None)
     except RuntimeError as error:
         log(f"\n{error}\nThe change is in {workspace.root}."
-            + (f"\nIf the claim on goal `{claim.goal}` lapsed, its change {claim.number} was abandoned."
+            + (f"\nIf the claim on {claim.what} lapsed, its change {claim.number} was abandoned."
                if claim else ""))
         return 1
     if claim:

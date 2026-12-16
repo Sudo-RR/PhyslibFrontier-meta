@@ -260,27 +260,28 @@ class Reviewer:
 
     def keep_claims(self) -> None:
         """Abandon claimed changes whose deadline has passed, or that have used up their revisions,
-        so their goals are free for other writers (changelog.py has the rules)."""
+        so what they work on is free for other writers (changelog.py has the rules)."""
         now = time.time()
         for change in self.open_claims():
             state = changelog.claim_state(change, self.cfg, now)
             if state is None:
                 continue
-            goal = state["goal"] or "its goal"
+            what = changelog.describe((state["kind"], state["item"]) if state["item"] else None)
             if state["state"] == "out_of_revisions":
                 why = (f"The reviewers sent it back {state['sent_back']} times (the first review and "
-                       f"{state['sent_back'] - 1} revisions), so it is abandoned and goal `{goal}` is free again.")
+                       f"{state['sent_back'] - 1} revisions), so it is abandoned and {what} is free again.")
             elif state["lapsed"] and state["state"] == "working":
-                why = (f"The writer's claim on goal `{goal}` lapsed: nothing was opened for review, and no more "
-                       "time asked for, by its deadline. The goal is free for other writers.")
+                why = (f"The writer's claim on {what} lapsed: nothing was opened for review, and no more "
+                       f"time asked for, by its deadline. The {changelog.word(state['kind'])} is free for other writers.")
             elif state["lapsed"]:
                 why = (f"The writer didn't start revising within {changelog.settings(self.cfg)['hours']:g} hour(s) "
-                       f"of the review, so the claim on goal `{goal}` lapsed and the goal is free for other writers.")
+                       f"of the review, so the claim on {what} lapsed and it is free for other writers.")
             else:
                 continue
             try:
                 self.gerrit.abandon(change, f"Abandoned automatically. {why}")
-                log(f"Abandoned change {change['_number']}: {state['state']}, claim on {goal} ended.")
+                log(f"Abandoned change {change['_number']}: {state['state']}, claim on {state['kind']} "
+                    f"{state['item']} ended.")
             except GerritError as error:
                 log(f"Couldn't abandon change {change['_number']}: {error}")
 
@@ -291,18 +292,18 @@ class Reviewer:
         except GerritError as error:
             log(f"Couldn't note progress on change {change['_number']}: {error}")
 
-    def _goal_problem(self, change: dict, task: dict | None, commit_message: str) -> str | None:
-        """Why a change for a goal may not be reviewed: another writer holds the goal, or None."""
-        goal = last(GOAL_LINE, commit_message)
-        if not task or task.get("works_on") != "goal" or not goal:
+    def _held_problem(self, change: dict) -> str | None:
+        """Why a change for a question, direction or paper may not be reviewed: another writer holds it, or None."""
+        item = changelog.item_of(change)
+        if not item:
             return None
-        held = changelog.holders(self.open_claims(), goal, besides=change)
+        held = changelog.holders(self.open_claims(), item, besides=change)
         if not held:
             return None
-        other = held[0]
-        return (f"Goal `{goal}` is being worked on by {changelog.holder(other)} in change {other['_number']}, "
-                "opened before this one. Only one writer works on a goal at a time: work on another goal, or "
-                "wait until that change merges or is abandoned.")
+        other, kind = held[0], changelog.word(item[0])
+        return (f"{changelog.describe(item).capitalize()} is being worked on by {changelog.holder(other)} in change "
+                f"{other['_number']}, opened before this one. Only one writer works on a {kind} at a time: work on "
+                f"another {kind}, or wait until that change merges or is abandoned.")
 
     def review_with_retries(self, change: dict) -> None:
         rev = change["current_revision"]
@@ -347,7 +348,7 @@ class Reviewer:
         if problem is None:
             problem = self._links_problem(rev, changed)
         if problem is None:
-            problem = self._goal_problem(change, task, commit_message)
+            problem = self._held_problem(change)
         if problem:
             self._finish(change, rev, {"Verified": votes["verified_fail"]},
                          f"CI: failed. {problem}\n\nThe change hasn't been built or reviewed further.", {})
@@ -700,17 +701,18 @@ class Reviewer:
             return ""
         if not changelog.is_claim(info):
             return ""
+        what = changelog.describe(changelog.item_of(change))
         rules = changelog.settings(self.cfg)
         sent_back = len({v["patch_set"] for v in changelog.verdicts(info) if v["failed"]}) + 1
         if sent_back > rules["revisions"]:
             return (f"\n\nThis was its last revision ({rules['revisions']:g} after the first review), so it will be "
-                    "abandoned and its goal is free again.")
+                    f"abandoned and {what} is free again.")
         deadline = changelog.when(time.time() + rules["hours"] * 3600)
         if labels.get("Security-Check", 0) < 0:
-            return (f"\n\nA writer doesn't revise a change the security check blocked, so the claim on its goal "
+            return (f"\n\nA writer doesn't revise a change the security check blocked, so the claim on {what} "
                     f"lapses at {deadline} unless a person steps in.")
-        return (f"\n\nThe writer holding the goal has until {deadline} to start revising (revision {sent_back} of "
-                f"{rules['revisions']:g}); after that the claim lapses and the goal is free for others.")
+        return (f"\n\nThe writer holding {what} has until {deadline} to start revising (revision {sent_back} of "
+                f"{rules['revisions']:g}); after that the claim lapses and it is free for others.")
 
     def _mark_reviewed(self, rev: str, result: object) -> None:
         self.state.data["reviewed"][rev] = {"at": datetime.datetime.now(datetime.UTC).isoformat(), "result": result}

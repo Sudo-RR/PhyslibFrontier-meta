@@ -25,10 +25,11 @@ def message(minutes: float, tag: str, text: str = "", patch_set: int = 1) -> dic
 
 
 def change(messages: list[dict], patch_set: int = 1, wip: bool = True, status: str = "NEW", owner: int = 1,
-           created: float = 0, number: int = 10, goal: str = "g") -> dict:
+           created: float = 0, number: int = 10, goal: str = "g", kind: str = "goal") -> dict:
     return {"_number": number, "status": status, "work_in_progress": wip, "created": at(created),
             "owner": {"_account_id": owner, "name": f"writer {owner}"}, "current_revision": "r",
-            "revisions": {"r": {"_number": patch_set, "commit": {"message": f"Title\n\nTask: goal\nGoal: {goal}\n"}}},
+            "revisions": {"r": {"_number": patch_set, "commit": {
+                "message": f"Title\n\nTask: {kind}\n{kind.capitalize()}: {goal}\n"}}},
             "messages": messages}
 
 
@@ -125,11 +126,41 @@ class Holders(unittest.TestCase):
         second = change([CLAIM], owner=2, created=5, number=11)
         mine = change([], owner=1, created=9, number=12)
         everyone = [first, second, mine]
-        self.assertEqual([c["_number"] for c in changelog.holders(everyone, "g", besides=second)], [10])
-        self.assertEqual(changelog.holders(everyone, "g", besides=first), [])
-        self.assertEqual([c["_number"] for c in changelog.holders(everyone, "g", besides=mine)], [11])
-        self.assertEqual([c["_number"] for c in changelog.holders(everyone, "g")], [10, 11, 12])
-        self.assertEqual(changelog.holders(everyone, "other"), [])
+        g = ("goal", "g")
+        self.assertEqual([c["_number"] for c in changelog.holders(everyone, g, besides=second)], [10])
+        self.assertEqual(changelog.holders(everyone, g, besides=first), [])
+        self.assertEqual([c["_number"] for c in changelog.holders(everyone, g, besides=mine)], [11])
+        self.assertEqual([c["_number"] for c in changelog.holders(everyone, g)], [10, 11, 12])
+        self.assertEqual(changelog.holders(everyone, ("goal", "other")), [])
+
+    def test_directions_and_papers_are_held_too_each_kind_apart(self):
+        direction = change([CLAIM], owner=1, created=0, number=20, goal="d", kind="direction")
+        paper = change([CLAIM], owner=1, created=0, number=21, goal="2501.01234", kind="paper")
+        later = change([], owner=2, created=5, number=22, goal="d", kind="direction")
+        same_id_as_a_question = change([], owner=2, created=5, number=23, goal="d")
+        everyone = [direction, paper, later, same_id_as_a_question]
+        self.assertEqual([c["_number"] for c in changelog.holders(everyone, ("direction", "d"), besides=later)], [20])
+        self.assertEqual(changelog.holders(everyone, ("goal", "d"), besides=same_id_as_a_question), [])
+        self.assertEqual([c["_number"] for c in changelog.holders(everyone, ("paper", "2501.01234"))], [21])
+
+
+class Items(unittest.TestCase):
+    def test_what_a_change_works_on(self):
+        self.assertEqual(changelog.item_of(change([])), ("goal", "g"))
+        self.assertEqual(changelog.item_of(change([], kind="direction", goal="d")), ("direction", "d"))
+        self.assertEqual(changelog.item_of(change([], kind="paper", goal="hep-th_9901001")), ("paper", "hep-th_9901001"))
+        self.assertIsNone(changelog.item_of(change([], kind="clean-up")))   # other tasks claim nothing
+        self.assertEqual(changelog.goal_of(change([])), "g")
+        self.assertIsNone(changelog.goal_of(change([], kind="paper")))
+
+    def test_people_read_question_for_the_goal_task(self):
+        self.assertEqual(changelog.describe(("goal", "g")), "question `g`")
+        self.assertEqual(changelog.describe(("paper", "2501.01234")), "paper `2501.01234`")
+
+    def test_claim_state_names_what_is_claimed(self):
+        state = changelog.claim_state(change([CLAIM], kind="paper", goal="2501.01234"), None, START)
+        self.assertEqual((state["kind"], state["item"], state["goal"], state["state"]),
+                         ("paper", "2501.01234", None, "working"))
 
 
 if __name__ == "__main__":

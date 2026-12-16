@@ -17,14 +17,14 @@ max_attempts = 3            # give up on a patch set after this many crashed rev
 # queue shows only live work. Anyone can restore one. 0 turns this off.
 abandon_after_days = 14
 
-# Writers' claims on goals (Reviewer/app/changelog.py): a writer opens a
-# work-in-progress change when it starts on a goal, and no other writer works
-# on that goal while it is open. The reviewer abandons a claimed change, which
-# frees its goal, when the writer hasn't opened it for review within `hours`
+# Writers' claims on questions, directions and papers (Reviewer/app/changelog.py):
+# a writer opens a work-in-progress change when it starts on one, and no other
+# writer works on it while it is open. The reviewer abandons a claimed change,
+# which frees what it works on, when the writer hasn't opened it for review within `hours`
 # (it may ask for `more_time` more, `hours` each), hasn't started revising
 # within `hours` of a review that sent it back (again with up to `more_time`
 # more, when it is busy with another change), or after `revisions` revisions
-# that still didn't pass. A writer holds at most `per_writer` goals at once.
+# that still didn't pass. A writer holds at most `per_writer` claims at once.
 # The writers and PhyslibArena read these.
 [claims]
 hours = 1
