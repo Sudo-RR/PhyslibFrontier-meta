@@ -327,6 +327,7 @@ dialog .sign-in-note { margin: 0 auto 0 0; color: var(--muted); font-size: .75re
 .now-claim { padding: 9px 0 9px 12px; border-top: 1px solid var(--border); box-shadow: inset 3px 0 0 var(--stage, var(--status-violet)); }
 .now-claim-head { display: flex; align-items: baseline; gap: 7px; margin: 0; font-size: .875rem; font-weight: 550; line-height: 1.4; }
 .now-claim-head .icon { color: var(--stage-edge, var(--status-violet)); align-self: center; }
+.now-claim-kind { flex: none; color: var(--muted); font-weight: 450; }
 .deadline { font-variant-numeric: tabular-nums; color: var(--foreground); }
 
 /* A change's log, under it: the latest entry, and the whole log when opened. */

@@ -914,7 +914,7 @@ async function showReview() {
 // The stages a change goes through, in order, with the colour each is shown in.
 const STAGES = [
   { status: "holding", icon: "inbox", label: "In the holding area", hint: "submitted, waiting for a maintainer" },
-  { status: "working", icon: "pencil", label: "Being worked on", hint: "a writer has claimed the goal" },
+  { status: "working", icon: "pencil", label: "Being worked on", hint: "a writer has claimed the question, direction or paper" },
   { status: "in_review", icon: "clock", label: "Waiting for review", hint: "uploaded, the reviewer hasn't voted yet" },
   { status: "sent_back", icon: "return", label: "Sent back", hint: "a check failed; a writer can revise it" },
   { status: "approved", icon: "check", label: "Approved", hint: "every check passed, merging" },
@@ -1066,12 +1066,15 @@ function showClaimsNow(changes) {
   $("#now-claims").replaceChildren(...claims.map((c) => {
     const [state, deadlineWords, extra] = claimWords(c.claim);
     const item = element("li", undefined, `now-claim status-${c.status}`);
-    const goal = c.claim.goal || c.goal;
-    const title = goalTitles?.[goal] || goal || c.subject;
+    // What the claim holds: a question (the `goal` task), a direction or a paper, with its page here.
+    const kind = c.claim.kind, id = c.claim.item;
+    const title = (kind && goalTitles?.[`${kind}/${id}`]) || id || c.subject;
     const head = element("p", undefined, "now-claim-head");
     const symbol = { working: "pencil", in_review: "clock", sent_back: "return", blocked: "x", approved: "check",
                      out_of_revisions: "x" }[c.claim.state] || "dot";
-    head.append(icon(symbol, state), goal ? link(title, `#goal/${goal}`) : element("span", title));
+    const word = { goal: "Question", direction: "Direction", paper: "Paper" }[kind];
+    if (word) head.append(icon(symbol, state), element("span", `${word}:`, "now-claim-kind"), link(title, `#${kind}/${id}`));
+    else head.append(icon(symbol, state), element("span", title));
     const line = element("p", `${c.author || "A writer"} · ${state}`, "activity-meta");
     if (deadlineWords) {
       line.append(document.createTextNode(" · "), icon("hourglass"), document.createTextNode(` ${deadlineWords}`));
@@ -1082,7 +1085,7 @@ function showClaimsNow(changes) {
     item.append(head, line);
     return item;
   }));
-  if (!claims.length) $("#now-claims").append(emptyNode("No goal is claimed right now."));
+  if (!claims.length) $("#now-claims").append(emptyNode("No question, direction or paper is claimed right now."));
 }
 
 // One event of a change's log, as a line: when, what, and what the message said.
@@ -1104,7 +1107,12 @@ function logEntry(event, withSubject) {
 async function showActivity() {
   const data = await api("/api/activity");
   if (!goalTitles) {
-    try { goalTitles = Object.fromEntries((await api("/api/goals")).goals.map((g) => [g.id, g.title])); } catch { goalTitles = {}; }
+    // Titles of questions, directions and papers, by "goal/<id>", "direction/<id>" or "paper/<id>".
+    const titles = async (path, key, kind) => {
+      try { return (await api(path))[key].map((entry) => [`${kind}/${entry.id}`, entry.title]); } catch { return []; }
+    };
+    goalTitles = Object.fromEntries((await Promise.all([titles("/api/goals", "goals", "goal"),
+      titles("/api/directions", "directions", "direction"), titles("/api/papers", "papers", "paper")])).flat());
   }
   showReviewerNow(data.changes);
   showClaimsNow(data.changes);

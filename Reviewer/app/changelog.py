@@ -1,28 +1,36 @@
-"""The log of a change on Gerrit: writers' claims on goals, and the reviewer's progress.
+"""The log of a change on Gerrit: writers' claims on goals, directions and papers, and the reviewer's progress.
 
 Everything is a message on the change itself, so Gerrit records who said what and when, and the
 writers, the reviewer and PhyslibArena's Activity page all read the same log. This file holds the
 rules for reading it; all three load it (the writers and the Arena from this checkout), so they
 agree. It has no dependencies.
 
-Claims on goals (writers):
+Claims (writers): the tasks that work on one item, a question, a direction or a paper (the
+`goal`, `direction` and `paper` tasks), claim it first. Other tasks, such as clean-up, don't.
+Below, G is the item.
 
-1. A writer starts on a goal by opening a work-in-progress change for it, with a `claim` message:
-   "Working on goal G". While it is open no other writer works on G.
+1. A writer starts on G by opening a work-in-progress change for it, with a `claim` message:
+   "Working on question G" (or direction, or paper). While it is open no other writer works on G.
 2. The claim lasts `hours` (an hour). The writer may ask for more time up to `more_time` times
    (three), each giving another `hours` from when it asks, or open the change for review (the real
    work as a new patch set, marked ready). Otherwise the claim lapses and the reviewer abandons the
    change, freeing G.
 3. While the change is in review there is no deadline, and the writer may work on other things,
-   including other goals (at most `per_writer` at once). If it merges, the goal is done. If the
-   reviewers send it back, the writer has `hours` to start revising ("Working again on goal G"),
+   including other items (it holds at most `per_writer` at once). If it merges, that step on G is
+   done and G is free again. If the reviewers send it back, the writer has `hours` to start
+   revising ("Working again on question G"),
    which sets the change to work in progress again and starts the clock of step 2 afresh. A writer
    busy with another change may ask for more time here too, up to `more_time` times.
 4. A change sent back more than `revisions` times (three revisions after the first review) is
    abandoned, and G is free again.
+5. When a deadline passes, the reviewer abandons the change, saying `LAPSED`. If the change was
+   sent back with revisions left, its writer may come back to it later: restore it and carry on,
+   provided no one else has an open change for G by then.
 
-Only changes with a `claim` message follow these rules; changes opened any other way (by hand, or
-before claims existed) keep the old ones: open until abandoned after `abandon_after_days`.
+A change for G must start as a claim: the reviewer closes one opened any other way the first time
+it sees it. Changes it had already reviewed before this rule (opened by hand, or before claims
+existed) stay, and hold G while they're open, but like every change they're abandoned once patch
+set `revisions + 1` (the 4th) is sent back.
 
 The reviewer's progress: a `started` message when it starts on a patch set, a `stage` message as
 it passes each stage, then its verdict (the review with its votes, tagged plainly `REVIEWER`).
@@ -39,9 +47,17 @@ CLAIM, MORE_TIME, WORKING_AGAIN, RELEASED = (f"{WRITER}:{kind}" for kind in
                                              ("claim", "more-time", "working-again", "released"))
 STARTED, STAGE, CLAIM_ENDED = f"{REVIEWER}:started", f"{REVIEWER}:stage", f"{REVIEWER}:claim"
 DEFAULTS = {"hours": 1.0, "more_time": 3, "revisions": 3, "per_writer": 2}
+# The reviewer ends its message with this when it abandons a claimed change whose deadline passed;
+# its writer may then come back to it (see can_return).
+LAPSED = "Its writer may come back to it later, if no one else has claimed it by then."
 
 TASK_LINE = re.compile(r"^Task:\s*(\S+)\s*$", re.MULTILINE)
 GOAL_LINE = re.compile(r"^Goal:\s*(\S+)\s*$", re.MULTILINE)
+# The tasks that claim what they work on, and the commit line that names it. Each task's id is
+# also its `works_on` in Writer/tasks.toml.
+ITEM_LINES = {"goal": GOAL_LINE,
+              "direction": re.compile(r"^Direction:\s*(\S+)\s*$", re.MULTILINE),
+              "paper": re.compile(r"^Paper:\s*(\S+)\s*$", re.MULTILINE)}
 VOTE = re.compile(r"\b(Security-Check|Verified|Code-Review)([+-]\d)")
 
 
@@ -66,11 +82,34 @@ def current_patch_set(change: dict) -> int:
     return revision.get("_number") or change.get("current_revision_number") or 1
 
 
+def item_of(change: dict) -> tuple[str, str] | None:
+    """What a change for the `goal`, `direction` or `paper` task works on, as ("goal", id),
+    ("direction", id) or ("paper", arXiv id); None for other tasks."""
+    message = commit_message(change)
+    tasks = TASK_LINE.findall(message)
+    if not tasks or tasks[-1] not in ITEM_LINES:
+        return None
+    ids = ITEM_LINES[tasks[-1]].findall(message)
+    return (tasks[-1], ids[-1]) if ids else None
+
+
 def goal_of(change: dict) -> str | None:
     """The goal a change for the `goal` task works on, or None."""
-    message = commit_message(change)
-    tasks, goals = TASK_LINE.findall(message), GOAL_LINE.findall(message)
-    return goals[-1] if tasks and tasks[-1] == "goal" and goals else None
+    item = item_of(change)
+    return item[1] if item and item[0] == "goal" else None
+
+
+# What people call each kind of item: the `goal` task works on a question.
+WORDS = {"goal": "question", "direction": "direction", "paper": "paper"}
+
+
+def word(kind: str | None) -> str:
+    return WORDS.get(kind, kind or "item")
+
+
+def describe(item: tuple[str, str] | None) -> str:
+    """'question `q`', 'direction `d`' or 'paper `2501.01234`', for messages."""
+    return f"{word(item[0])} `{item[1]}`" if item else "what it works on"
 
 
 def messages(change: dict) -> list[dict]:
@@ -132,8 +171,10 @@ def claim_state(change: dict, config: dict | None, now: float) -> dict | None:
         return None
     rules = settings(config)
     hours = float(rules["hours"]) * 3600
-    goal = goal_of(change)
-    state = {"goal": goal, "deadline": None, "lapsed": False, "more_time_used": 0,
+    item = item_of(change)
+    state = {"kind": item[0] if item else None, "item": item[1] if item else None,
+             "goal": item[1] if item and item[0] == "goal" else None,
+             "deadline": None, "lapsed": False, "more_time_used": 0,
              "more_time_left": int(rules["more_time"]), "sent_back": 0,
              "revisions_left": int(rules["revisions"])}
     found = verdicts(change)
@@ -176,6 +217,37 @@ def claim_state(change: dict, config: dict | None, now: float) -> dict | None:
             "more_time_used": len(extensions), "more_time_left": int(rules["more_time"]) - len(extensions)}
 
 
+def unclaimed_new(change: dict) -> bool:
+    """A change for a question, direction or paper that didn't start as a claim, and that the reviewer
+    hasn't reviewed yet: it is closed."""
+    return bool(item_of(change)) and not is_claim(change) and not verdicts(change)
+
+
+def spent(change: dict, config: dict | None) -> bool:
+    """An open change made without a claim whose patch set `revisions + 1` (the 4th) or later was sent
+    back: it is abandoned. (A claimed change ends the same way, as "out_of_revisions".)"""
+    if is_claim(change) or change.get("status") != "NEW" or change.get("work_in_progress"):
+        return False
+    patch_set = current_patch_set(change)
+    latest = next((v for v in reversed(verdicts(change)) if v["patch_set"] == patch_set), None)
+    return bool(latest and latest["failed"]) and patch_set > int(settings(config)["revisions"])
+
+
+def can_return(change: dict, config: dict | None) -> bool:
+    """Whether a claimed change the reviewer abandoned because a deadline passed may be restored by its
+    writer: it holds real work that was sent back (not blocked by the security check), with revisions
+    left. Whether someone else has claimed its item since is for the caller to check."""
+    if change.get("status") != "ABANDONED" or not is_claim(change) or not item_of(change):
+        return False
+    closing = [m for m in messages(change) if m.get("message", "").startswith("Abandoned")]
+    if not closing or LAPSED not in closing[-1].get("message", ""):
+        return False
+    found, patch_set = verdicts(change), current_patch_set(change)
+    latest = next((v for v in reversed(found) if v["patch_set"] == patch_set), None)
+    failed = {v["patch_set"] for v in found if v["failed"]}
+    return bool(latest) and latest["failed"] and not latest["blocked"] and len(failed) <= int(settings(config)["revisions"])
+
+
 def holder(change: dict) -> str:
     """Who holds a change: its owner's name or username (with DETAILED_ACCOUNTS), else its commit's author."""
     owner = change.get("owner") or {}
@@ -185,12 +257,13 @@ def holder(change: dict) -> str:
     return ((revision.get("commit") or {}).get("author") or {}).get("name") or "someone"
 
 
-def holders(changes: list[dict], goal: str, besides: dict | None = None) -> list[dict]:
-    """The open changes for `goal` that hold it against `besides` (another change): those by someone
-    else opened before it (or every open change for the goal, without `besides`), oldest first."""
+def holders(changes: list[dict], item: tuple[str, str], besides: dict | None = None) -> list[dict]:
+    """The open changes for `item` (("goal", id), ("direction", id) or ("paper", id)) that hold it
+    against `besides` (another change): those by someone else opened before it (or every open
+    change for the item, without `besides`), oldest first."""
     found = []
     for change in changes:
-        if change.get("status") != "NEW" or goal_of(change) != goal:
+        if change.get("status") != "NEW" or item_of(change) != tuple(item):
             continue
         if besides is not None:
             if change.get("_number") == besides.get("_number"):
