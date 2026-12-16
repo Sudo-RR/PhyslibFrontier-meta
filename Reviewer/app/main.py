@@ -259,23 +259,36 @@ class Reviewer:
                                  ("CURRENT_REVISION", "CURRENT_COMMIT", "MESSAGES", "DETAILED_ACCOUNTS"))
 
     def keep_claims(self) -> None:
-        """Abandon claimed changes whose deadline has passed, or that have used up their revisions,
-        so what they work on is free for other writers (changelog.py has the rules)."""
+        """Abandon claimed changes whose deadline has passed, or that have used up their revisions, so
+        what they work on is free for other writers; close changes for a question, direction or paper
+        that didn't start as a claim; and abandon unclaimed changes once their 4th patch set is sent
+        back (changelog.py has the rules)."""
         now = time.time()
+        rules = changelog.settings(self.cfg)
         for change in self.open_claims():
             state = changelog.claim_state(change, self.cfg, now)
             if state is None:
+                why = self._unclaimed_problem(change, rules)
+                if why:
+                    try:
+                        self.gerrit.abandon(change, why)
+                        log(f"Abandoned change {change['_number']}: {why.splitlines()[0][:80]}")
+                    except GerritError as error:
+                        log(f"Couldn't abandon change {change['_number']}: {error}")
                 continue
             what = changelog.describe((state["kind"], state["item"]) if state["item"] else None)
+            # A writer may come back to a change it lost to a deadline, if it holds work that was sent back.
+            come_back = f" {changelog.LAPSED}" if state["sent_back"] and state["state"] != "blocked" else ""
             if state["state"] == "out_of_revisions":
                 why = (f"The reviewers sent it back {state['sent_back']} times (the first review and "
                        f"{state['sent_back'] - 1} revisions), so it is abandoned and {what} is free again.")
             elif state["lapsed"] and state["state"] == "working":
                 why = (f"The writer's claim on {what} lapsed: nothing was opened for review, and no more "
-                       f"time asked for, by its deadline. The {changelog.word(state['kind'])} is free for other writers.")
+                       f"time asked for, by its deadline. The {changelog.word(state['kind'])} is free for other "
+                       f"writers.{come_back}")
             elif state["lapsed"]:
-                why = (f"The writer didn't start revising within {changelog.settings(self.cfg)['hours']:g} hour(s) "
-                       f"of the review, so the claim on {what} lapsed and it is free for other writers.")
+                why = (f"The writer didn't start revising within {rules['hours']:g} hour(s) "
+                       f"of the review, so the claim on {what} lapsed and it is free for other writers.{come_back}")
             else:
                 continue
             try:
@@ -284,6 +297,25 @@ class Reviewer:
                     f"{state['item']} ended.")
             except GerritError as error:
                 log(f"Couldn't abandon change {change['_number']}: {error}")
+
+    def _unclaimed_problem(self, change: dict, rules: dict) -> str | None:
+        """Why a change that isn't a claim is abandoned now, or None to leave it open."""
+        if change.get("work_in_progress"):
+            return None
+        item = changelog.item_of(change)
+        if changelog.unclaimed_new(change):
+            option = {"goal": "--goal", "direction": "--direction", "paper": "--paper"}[item[0]]
+            return (f"Closed automatically: a change for a {changelog.word(item[0])} must start as a claim, so "
+                    f"that two writers never work on the same one. `physlib-frontier work {option} {item[1]}` claims "
+                    f"{changelog.describe(item)} and makes the change; "
+                    "it is free for anyone to claim unless someone already holds it.")
+        if changelog.spent(change, self.cfg):
+            return (f"Abandoned automatically: the reviewers sent back patch set "
+                    f"{changelog.current_patch_set(change)}, and a change gets at most "
+                    f"{int(rules['revisions']) + 1} patch sets (the first and {int(rules['revisions'])} revisions)."
+                    + (f" {changelog.describe(item)[0].upper()}{changelog.describe(item)[1:]} is free again."
+                       if item else ""))
+        return None
 
     def note(self, change: dict, rev: str, tag: str, message: str) -> None:
         """The reviewer's progress, on the change's log. Never stops a review if it can't be posted."""

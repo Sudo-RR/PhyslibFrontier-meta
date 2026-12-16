@@ -149,7 +149,8 @@ def events_of(change: dict) -> list[dict]:
             reason = re.sub(r"^Abandoned\s*", "", text).strip()
             events.append({"at": at, "kind": "abandoned", "icon": "x", "text": "Abandoned", "detail": reason})
         elif first.startswith("Restored"):
-            events.append({"at": at, "kind": "upload", "icon": "upload", "text": "Restored"})
+            events.append({"at": at, "kind": "upload", "icon": "upload", "text": "Restored",
+                           "detail": re.sub(r"^Restored\s*", "", text).strip()})
     return events
 
 

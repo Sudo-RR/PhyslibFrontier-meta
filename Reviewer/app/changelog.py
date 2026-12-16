@@ -23,10 +23,14 @@ Below, G is the item.
    busy with another change may ask for more time here too, up to `more_time` times.
 4. A change sent back more than `revisions` times (three revisions after the first review) is
    abandoned, and G is free again.
+5. When a deadline passes, the reviewer abandons the change, saying `LAPSED`. If the change was
+   sent back with revisions left, its writer may come back to it later: restore it and carry on,
+   provided no one else has an open change for G by then.
 
-Only changes with a `claim` message follow these rules; changes opened any other way (by hand, or
-before claims existed) keep the old ones: open until abandoned after `abandon_after_days`. An open
-change for G holds it either way, so writers leave G alone while it's open.
+A change for G must start as a claim: the reviewer closes one opened any other way the first time
+it sees it. Changes it had already reviewed before this rule (opened by hand, or before claims
+existed) stay, and hold G while they're open, but like every change they're abandoned once patch
+set `revisions + 1` (the 4th) is sent back.
 
 The reviewer's progress: a `started` message when it starts on a patch set, a `stage` message as
 it passes each stage, then its verdict (the review with its votes, tagged plainly `REVIEWER`).
@@ -43,6 +47,9 @@ CLAIM, MORE_TIME, WORKING_AGAIN, RELEASED = (f"{WRITER}:{kind}" for kind in
                                              ("claim", "more-time", "working-again", "released"))
 STARTED, STAGE, CLAIM_ENDED = f"{REVIEWER}:started", f"{REVIEWER}:stage", f"{REVIEWER}:claim"
 DEFAULTS = {"hours": 1.0, "more_time": 3, "revisions": 3, "per_writer": 2}
+# The reviewer ends its message with this when it abandons a claimed change whose deadline passed;
+# its writer may then come back to it (see can_return).
+LAPSED = "Its writer may come back to it later, if no one else has claimed it by then."
 
 TASK_LINE = re.compile(r"^Task:\s*(\S+)\s*$", re.MULTILINE)
 GOAL_LINE = re.compile(r"^Goal:\s*(\S+)\s*$", re.MULTILINE)
@@ -208,6 +215,37 @@ def claim_state(change: dict, config: dict | None, now: float) -> dict | None:
     deadline = max([latest["at"], *extensions]) + hours
     return {**state, "state": "sent_back", "deadline": deadline, "lapsed": now > deadline,
             "more_time_used": len(extensions), "more_time_left": int(rules["more_time"]) - len(extensions)}
+
+
+def unclaimed_new(change: dict) -> bool:
+    """A change for a question, direction or paper that didn't start as a claim, and that the reviewer
+    hasn't reviewed yet: it is closed."""
+    return bool(item_of(change)) and not is_claim(change) and not verdicts(change)
+
+
+def spent(change: dict, config: dict | None) -> bool:
+    """An open change made without a claim whose patch set `revisions + 1` (the 4th) or later was sent
+    back: it is abandoned. (A claimed change ends the same way, as "out_of_revisions".)"""
+    if is_claim(change) or change.get("status") != "NEW" or change.get("work_in_progress"):
+        return False
+    patch_set = current_patch_set(change)
+    latest = next((v for v in reversed(verdicts(change)) if v["patch_set"] == patch_set), None)
+    return bool(latest and latest["failed"]) and patch_set > int(settings(config)["revisions"])
+
+
+def can_return(change: dict, config: dict | None) -> bool:
+    """Whether a claimed change the reviewer abandoned because a deadline passed may be restored by its
+    writer: it holds real work that was sent back (not blocked by the security check), with revisions
+    left. Whether someone else has claimed its item since is for the caller to check."""
+    if change.get("status") != "ABANDONED" or not is_claim(change) or not item_of(change):
+        return False
+    closing = [m for m in messages(change) if m.get("message", "").startswith("Abandoned")]
+    if not closing or LAPSED not in closing[-1].get("message", ""):
+        return False
+    found, patch_set = verdicts(change), current_patch_set(change)
+    latest = next((v for v in reversed(found) if v["patch_set"] == patch_set), None)
+    failed = {v["patch_set"] for v in found if v["failed"]}
+    return bool(latest) and latest["failed"] and not latest["blocked"] and len(failed) <= int(settings(config)["revisions"])
 
 
 def holder(change: dict) -> str:

@@ -42,8 +42,9 @@ looks after its one change, revising it after each review until it merges or is
 abandoned. If the reviewers send it back, its
 writer has an hour to start revising it, and asks for more time while it
 finishes what it is doing; a sent-back change comes before new work. After
-three revisions that don't pass, it is abandoned. The rules are in
-Reviewer/app/changelog.py.
+three revisions that don't pass, it is abandoned. If its claim lapsed while it
+was sent back, the writer comes back to it next time (restoring it), unless
+someone else has claimed it since. The rules are in Reviewer/app/changelog.py.
 
 Goals, directions and papers come only from the repository: Goals/<id>/Goal.md,
 Directions/*.md and Papers/<arXiv id>/. A goal is open until it has
@@ -333,27 +334,42 @@ class Watcher:
                     log(f"  (Couldn't ask for more time on change {change['_number']}: {error})")
 
 
-def find_revision(cfg: dict, env: dict, tasks: dict, number: int | None = None) -> dict | None:
+def find_revision(cfg: dict, env: dict, tasks: dict, number: int | None = None, come_back: bool = True) -> dict | None:
     """An open change the reviewers sent back that a writer may revise, or None.
 
-    Your own changes come first, then other people's that have had no activity
-    for OTHERS_IDLE_DAYS. A change qualifies when its latest patch set got
-    Code-Review or Verified -1 (never one the security check blocked), it was
-    made for a writer task, and it has fewer than MAX_PATCH_SETS patch sets.
+    Your own changes come first, then your own claimed changes the reviewer
+    abandoned because a deadline passed (restored, if no one has claimed what
+    they work on since: see return_to_lapsed; not with --no-upload), then other people's that have
+    had no activity for OTHERS_IDLE_DAYS. A change qualifies when its latest
+    patch set got Code-Review or Verified -1 (never one the security check
+    blocked), it was made for a writer task, and it has fewer than
+    MAX_PATCH_SETS patch sets.
     """
     core = cfg["core"]
     options = "o=CURRENT_REVISION&o=CURRENT_COMMIT&o=MESSAGES&o=DETAILED_ACCOUNTS"
-    if number is not None:
-        candidates = [gerrit_get(cfg, env, f"changes/{urllib.parse.quote(core['project'], safe='')}~{number}?{options}")]
-    else:
-        wanted = (f"project:{core['project']} branch:{core['branch']} status:open -is:wip "
-                  "(label:Code-Review<0 OR label:Verified<0) -label:Security-Check<0")
-        candidates = []
-        for extra in ("owner:self", f"-owner:self age:{OTHERS_IDLE_DAYS}d"):
-            found = gerrit_get(cfg, env, "changes/?n=25&" + options + "&q=" + urllib.parse.quote(f"{wanted} {extra}"))
-            random.shuffle(found)
-            candidates += found
     me = my_account(cfg, env)
+    if number is not None:
+        found = [gerrit_get(cfg, env, f"changes/{urllib.parse.quote(core['project'], safe='')}~{number}?{options}")]
+        change = first_revisable(found, tasks, me, number)
+        if change is None:
+            raise SystemExit(f"Change {number} isn't one a writer can revise (open, made for a writer task, "
+                             "and sent back by the reviewers).")
+        return change
+    wanted = (f"project:{core['project']} branch:{core['branch']} status:open -is:wip "
+              "(label:Code-Review<0 OR label:Verified<0) -label:Security-Check<0")
+
+    def query(extra: str) -> list[dict]:
+        found = gerrit_get(cfg, env, "changes/?n=25&" + options + "&q=" + urllib.parse.quote(f"{wanted} {extra}"))
+        random.shuffle(found)
+        return found
+
+    return (first_revisable(query("owner:self"), tasks, me) or (come_back and return_to_lapsed(cfg, env))
+            or first_revisable(query(f"-owner:self age:{OTHERS_IDLE_DAYS}d"), tasks, me))
+
+
+def first_revisable(candidates: list[dict], tasks: dict, me: int, number: int | None = None) -> dict | None:
+    """The first of `candidates` a writer may revise now (see find_revision). With `number` (the
+    change asked for), says why it can't be instead of passing over it."""
     for change in candidates:
         if change.get("status") != "NEW":
             continue
@@ -382,9 +398,66 @@ def find_revision(cfg: dict, env: dict, tasks: dict, number: int | None = None) 
                 raise SystemExit(f"Change {number} already has {revision['_number']} patch sets; it's left to a person.")
             continue
         return change
-    if number is not None:
-        raise SystemExit(f"Change {number} isn't one a writer can revise (open, made for a writer task, "
-                         "and sent back by the reviewers).")
+    return None
+
+
+LAPSED_DAYS = 14   # how far back a writer looks for its own changes lost to a deadline
+
+
+def return_to_lapsed(cfg: dict, env: dict) -> dict | None:
+    """Come back to one of your claimed changes that the reviewer abandoned because a deadline passed
+    while it was sent back (changelog.can_return): restore it and start revising it at once, so the
+    claim stands again. Only while no one else has an open change for what it works on, and while
+    you hold fewer claims than a writer may."""
+    core, reviewer_cfg = cfg["core"], reviewer_cfg_cache.get("cfg")
+    query = urllib.parse.quote(f"project:{core['project']} branch:{core['branch']} status:abandoned owner:self "
+                               f"-age:{LAPSED_DAYS}d")
+    try:
+        lapsed = [c for c in gerrit_get(cfg, env, f"changes/?n=25&{CHANGE_OPTIONS}&q={query}") or []
+                  if changelog.can_return(c, reviewer_cfg)]
+    except (OSError, ValueError):
+        return None
+    if not lapsed:
+        return None
+    now_open, me = open_changes(cfg, env), my_account(cfg, env)
+    mine = [c for c in now_open if changelog.is_claim(c) and changelog.item_of(c)
+            and (c.get("owner") or {}).get("_account_id") == me]
+    if len(mine) >= int(changelog.settings(reviewer_cfg)["per_writer"]):
+        return None
+    path = lambda c: f"changes/{c['id']}"  # noqa: E731
+    for change in sorted(lapsed, key=lambda c: c.get("updated", ""), reverse=True):
+        item = changelog.item_of(change)
+        if [c for c in now_open if changelog.item_of(c) == item]:
+            continue   # someone has claimed it since (or has another open change for it)
+        what = changelog.describe(item)
+        try:
+            gerrit_request(cfg, env, f"{path(change)}/restore",
+                           {"message": f"Restored by its writer, to carry on revising it: no one else has claimed "
+                                       f"{what} since its claim lapsed."})
+            # Back to work in progress at once, with the clock restarted, so the claim stands again.
+            gerrit_request(cfg, env, f"{path(change)}/revisions/current/review",
+                           {"message": f"Working again on {what}, after its claim lapsed. The claim lasts until "
+                                       f"{changelog.when(time.time() + float(changelog.settings(reviewer_cfg)['hours']) * 3600)}.",
+                            "tag": changelog.WORKING_AGAIN, "notify": "NONE", "work_in_progress": True})
+        except (OSError, ValueError) as error:
+            log(f"Couldn't restore change {change['_number']} to carry on with {what}: {error}")
+            continue
+        # If someone claimed it in the same moment, theirs is newer: give this one back to them.
+        rivals = [c for c in open_changes(cfg, env) if changelog.item_of(c) == item and c["_number"] != change["_number"]]
+        if rivals:
+            try:
+                gerrit_request(cfg, env, f"{path(change)}/abandon",
+                               {"message": f"Abandoned again by its writer: {changelog.holder(rivals[0])} claimed "
+                                           f"{what} in change {rivals[0]['_number']} meanwhile.", "notify": "NONE"})
+            except (OSError, ValueError):
+                pass
+            continue
+        log(f"Came back to change {change['_number']} on {what}: its claim had lapsed, and no one else has "
+            "claimed it since.")
+        restored = gerrit_get(cfg, env, f"changes/{urllib.parse.quote(core['project'], safe='')}~{change['_number']}"
+                                        f"?{CHANGE_OPTIONS}")
+        restored["_came_back"] = True   # already marked "working again"
+        return restored
     return None
 
 
@@ -665,7 +738,8 @@ def run_round(args, task_id: str, yes: bool, cfg: dict, reviewer_cfg: dict, task
     # Changes the reviewers sent back come before new work.
     revision = None
     if task_id in ("auto", "revise"):
-        revision = find_revision(cfg, env, tasks, getattr(args, "change", None))
+        revision = find_revision(cfg, env, tasks, getattr(args, "change", None),
+                                 come_back=not getattr(args, "no_upload", False))
         if revision is None and task_id == "revise":
             log("No change needs revising right now.")
             return 1
@@ -933,7 +1007,7 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
     #      both pass, the agent carries on with what they said, on the same work. It stops only if it
     #      makes no progress for a few attempts in a row, rather than use up your Claude usage.
     claim = held.get("claim")
-    if claim and not claim.new:
+    if claim and not claim.new and not revision.get("_came_back"):
         patch_set = revision["revisions"][revision["current_revision"]]["_number"]
         claim.note(changelog.WORKING_AGAIN,
                    f"Working again on {claim.what}, on the review of patch set {patch_set}. The claim lasts "
