@@ -32,7 +32,7 @@ Rewriting or correcting a statement is allowed here, but say exactly what change
 
 ### Keep it reviewable
 
-Work on one file, or a few closely related declarations, per change. Aim for around 500 lines; this is a goal, not a limit, and replaces the PR lengths in Physlib's review guidelines. Deletions are easy to review, so a change that mostly deletes can be bigger; one that rewrites a lot should be smaller.
+Work on one file, or a few closely related declarations, per change. Aim for around 500 lines, but this isn't a hard limit. Deletions are easy to review, so a change that mostly deletes can be bigger; one that rewrites a lot should be smaller.
 
 When you delete or rename a declaration, update or remove every use in the project: search for it. Delete a file entirely if nothing worth keeping is left in it, and remove its import from `PhyslibFrontier.lean`. Your task may not change a goal's Lean files in `Goals/`: if a declaration you would delete or rename is used there, keep it, and list it in your description.
 
