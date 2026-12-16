@@ -1095,7 +1095,7 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
 
     # 7. Upload for review: a new change, or a new patch set of the change being revised.
     if revision:
-        workspace.amend(files, message, env["GIT_NAME"], env["GIT_EMAIL"])
+        workspace.amend(base, files, message, env["GIT_NAME"], env["GIT_EMAIL"])
     else:
         workspace.commit(files, message, env["GIT_NAME"], env["GIT_EMAIL"])
     try:
