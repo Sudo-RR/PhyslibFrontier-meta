@@ -26,11 +26,18 @@ services:
       - ./Code-Review:/reviewer/Code-Review:ro
       - ./Security-Checks:/reviewer/Security-Checks:ro
       - ./CI-scripts:/reviewer/CI-scripts:ro
+      - ./reviewer-keys:/reviewer/reviewer-keys:ro   # the servers listed for reviewer keys (servers.json)
       - ../Writer/tasks.toml:/writer/tasks.toml:ro
       - data:/data          # state, the project's git history, logs, the handbook
       - checkout:/checkout  # the change under review, mounted at /work in the sandbox
       - prep:/prep          # the dependency download's working folder
       - ci-input:/ci-input  # changed files and a copy of the code, read-only to the CI scripts
+    # The key process (app/keyholder.py) locks its memory, so a decrypted API key is never written to
+    # swap; it needs room to lock (at least 1 GiB), and refuses to decrypt a reviewer key without it.
+    ulimits:
+      memlock:
+        soft: 2147483648
+        hard: 2147483648
     extra_hosts:
       - host.docker.internal:host-gateway   # reaches a local Core server in --local trials
 

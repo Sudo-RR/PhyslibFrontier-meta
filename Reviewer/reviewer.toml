@@ -32,6 +32,17 @@ more_time = 3
 revisions = 3
 per_writer = 2
 
+# Reviewer keys: Anthropic API keys people add on PhyslibArena for reviewing
+# (Reviewer/app/reviewer_keys.py). For each review the reviewer asks the
+# Arena for one, and uses it in a short-lived process (app/keyholder.py). This
+# server must be listed in Reviewer/reviewer-keys/servers.json (it prints its
+# entry when it starts). own_key: "fallback" uses the server's own key
+# (secrets/anthropic-api-key) when the Arena has no reviewer key for a change,
+# up to [ai] max_reviews_per_day; "never" waits for a reviewer key instead.
+[reviewer_keys]
+arena_url = "https://arena.physlib.io/"
+own_key = "fallback"
+
 # The votes this reviewer casts. Each label runs from -1 to +1
 # (Core/project.config). A change merges only when every label has a +1
 # and no -1, so a single -1 from any reviewer blocks it.

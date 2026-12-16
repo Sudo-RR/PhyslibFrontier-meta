@@ -30,6 +30,7 @@ import arxiv
 from activity import Activity
 from reviewing import Reviewing
 from core import ITEM_ID, Core, CoreError, slug, title_of
+from reviewer_keys import ReviewerKeys
 from github_auth import AuthError, GithubAuth, GithubUser
 from papers import PAPER_ID, folder_name
 from submissions import NOTE_LIMIT, Submissions, clean_text
@@ -42,6 +43,7 @@ STATIC_FILES = {
     "/index.html": "index.html",
     "/app.js": "app.js",
     "/landing-ripple.js": "landing-ripple.js",
+    "/reviewer-key-encrypt.js": "reviewer-key-encrypt.js",   # encrypts a reviewer key in the browser
     "/styles.css": "styles.css",
     "/physlib-theme.css": "physlib-theme.css",
     "/physlib-navbar.css": "physlib-navbar.css",
@@ -67,7 +69,8 @@ def item_content(submission, maintainer: str) -> str:
 def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core: Core, auth: GithubAuth | None,
                  maintainers: set[str], public_origin: str | None, dev_login: str | None,
                  mirror_url: str = "https://github.com/physlib-community/PhyslibFrontier_mirror",
-                 reviewer_dir: Path | None = None, data_dir: Path = ROOT / "backend" / ".local"):
+                 reviewer_dir: Path | None = None, data_dir: Path = ROOT / "backend" / ".local",
+                 reviewer_keys: ReviewerKeys | None = None):
     signing_in = auth is not None or dev_login is not None
     # Third-party libraries kept in the repository (KaTeX, for the maths in goals and papers),
     # served from the Arena itself so the page loads no scripts from elsewhere.
@@ -78,6 +81,8 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
             static_files[f"/{relative}"] = relative
     activity = Activity(core.public_url, core.api_url, core.project, reviewer_dir=reviewer_dir)
     reviewing = Reviewing(reviewer_dir, data_dir)
+    # Reviewer keys, kept as ciphertext in their own database (reviewer_keys.py).
+    reviewer_keys = reviewer_keys or ReviewerKeys(data_dir / "reviewer-keys.sqlite3", reviewer_dir)
 
     def submission_activity(submission, viewer: str | None, maintainer: bool) -> dict:
         """A submission as the dashboard shows it. Until a maintainer approves it, only they and its author
@@ -176,6 +181,12 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
 
             user = self.user()
             maintainer = bool(user and user.login in maintainers)
+            if path == "/api/reviewer-keys/setup":
+                return self.json(HTTPStatus.OK, reviewer_keys.setup())
+            if path == "/api/reviewer-keys/mine":
+                if not user:
+                    return self.json(HTTPStatus.UNAUTHORIZED, {"error": "Sign in first."})
+                return self.json(HTTPStatus.OK, {"keys": reviewer_keys.mine(user.login)})
             if path == "/api/state":
                 return self.json(HTTPStatus.OK, {
                     "sign_in": auth is not None,
@@ -243,6 +254,19 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
 
         def do_POST(self):
             path = urlsplit(self.path).path
+            if path in ("/api/reviewer-keys/lease", "/api/reviewer-keys/report"):
+                # A reviewer server asking for a key for a review, or saying how one did: checked by its
+                # token, not a person's sign-in, so before those checks.
+                server = reviewer_keys.server_for(self.headers.get("X-Reviewer"), self.headers.get("Authorization"))
+                if server is None:
+                    return self.json(HTTPStatus.UNAUTHORIZED, {"error": "Not a reviewer server."})
+                try:
+                    payload = self.read_json()
+                    if path.endswith("/lease"):
+                        return self.json(HTTPStatus.OK, {"key": reviewer_keys.lease(server, payload.get("owner"))})
+                    return self.json(HTTPStatus.OK, {"stored": reviewer_keys.report(server, payload)})
+                except ValueError as error:
+                    return self.json(HTTPStatus.BAD_REQUEST, {"error": str(error)})
             if not signing_in:
                 return self.json(HTTPStatus.FORBIDDEN, {"error": "Submissions are closed on this Arena."})
             if public_origin and self.headers.get("Origin") != public_origin:
@@ -280,6 +304,14 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
                     if not isinstance(item, str) or item not in self.votable():
                         raise ValueError("No such entry.")
                     return self.json(HTTPStatus.OK, {"item": item, "folders": votes.set_folders(item, payload.get("folders"))})
+                if path == "/api/reviewer-keys":
+                    return self.json(HTTPStatus.OK, {"key": reviewer_keys.add(user.login, payload)})
+                if path == "/api/reviewer-keys/update":
+                    reviewer_keys.update(user.login, payload)
+                    return self.json(HTTPStatus.OK, {"keys": reviewer_keys.mine(user.login)})
+                if path == "/api/reviewer-keys/delete":
+                    reviewer_keys.delete(user.login, payload.get("id"))
+                    return self.json(HTTPStatus.OK, {"keys": reviewer_keys.mine(user.login)})
                 if path == "/api/comments/delete":
                     votes.delete_comment(payload.get("id"), user.login, user.login in maintainers)
                     return self.json(HTTPStatus.OK, {"deleted": payload.get("id")})

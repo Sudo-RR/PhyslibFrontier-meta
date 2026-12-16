@@ -16,10 +16,14 @@ log (and PhyslibArena's Activity page) shows what it is doing. It also keeps wri
 goals (changelog.py): it refuses a change for a goal another writer holds, abandons a claimed
 change whose deadline has passed, and one sent back more than `revisions` times.
 
+The AI calls run on reviewer keys, Anthropic API keys people add on PhyslibArena
+(reviewer_keys.py), or on the server's own key when `[reviewer_keys] own_key` allows. This process
+never holds an API key: each stage runs in a short-lived process of its own (keyholder.py).
+
 A goal, direction or paper comes from the repository (Goals/<id>/Goal.md,
 Directions/<id>.md, Papers/<arXiv id>/_defaults.json), as it is on the
-target branch where the change starts; the reviewer never contacts
-PhyslibArena. Changes PhyslibArena itself opens (adding a goal, direction or
+target branch where the change starts; the reviewer asks PhyslibArena only
+for reviewer keys, never about goals, votes or comments. Changes PhyslibArena itself opens (adding a goal, direction or
 paper a maintainer approved there) take a shorter path: the security check,
 then a format check, with no build and no code review.
 
@@ -43,7 +47,8 @@ from pathlib import Path
 
 import changelog
 import handbooks
-from ai import AIReviewer, ReviewUnavailable, describe_change
+from reviewer_keys import KeyedAI, NoKey, ReviewerKeys
+from ai import ReviewUnavailable, describe_change
 from gerrit import Gerrit, GerritError
 from sandbox import (CHECKOUT, DependencyError, Repo, Sandbox, check_revisions_upstream, dependency_files,
                      dependency_key)
@@ -183,7 +188,10 @@ class Reviewer:
         with CONFIG.open("rb") as f:
             self.cfg = tomllib.load(f)
         self.gerrit = Gerrit(os.environ["GERRIT_URL"], os.environ["GERRIT_USER"], secret("gerrit-http-password"))
-        self.ai = AIReviewer(secret("anthropic-api-key"), self.cfg)
+        # The AI reviewer for the review under way (reviewer_keys.KeyedAI), on the key chosen for it.
+        self.keys = ReviewerKeys(self.cfg, os.environ["GERRIT_USER"], STATE.parent,
+                                 CONFIG.parent / "reviewer-keys" / "servers.json", log)
+        self.ai: KeyedAI | None = None
         self.repo = Repo(self.gerrit.project_url(self.cfg["gerrit"]["project"]), self.cfg["gerrit"]["branch"])
         self.sandbox = Sandbox(self.cfg, os.environ["SANDBOX_IMAGE"], os.environ["SANDBOX_RUNTIME"],
                                os.environ["VOLUME_PREFIX"], os.environ["HOST_CI_SCRIPTS"])
@@ -200,6 +208,7 @@ class Reviewer:
         log(f"Signed in to {self.gerrit.url} as {account.get('username')}.")
         self.sandbox.ensure_ready()
         handbooks.refresh_physlib(self.cfg["code_review"], HANDBOOK, log)
+        self.keys.ensure_identity()
         gerrit_cfg = self.cfg["gerrit"]
         while True:
             try:
@@ -208,9 +217,8 @@ class Reviewer:
                 self.submit_approved()
                 for change in self.gerrit.open_changes(gerrit_cfg["project"], gerrit_cfg["branch"]):
                     if change["current_revision"] not in self.state.data["reviewed"]:
-                        if self.state.ai_reviews_today() >= self.cfg["ai"]["max_reviews_per_day"]:
-                            log("Reached today's limit of AI reviews; waiting until tomorrow.")
-                            break
+                        if not self.choose_key(change):
+                            continue   # another change may have its author's own key
                         self.review_with_retries(change)
             except GerritError as error:
                 log(f"Couldn't reach Gerrit: {error}")
@@ -337,10 +345,39 @@ class Reviewer:
                 f"{other['_number']}, opened before this one. Only one writer works on a {kind} at a time: work on "
                 f"another {kind}, or wait until that change merges or is abandoned.")
 
+    def own_key_allowed(self) -> bool:
+        """Whether a review may run on the server's own key now: `[reviewer_keys] own_key` is
+        "fallback" (not "never"), the key is set, and [ai] max_reviews_per_day isn't reached."""
+        return (self.cfg.get("reviewer_keys", {}).get("own_key", "fallback") == "fallback"
+                and Path("/run/secrets/anthropic-api-key").is_file()
+                and self.state.ai_reviews_today() < self.cfg["ai"]["max_reviews_per_day"])
+
+    def count_own(self) -> None:
+        self.state.data["ai_count"] = self.state.ai_reviews_today() + 1
+        self.state.save()
+
+    def choose_key(self, change: dict) -> bool:
+        """The key for reviewing `change`: a reviewer key from the Arena (its author's own first), else the
+        server's own if allowed. False, and the change waits, when there is none."""
+        owner = (change.get("owner") or {}).get("username") or ""
+        lease = self.keys.lease(change["_number"], owner)
+        if lease is None and not self.own_key_allowed():
+            today = datetime.date.today().isoformat()
+            if self.state.data.get("no_key_day") != today:
+                log("No key for reviewing right now: no reviewer key the Arena may give, and the server's own key "
+                    "isn't allowed or has used its reviews for today. Waiting.")
+                self.state.data["no_key_day"] = today
+            return False
+        self.ai = KeyedAI(self.keys, change["_number"], owner, lease, self.own_key_allowed, self.count_own, log)
+        return True
+
     def review_with_retries(self, change: dict) -> None:
         rev = change["current_revision"]
         try:
             self.review(change)
+        except NoKey as why:
+            # Not the change's fault: it's reviewed again once there is a key, without counting as an attempt.
+            log(f"Change {change['_number']} waits for a key: {why}.")
         except Exception as error:  # noqa: BLE001 - one bad change mustn't stop the server
             traceback.print_exc()
             attempts = self.state.data["attempts"].get(rev, 0) + 1
@@ -351,6 +388,10 @@ class Reviewer:
                                             f"({type(error).__name__}). A person needs to look at it.", {})
                 self._mark_reviewed(rev, "gave up")
             self.state.save()
+        finally:
+            if self.ai is not None:
+                self.ai.finish()   # tell the Arena how the key did, or give back an unused review
+                self.ai = None
 
     # ------------------------------------------------------------ one review
 
@@ -395,7 +436,6 @@ class Reviewer:
                                     else self._paper_text(rev, commit_message))
 
         # 1. Security check, before anything else.
-        self.state.data["ai_count"] = self.state.ai_reviews_today() + 1
         try:
             security = self.ai.security_review(self.security_prompt, described)
         except ReviewUnavailable as error:
