@@ -42,10 +42,14 @@ STATE = Path(__file__).resolve().parents[2] / ".data" / "state"     # Writer/.da
 # The only tools Codex may offer: the writer's (over MCP) and web search when writing, and
 # nothing that acts when answering the self-review. (Codex's MCP resource helpers and its
 # question tool act on nothing here: the writer's server has no resources, and there is no one
-# to answer a question.)
+# to answer a question.) Newer versions put the question tool in a `message_user` namespace: a
+# namespace's tools are listed as "namespace/tool", so it passes only with nothing else in it
+# (not, say, a tool that messages the user).
+QUESTION_TOOLS = {"request_user_input", "message_user/request_user_input"}
 ALLOWED_WRITING = {"mcp__writer", "web_search", "list_mcp_resources", "list_mcp_resource_templates",
-                   "read_mcp_resource", "request_user_input"}
-ALLOWED_REVIEW = {"request_user_input"}
+                   "read_mcp_resource", *QUESTION_TOOLS}
+ALLOWED_REVIEW = set(QUESTION_TOOLS)
+OPENED_NAMESPACES = {"message_user"}   # namespaces checked tool by tool
 
 
 class CodexError(AgentError):
@@ -184,8 +188,22 @@ _check_lock = threading.Lock()
 
 
 def _inventory(request: dict) -> set[str]:
-    return {tool.get("name", tool.get("type")) for item in [request, *request.get("input", [])]
-            if isinstance(item, dict) for tool in item.get("tools", []) if isinstance(tool, dict)}
+    """The tools in a request Codex sent the model: each by name, and those in OPENED_NAMESPACES as
+    "namespace/tool"."""
+    found = set()
+    for item in [request, *request.get("input", [])]:
+        if not isinstance(item, dict):
+            continue
+        for tool in item.get("tools", []):
+            if not isinstance(tool, dict):
+                continue
+            name = tool.get("name", tool.get("type"))
+            if tool.get("type") == "namespace" and name in OPENED_NAMESPACES:
+                inner = [t for t in tool.get("tools", []) if isinstance(t, dict)]
+                found |= {f"{name}/{t.get('name', t.get('type'))}" for t in inner} or {name}
+            else:
+                found.add(name)
+    return found
 
 
 def _inspect_tools() -> str | None:
