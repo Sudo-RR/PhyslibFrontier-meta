@@ -826,6 +826,7 @@ function statusText(submission) {
 }
 
 async function showMine() {
+  closeDeleteAccount();
   const list = $("#mine-list");
   // What the reader upvoted, by title.
   const [votes, goals, directions, papers] = await Promise.all(
@@ -863,6 +864,45 @@ async function showMine() {
   if (!submissions.length) list.append(emptyNode("You haven't submitted anything yet."));
   await showReviewerKeys();
 }
+
+// ------------------------------------------------------------ deleting the account (Profile)
+
+function closeDeleteAccount() {
+  $("#delete-account").hidden = true;
+  $("#delete-account-open").setAttribute("aria-expanded", "false");
+  $("#delete-account-form").reset();
+  $("#delete-account-status").hidden = true;
+}
+
+$("#delete-account-open").addEventListener("click", () => {
+  const panel = $("#delete-account");
+  if (!panel.hidden) return closeDeleteAccount();
+  panel.hidden = false;
+  $("#delete-account-open").setAttribute("aria-expanded", "true");
+  panel.querySelector("input[name=confirm]").focus();
+});
+$("#delete-account-cancel").addEventListener("click", closeDeleteAccount);
+
+$("#delete-account-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const status = $("#delete-account-status");
+  const button = form.querySelector("[type=submit]");
+  button.disabled = true;
+  try {
+    const { deleted } = await api("/api/account/delete", { confirm: form.elements.confirm.value.trim() });
+    status.textContent = `Your account is deleted (${deleted.reviewer_keys} reviewer keys, ${deleted.votes} votes, `
+      + `${deleted.comments} comments, ${deleted.submissions} submissions).`;
+    status.classList.remove("key-status--bad");
+    status.hidden = false;
+    setTimeout(() => { location.href = "/"; }, 2500);
+  } catch (error) {
+    status.textContent = error.message;
+    status.classList.add("key-status--bad");
+    status.hidden = false;
+    button.disabled = false;
+  }
+});
 
 // ------------------------------------------------------------ reviewer keys (Profile)
 

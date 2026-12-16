@@ -304,6 +304,15 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
                     if not isinstance(item, str) or item not in self.votable():
                         raise ValueError("No such entry.")
                     return self.json(HTTPStatus.OK, {"item": item, "folders": votes.set_folders(item, payload.get("folders"))})
+                if path == "/api/account/delete":
+                    # Everything the Arena keeps about this person, gone; they're signed out everywhere.
+                    # (What was approved is in the repository, which this doesn't change.)
+                    if payload.get("confirm") != user.login:
+                        raise ValueError(f"Type your GitHub login, {user.login}, to confirm.")
+                    removed = {**reviewer_keys.forget(user.login), **votes.forget(user.login),
+                               **submissions.forget(user.login)}
+                    cookie = auth.logout_everywhere(user.login) if auth else None
+                    return self.json(HTTPStatus.OK, {"deleted": removed}, *([("Set-Cookie", cookie)] if cookie else []))
                 if path == "/api/reviewer-keys":
                     return self.json(HTTPStatus.OK, {"key": reviewer_keys.add(user.login, payload)})
                 if path == "/api/reviewer-keys/update":
