@@ -906,3 +906,16 @@ details[open] > .site-disclosure > .site-chevron { transform: rotate(90deg); }
 .goal-head { flex-direction: column; align-items: stretch; gap: 14px; }
 .goal-head-text { flex: none; }
 .goal-head .view-title { max-width: 30ch; }
+
+/* "Run a writer": the heading's dropdown chooses what runs it. */
+.run-writer-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35em; }
+.writer-choice select { appearance: none; -webkit-appearance: none; margin: 0; padding: .2em 1.9em .2em .6em;
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 10%, var(--background)) no-repeat right .65em center / .7em auto;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%230a72d6' stroke-width='2'/%3E%3C/svg%3E");
+  color: var(--accent); font: inherit; font-weight: 650; cursor: pointer; }
+.writer-choice select:hover, .writer-choice select:focus-visible { border-color: var(--accent); }
+.writer-panel[hidden] { display: none; }
+.run-writer .muted code, .goal-work-box code { font-family: var(--mono); font-size: .85em; }
+.side-writer-choice { display: grid; gap: 4px; margin: 0; padding-inline: 14px; font-size: .8rem; color: var(--muted); }
+.side-writer-choice select { width: 100%; min-width: 0; padding: 7px 10px; font-size: .875rem; color: var(--foreground); }

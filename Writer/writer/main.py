@@ -21,7 +21,6 @@ Options:
     --agent claude  run the agent with Claude Code on your Claude subscription (the default
                     when Claude Code is installed and signed in)
     --agent api     run it with your Anthropic API key (./Writer/setup --api)
-    --agent codex   run writing and local review with your ChatGPT subscription
     --task TASK     with work: the task to do, instead of one chosen for you
     --note TEXT     extra directions for the agent
     --no-upload     stop before uploading, leaving the change in Writer/.data/workspace
@@ -60,11 +59,11 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-import claude_code
-import codex_cli
+import agents
 import handbook
 import local_review
-from agent import Context, make_tools, run_agent, system_prompt
+from agent import Context, make_tools, system_prompt
+from agents.base import AgentError, UsageLimit
 from sandbox import DependencyError, Sandbox, check_docker
 from workspace import Workspace, allowed
 
@@ -287,10 +286,11 @@ def load_env(agent: str) -> dict[str, str]:
 
 
 def choose_agent(asked: str | None, cfg: dict) -> str:
-    """Keep automatic selection unchanged. Codex is opt-in."""
+    """Which backend runs the agent (agents/): --agent, or [agent] backend in writer.toml. "auto" is
+    Claude Code when it is signed in, otherwise your Anthropic API key."""
     agent = asked or cfg["agent"].get("backend", "auto")
     if agent == "auto":
-        status = claude_code.login_status()
+        status = agents.backend("claude").login_status()
         if status and status.get("loggedIn"):
             return "claude"
         if (SECRETS / "anthropic-api-key").is_file():
@@ -298,12 +298,37 @@ def choose_agent(asked: str | None, cfg: dict) -> str:
         if status is None:
             raise SystemExit("Install Claude Code (https://claude.com/claude-code) and sign in with "
                              "`claude auth login` to use your Claude subscription, or store an API key "
-                             "with ./Writer/setup --api.")
+                             "with ./Writer/setup --api, or choose another with --agent "
+                             "(codex, ollama, openai, opencode; see writer.toml).")
         raise SystemExit("Claude Code isn't signed in. Run `claude auth login`, or store an API key with "
                          "./Writer/setup --api.")
-    if agent not in ("claude", "api", "codex"):
-        raise SystemExit(f"Unknown agent `{agent}`: use claude, codex or api.")
+    if agent not in agents.NAMES:
+        raise SystemExit(f"Unknown agent `{agent}`: use {', '.join(agents.NAMES)}.")
+    if agent != "claude":            # Claude Code says itself what is missing when it runs
+        problem = agents.backend(agent).problem(cfg)
+        if problem:
+            raise SystemExit(problem)
     return agent
+
+
+def set_model(cfg: dict, agent: str, model: str) -> None:
+    """--model: the model for this backend, in place of writer.toml's."""
+    if agent in ("auto", "claude", "api"):
+        cfg["agent"]["model"] = model
+        cfg.setdefault("claude_code", {})["model"] = model
+    else:
+        cfg.setdefault("agents", {}).setdefault(agent, {})["model"] = model
+
+
+def choose_reviewer(agent: str, cfg: dict) -> str:
+    """Which backend answers the self-review: the same as writes the change ("auto"), unless
+    [review] backend in writer.toml names another."""
+    chosen = cfg.get("review", {}).get("backend", "auto")
+    if chosen == "auto":
+        return agent
+    if chosen not in agents.NAMES:
+        raise SystemExit(f"[review] backend `{chosen}` isn't one of auto, {', '.join(agents.NAMES)}.")
+    return chosen
 
 
 def resolve_task(tasks: dict, task_id: str, args) -> tuple[dict, str | None]:
@@ -365,8 +390,14 @@ def main() -> int:
     parser.add_argument("task")
     parser.add_argument("--task", dest="work_task", help="with work: the task to do (default: chosen for you)")
     parser.add_argument("--loop", action="store_true", help="with work: keep going until Ctrl-C")
-    parser.add_argument("--agent", choices=["claude", "codex", "api"], help="Claude Code, Codex or Anthropic API")
+    parser.add_argument("--agent", choices=list(agents.NAMES),
+                        help="who runs the agent: claude (your Claude subscription, the default), api (Anthropic "
+                             "API key), codex (your ChatGPT subscription), ollama (a local model), openai (an "
+                             "OpenAI-style API) or opencode; see writer.toml")
     parser.add_argument("--change", type=int, help="with work: revise this change, after its review")
+    parser.add_argument("--model", help="the model the agent runs on: required with ollama (a model you've pulled, "
+                                        "e.g. qwen3.5:9b), openai, and opencode (provider/model, e.g. "
+                                        "ollama/qwen3.5:9b); for claude and api it replaces [agent] model")
     parser.add_argument("--goal", help="a goal's ID (default: an open goal at random)")
     parser.add_argument("--direction", help="a direction's ID (default: one at random)")
     parser.add_argument("--paper", help="a paper's folder in Papers/, its arXiv ID (default: one at random)")
@@ -376,6 +407,8 @@ def main() -> int:
     args = parser.parse_args()
 
     cfg = load_toml(WRITER / "writer.toml")
+    if args.model:
+        set_model(cfg, args.agent or cfg["agent"].get("backend", "auto"), args.model)
     reviewer_cfg = load_toml(META / "Reviewer" / "reviewer.toml")
     tasks = load_toml(WRITER / "tasks.toml").get("writer-task", {})
 
@@ -425,8 +458,6 @@ def run_round(args, task_id: str, yes: bool, cfg: dict, reviewer_cfg: dict, task
     if task_id not in ("auto", "revise"):
         task, works_on = resolve_task(tasks, task_id, args)
     agent = choose_agent(args.agent, cfg)
-    if agent == "codex":
-        codex_cli.check_login()
     env = load_env(agent)
     # Changes the reviewers sent back come before new work.
     revision = None
@@ -479,9 +510,7 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
         task_id = pick_task(workspace, main_rev, directions, tasks)
         task, works_on = resolve_task(tasks, task_id, args)
         log(f"Chose the task `{task_id}`: {task.get('name', '')}")
-    label = {"claude": "Claude Code, on your Claude subscription", "codex": "Codex, on your ChatGPT subscription",
-             "api": "your Anthropic API key"}
-    log(f"Agent: {label[agent]}.")
+    log(f"Agent: {agents.backend(agent).label(cfg)}.")
     goal = direction = paper = None
     document = None
     votes = arena_votes(cfg) if works_on and not (args.goal or args.direction or args.paper) else {}
@@ -562,10 +591,17 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
         return message
 
     # The reviewers' AI checks, run here: the agent's `review` tool, and the last check before uploading.
+    review_backend = choose_reviewer(agent, cfg)
+    if review_backend != agent:
+        log(f"Self-review: {agents.backend(review_backend).label(cfg)}.")
+    # A model on this computer answers one question at a time: several at once would each need
+    # their own copy of its (long) context in memory.
+    parallel = cfg.get("agents", {}).get(review_backend, {}).get("review_parallel", 1) \
+        if review_backend in ("ollama", "opencode") else cfg.get("review", {}).get("parallel", 20)
     reviewer = local_review.LocalReview(
-        reviewer_cfg, agent, handbooks,
-        (SECRETS / "anthropic-api-key").read_text().strip() if agent == "api" else None, log,
-        cfg.get("review", {}).get("parallel", 20), codex_settings=cfg.get("codex", {}))
+        reviewer_cfg, review_backend, handbooks,
+        (SECRETS / "anthropic-api-key").read_text().strip() if review_backend == "api" else None, log,
+        parallel, cfg)
     # "full": the round's full review, once one has scored every page. Every later review is a
     # review-check of its points (see local_review.py); the reviewers always review afresh.
     reviews = {"rounds": 0, "passed": None, "full": None, "full_handbooks": None,
@@ -642,13 +678,7 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
         reviews["rounds"] = 0
         log(f"Starting the agent on task `{task_id}`.\n" if attempt == 1 else
             f"\nAttempt {attempt}: the agent carries on with the same change, fixing what the checks found.\n")
-        if agent in ("claude", "codex"):
-            cli = codex_cli if agent == "codex" else claude_code
-            submission = cli.run_agent(cfg, system, args.note, ctx, make_tools(ctx), document)
-        else:
-            submission = run_agent((SECRETS / "anthropic-api-key").read_text().strip(), cfg, system, args.note,
-                                   ctx, (document[0], base64.standard_b64encode(document[1]).decode())
-                                   if document else None)
+        submission = agents.backend(agent).run(cfg, system, args.note, ctx, make_tools(ctx), document)
         if submission is None:
             log("\nThe agent stopped without submitting a change. Nothing was uploaded.")
             return 1
@@ -749,16 +779,15 @@ def work(args, cfg: dict, reviewer_cfg: dict, tasks: dict, project_url: str) -> 
         while True:
             try:
                 code = run_round(args, task_id, True, cfg, reviewer_cfg, tasks, project_url)
-            except claude_code.UsageLimit as limit:
-                provider = "ChatGPT" if isinstance(limit, codex_cli.UsageLimit) else "Claude"
+            except UsageLimit as limit:
                 if not args.loop:
-                    log(f"\nYour {provider} usage limit is reached ({limit}). Try again later.")
+                    log(f"\nYour Claude usage limit is reached ({limit}). Try again later.")
                     return 75
                 wait = max(600.0, limit.resets_at - time.time() + 120) if limit.resets_at else 1800.0
                 code = None
-                log(f"\nYour {provider} usage limit is reached. Waiting until "
+                log(f"\nYour Claude usage limit is reached. Waiting until "
                     f"{time.strftime('%H:%M', time.localtime(time.time() + wait))}, then carrying on.")
-            except (claude_code.ClaudeCodeError, codex_cli.CodexError) as error:
+            except AgentError as error:
                 if not args.loop:
                     raise SystemExit(str(error)) from None
                 code, wait = 1, 600.0
@@ -815,7 +844,7 @@ def doctor(cfg: dict, asked_agent: str | None) -> int:
             report(False, f"can't reach {cfg['core']['url']} ({error})")
     else:
         report(False, "your Gerrit account", "Run ./Writer/setup (physlib-frontier asks on first use).")
-    status = claude_code.login_status()
+    status = agents.backend("claude").login_status()
     if status is None:
         log("  --   Claude Code isn't installed (needed for your Claude subscription): https://claude.com/claude-code")
     elif status.get("loggedIn"):
@@ -826,13 +855,13 @@ def doctor(cfg: dict, asked_agent: str | None) -> int:
     has_key = (SECRETS / "anthropic-api-key").is_file()
     log(f"  {'ok  ' if has_key else '--  '} {'an' if has_key else 'no'} Anthropic API key stored"
         + ("" if has_key else " (only needed with --agent api)"))
+    for name in ("codex", "ollama", "openai", "opencode"):
+        problem = agents.backend(name).problem(cfg)
+        log(f"  {'--  ' if problem else 'ok  '} --agent {name}: "
+            + (problem if problem else agents.backend(name).label(cfg)))
     try:
-        selected = choose_agent(asked_agent, cfg)
-        if selected == "codex":
-            codex_cli.check_login()
-            report(True, "Codex is signed in with ChatGPT")
-        log(f"Agent: {selected}.")
-    except (SystemExit, codex_cli.CodexError) as error:
+        log(f"Agent: {choose_agent(asked_agent, cfg)}.")
+    except SystemExit as error:
         report(False, "an agent to run", str(error))
     log("Everything's ready." if not problems else f"{problems} thing(s) to fix.")
     return 0 if not problems else 1
@@ -840,7 +869,4 @@ def doctor(cfg: dict, asked_agent: str | None) -> int:
 
 if __name__ == "__main__":
     os.umask(0o077)
-    try:
-        sys.exit(main())
-    except (codex_cli.CodexError, codex_cli.UsageLimit) as error:
-        sys.exit(str(error))
+    sys.exit(main())

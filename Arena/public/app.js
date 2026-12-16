@@ -1427,6 +1427,7 @@ for (const menu of menus) {
 document.addEventListener("click", (event) => {
   for (const menu of menus) if (!menu.contains(event.target)) menu.open = false;
   const anchor = event.target.closest("[data-anchor]");
+  if (anchor?.dataset.writerTab) showWriterTab(anchor.dataset.writerTab);
   if (anchor) setTimeout(() => document.getElementById(anchor.dataset.anchor)?.scrollIntoView({ block: "start" }), 50);
 });
 document.addEventListener("keydown", (event) => {
@@ -1444,6 +1445,22 @@ $("#goal-search").addEventListener("input", filterGoalRows);
 $("#goal-search").addEventListener("submit", (event) => event.preventDefault());
 
 // Copy buttons next to commands.
+// "Run a writer": the home page's box shows the steps for what you choose to run it with (its
+// heading is the choice), and the Goals page's panel leads there with the same choice. The
+// choice is remembered in this browser.
+const WRITER_CHOICE = "arena.writer";
+function showWriterTab(name) {
+  if (!document.querySelector(`[data-writer-panel="${name}"]`)) name = "claude";
+  $("#writer-choice").value = name;
+  $("#side-writer-choice").value = name;
+  $("#side-writer-go").dataset.writerTab = name;
+  for (const panel of document.querySelectorAll("[data-writer-panel]")) panel.hidden = panel.dataset.writerPanel !== name;
+  try { localStorage.setItem(WRITER_CHOICE, name); } catch { /* not remembered */ }
+}
+$("#writer-choice").addEventListener("change", (event) => showWriterTab(event.target.value));
+$("#side-writer-choice").addEventListener("change", (event) => showWriterTab(event.target.value));
+try { showWriterTab(localStorage.getItem(WRITER_CHOICE) || "claude"); } catch { showWriterTab("claude"); }
+
 for (const button of document.querySelectorAll("[data-copy]")) {
   button.addEventListener("click", async () => {
     const text = button.parentElement.querySelector("code").textContent;
