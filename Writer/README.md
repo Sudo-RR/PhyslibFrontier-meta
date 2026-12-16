@@ -53,7 +53,7 @@ The agent can be run by other models and providers, with `--agent` (or `[agent] 
 | `--agent` | Who runs the agent | Set up |
 | --- | --- | --- |
 | `claude` (default) | Claude Code, on your Claude subscription | `claude auth login` |
-| `api` | Claude, with your Anthropic API key | `./Writer/setup --api` |
+| `api` | Claude, with your Anthropic API key | nothing: the first `physlib-frontier work --agent api` asks for the key (or `./Writer/setup --api` from a clone) |
 | `codex` | [Codex](https://developers.openai.com/codex/), on your ChatGPT subscription | `npm install -g @openai/codex`, then `codex login` with ChatGPT |
 | `ollama` | a model in [Ollama](https://ollama.com), on this computer | `ollama pull <model>`, then `--model <model>` |
 | `openai` | any OpenAI-style chat API: OpenAI, OpenRouter, vLLM, LM Studio | `[agents.openai] base_url`, the key in `OPENAI_API_KEY`, and `--model` |

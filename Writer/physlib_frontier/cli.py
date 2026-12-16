@@ -122,6 +122,14 @@ def is_set_up() -> bool:
             and env.is_file() and "GERRIT_USER=" in env.read_text())
 
 
+def wants_api_key(args: list[str]) -> bool:
+    """Whether this run uses the api backend (--agent api), which needs your Anthropic API key."""
+    for i, arg in enumerate(args):
+        if arg == "--agent=api" or (arg == "--agent" and args[i + 1:i + 2] == ["api"]):
+            return True
+    return False
+
+
 def requirements_hash() -> str:
     path = CLONE / "Writer" / "requirements.txt"
     return hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else ""
@@ -154,9 +162,18 @@ def main() -> int:
         if command == "doctor":
             say("Not set up yet: run `physlib-frontier setup`, or just `physlib-frontier work`, which sets up first.")
             return 1
-        say("First, a one-off setup: your account on the Core server, then the sandbox.")
-        if run_setup() != 0:
+        api = wants_api_key(args)
+        say("First, a one-off setup: your account on the Core server" + (", your Anthropic API key" if api else "")
+            + ", then the sandbox.")
+        if run_setup(*(["--api"] if api else [])) != 0:
             say("Setup didn't finish. Run `physlib-frontier setup` to carry on.")
+            return 1
+        write_state(needs_refresh=False, requirements=requirements_hash())
+    elif wants_api_key(args) and not (CLONE / "Writer" / "secrets" / "anthropic-api-key").is_file():
+        # The first run with --agent api asks for the key, as the first run asks for your account.
+        say("First, your Anthropic API key, which --agent api runs on.")
+        if run_setup("--api") != 0:
+            say("Setup didn't finish. Run `physlib-frontier setup --api` to carry on.")
             return 1
         write_state(needs_refresh=False, requirements=requirements_hash())
     elif read_state().get("needs_refresh") or read_state().get("requirements") != requirements_hash():
