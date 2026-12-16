@@ -69,7 +69,7 @@ class ClaimState(unittest.TestCase):
         self.assertEqual(self.state(c, 90)["state"], "sent_back")
         self.assertFalse(self.state(c, 99)["lapsed"])
         self.assertTrue(self.state(c, 101)["lapsed"])
-        self.assertEqual(self.state(c, 90)["revisions_left"], 3)
+        self.assertEqual(self.state(c, 90)["revisions_left"], 7)
 
     def test_a_busy_writer_may_ask_for_more_time_after_a_review(self):
         asks = [message(40 + 45 * k, changelog.MORE_TIME, "", 2) for k in (1, 2, 3, 4)]
@@ -87,10 +87,10 @@ class ClaimState(unittest.TestCase):
         self.assertEqual(state["deadline"], START + 80 * 60 + HOUR)
         self.assertEqual(state["more_time_left"], 3)
 
-    def test_out_of_revisions_after_the_fourth_failed_review(self):
-        rounds = [verdict(10 * k, k + 1, "Code-Review-1") for k in range(1, 5)]
-        self.assertEqual(self.state(change([CLAIM, *rounds[:3]], 4, wip=False), 50)["state"], "sent_back")
-        self.assertEqual(self.state(change([CLAIM, *rounds], 5, wip=False), 50)["state"], "out_of_revisions")
+    def test_out_of_revisions_after_the_eighth_failed_review(self):
+        rounds = [verdict(10 * k, k + 1, "Code-Review-1") for k in range(1, 9)]
+        self.assertEqual(self.state(change([CLAIM, *rounds[:7]], 8, wip=False), 90)["state"], "sent_back")
+        self.assertEqual(self.state(change([CLAIM, *rounds], 9, wip=False), 90)["state"], "out_of_revisions")
 
     def test_approved_blocked_and_needs_person(self):
         passed = verdict(40, 2, "Code-Review+1 Security-Check+1 Verified+1")
@@ -121,14 +121,14 @@ class Closing(unittest.TestCase):
         reviewed_before = change([verdict(10, 1, "Verified-1")], wip=False)
         self.assertFalse(changelog.unclaimed_new(reviewed_before))   # such as changes 41, 63 and 70
 
-    def test_an_unclaimed_change_is_spent_once_its_4th_patch_set_is_sent_back(self):
-        rounds = [verdict(10 * k, k, "Verified-1") for k in range(1, 5)]
-        self.assertFalse(changelog.spent(change(rounds[:3], 3, wip=False), None))
-        self.assertFalse(changelog.spent(change(rounds[:3], 4, wip=False), None))   # 4th not reviewed yet
-        self.assertTrue(changelog.spent(change(rounds, 4, wip=False), None))
-        passed = [*rounds[:3], verdict(40, 4, "Code-Review+1 Security-Check+1 Verified+1")]
-        self.assertFalse(changelog.spent(change(passed, 4, wip=False), None))
-        self.assertFalse(changelog.spent(change([CLAIM, *rounds], 4, wip=False), None))   # claims: out_of_revisions
+    def test_an_unclaimed_change_is_spent_once_its_eighth_patch_set_is_sent_back(self):
+        rounds = [verdict(10 * k, k, "Verified-1") for k in range(1, 9)]
+        self.assertFalse(changelog.spent(change(rounds[:7], 7, wip=False), None))
+        self.assertFalse(changelog.spent(change(rounds[:7], 8, wip=False), None))   # eighth patch set is still in review
+        self.assertTrue(changelog.spent(change(rounds, 8, wip=False), None))
+        passed = [*rounds[:7], verdict(80, 8, "Code-Review+1 Security-Check+1 Verified+1")]
+        self.assertFalse(changelog.spent(change(passed, 8, wip=False), None))
+        self.assertFalse(changelog.spent(change([CLAIM, *rounds], 8, wip=False), None))   # claims: out_of_revisions
 
     def test_a_writer_may_come_back_to_a_change_lost_to_a_deadline(self):
         sent_back = [CLAIM, verdict(40, 2, "Verified-1")]
@@ -138,9 +138,9 @@ class Closing(unittest.TestCase):
         self.assertFalse(changelog.can_return(change([*sent_back, by_a_person], 2, wip=False, status="ABANDONED"), None))
         blocked = [CLAIM, verdict(40, 2, "Security-Check-1"), lapsed]
         self.assertFalse(changelog.can_return(change(blocked, 2, wip=False, status="ABANDONED"), None))
-        rounds = [verdict(10 * k, k + 1, "Verified-1") for k in range(1, 5)]
+        rounds = [verdict(10 * k, k + 1, "Verified-1") for k in range(1, 9)]
         spent = [CLAIM, *rounds, lapsed]
-        self.assertFalse(changelog.can_return(change(spent, 5, wip=False, status="ABANDONED"), None))
+        self.assertFalse(changelog.can_return(change(spent, 9, wip=False, status="ABANDONED"), None))
         self.assertFalse(changelog.can_return(change([*sent_back, lapsed], 2, wip=False), None))   # still open
 
 

@@ -29,7 +29,7 @@ abandon_after_days = 14
 [claims]
 hours = 1
 more_time = 3
-revisions = 3
+revisions = 7
 per_writer = 2
 
 # The votes this reviewer casts. Each label runs from -1 to +1
