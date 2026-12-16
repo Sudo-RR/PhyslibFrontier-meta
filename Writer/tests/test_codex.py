@@ -18,9 +18,9 @@ from unittest.mock import Mock, patch
 WRITER = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(WRITER / "writer"))
 
-import claude_code
-import codex_cli
 import local_review
+from agents import claude_code
+from agents import codex as codex_cli
 from agent import Context, make_tools
 from workspace import Workspace
 
@@ -41,7 +41,8 @@ class CodexTests(unittest.TestCase):
 
     def test_selection_and_secrets(self):
         cfg = {"agent": {"backend": "auto"}}
-        with patch.object(main, "SECRETS", self.root), patch.object(claude_code, "login_status") as login:
+        with patch.object(main, "SECRETS", self.root), patch.object(claude_code, "login_status") as login, \
+                patch.object(codex_cli, "problem", return_value=None):
             (self.root / "gerrit-http-password").touch()
             self.assertEqual(main.choose_agent("codex", cfg), "codex")
             self.assertEqual(main.choose_agent(None, {"agent": {"backend": "codex"}}), "codex")
@@ -59,10 +60,11 @@ class CodexTests(unittest.TestCase):
     @patch.object(codex_cli, "_catalog")
     @patch("subprocess.run")
     def test_subscription_only(self, run, catalog):
-        version = Mock(stdout="codex-cli 0.166.0")
+        # Any Codex version is accepted (its tools are checked instead); only a ChatGPT login is.
+        version = Mock(returncode=0, stdout="codex-cli 9.9.9")
         run.side_effect = [version, Mock(returncode=0, stdout="", stderr="Logged in using ChatGPT\n"),
                            version, Mock(returncode=0, stdout="Logged in using an API key", stderr=""),
-                           Mock(stdout="codex-cli unknown")]
+                           OSError("codex not found")]
         with patch.dict(os.environ, {"OPENAI_API_KEY": "x", "CODEX_API_KEY": "x", "ANTHROPIC_API_KEY": "x"}):
             codex_cli.check_login()
             self.assertFalse({"OPENAI_API_KEY", "CODEX_API_KEY", "ANTHROPIC_API_KEY"} & run.call_args.kwargs["env"].keys())
@@ -92,15 +94,17 @@ class CodexTests(unittest.TestCase):
             self.assertEqual(call("check", {}), "checks")
             call("submit", {"title": "Test", "description": "done"})
 
-        with patch.object(codex_cli, "_exec", session):
-            result = codex_cli.run_agent({}, "system", "note", self.ctx, make_tools(self.ctx))
+        with patch.object(codex_cli, "_exec", session), patch.object(codex_cli, "check_login"), \
+                patch.object(codex_cli, "verify_tools"):
+            result = codex_cli.run({}, "system", "note", self.ctx, make_tools(self.ctx))
         self.assertEqual(result["title"], "Test")
         self.ctx.sandbox.run.assert_called_once_with("lake build")
         self.assertEqual([p.name for p in self.ctx.workspace.root.iterdir()], ["ok.lean"])
 
     def test_text_cannot_submit(self):
-        with patch.object(codex_cli, "_exec", return_value='{"title":"fake"}'):
-            self.assertIsNone(codex_cli.run_agent({}, "system", "", self.ctx, make_tools(self.ctx)))
+        with patch.object(codex_cli, "_exec", return_value='{"title":"fake"}'), \
+                patch.object(codex_cli, "check_login"), patch.object(codex_cli, "verify_tools"):
+            self.assertIsNone(codex_cli.run({}, "system", "", self.ctx, make_tools(self.ctx)))
 
     def test_no_upload_round_without_anthropic_credentials(self):
         cfg = main.load_toml(WRITER / "writer.toml")
@@ -132,7 +136,8 @@ class CodexTests(unittest.TestCase):
               patch.object(main, "SECRETS", self.root),
               patch.object(main, "directions_in", return_value={}),
               patch.object(main.handbook, "for_task", return_value={"Code": {"page": "rules"}}),
-              patch.object(main, "log"), patch.object(codex_cli, "_exec", session)):
+              patch.object(main, "log"), patch.object(codex_cli, "_exec", session),
+              patch.object(codex_cli, "check_login"), patch.object(codex_cli, "verify_tools")):
             status = main._round(Mock(no_upload=True, note="test note"), "test", True, cfg, reviewer, {},
                                  "test", cfg["core"], "codex", {}, {"permissions": ["ok.lean"]}, None)
         self.assertEqual(status, 0)
@@ -154,6 +159,9 @@ class CodexTests(unittest.TestCase):
     def test_local_review(self):
         cfg = tomllib.loads((WRITER.parent / "Reviewer/reviewer.toml").read_text(encoding="utf-8"))
         reviewer = local_review.LocalReview(cfg, "codex", {"Code": {"page": "rules"}}, None, parallel=1)
+        verify = patch.object(codex_cli, "verify_tools")
+        verify.start()
+        self.addCleanup(verify.stop)
         def answer(settings, system, text, *, schema):
             if schema == local_review.ai.SECURITY_SCHEMA:
                 return '{"decision":"pass","reason":"ok"}'
@@ -165,7 +173,7 @@ class CodexTests(unittest.TestCase):
             self.assertFalse(full["passed"])
             self.assertTrue(reviewer.check("fixed", full)["passed"])
         with patch.object(codex_cli, "_exec", return_value='{"decision":"pass"}'):
-            with self.assertRaises(codex_cli.CodexError):
+            with self.assertRaises(local_review.ai.ReviewUnavailable):
                 reviewer.security("diff")
 
     @patch.object(codex_cli, "_catalog", return_value="{}")
@@ -177,6 +185,46 @@ class CodexTests(unittest.TestCase):
         run.side_effect = subprocess.TimeoutExpired("codex", 1)
         with self.assertRaises(codex_cli.CodexError):
             codex_cli._exec({}, "system", "note")
+
+    def fake_codex(self, writing_tools):
+        """A stand-in for `codex exec` that sends the stand-in model the tools it would offer."""
+        def session(settings, system, text, *, server=None, schema=None, extra=None, codex_home=None, timeout=None):
+            url = next(part for part in extra if "base_url" in part).split('base_url="')[1].split('"')[0]
+            tools = [{"name": name} for name in writing_tools] if server else [{"name": "request_user_input"}]
+            request = urllib.request.Request(url + "/responses", json.dumps({"tools": tools, "input": []}).encode(),
+                                             {"Content-Type": "application/json"})
+            with self.assertRaises(urllib.error.HTTPError):
+                urllib.request.urlopen(request, timeout=5)
+            raise codex_cli.CodexError("the stand-in model refused")
+        return session
+
+    def test_tool_check_accepts_only_writer_tools(self):
+        with patch.object(codex_cli, "_exec", self.fake_codex(["mcp__writer", "web_search", "list_mcp_resources"])):
+            self.assertIsNone(codex_cli._inspect_tools())
+        with patch.object(codex_cli, "_exec", self.fake_codex(["mcp__writer", "web_search", "shell"])):
+            self.assertIn("shell", codex_cli._inspect_tools())
+        with patch.object(codex_cli, "_exec", self.fake_codex(["web_search"])):
+            self.assertIn("no writer tools", codex_cli._inspect_tools())
+
+    def test_tool_check_runs_once_per_version(self):
+        inspected = []
+        with patch.object(codex_cli, "STATE", self.root / "state"), \
+                patch.object(codex_cli, "_checked", set()), \
+                patch.object(codex_cli, "_inspect_tools", side_effect=lambda: inspected.append(1)), \
+                patch.object(codex_cli, "_version", return_value="codex-cli 1.2.3"):
+            codex_cli.verify_tools()
+            codex_cli.verify_tools()
+            codex_cli._checked.clear()          # a new writer process: the marker is kept on disk
+            codex_cli.verify_tools()
+            self.assertEqual(len(inspected), 1)
+            with patch.object(codex_cli, "_version", return_value="codex-cli 1.2.4"):
+                codex_cli.verify_tools()        # a new version is checked again
+            self.assertEqual(len(inspected), 2)
+        with patch.object(codex_cli, "STATE", self.root / "state2"), patch.object(codex_cli, "_checked", set()), \
+                patch.object(codex_cli, "_inspect_tools", return_value="This Codex version offers shell"), \
+                patch.object(codex_cli, "_version", return_value="codex-cli 2.0"):
+            with self.assertRaises(codex_cli.CodexError):
+                codex_cli.verify_tools()
 
     @unittest.skipUnless(os.getenv("WRITER_TEST_CODEX") == "1", "requires installed Codex CLI")
     def test_actual_cli_tool_surface(self):

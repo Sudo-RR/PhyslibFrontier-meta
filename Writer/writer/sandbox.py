@@ -105,6 +105,10 @@ class Sandbox:
         return Result(code, ANSI_CODES.sub("", output.decode(errors="replace")))
 
     def _work_mounts(self, ci_input: Path | None = None) -> list[str]:
+        # The packages are mounted at /work/.lake/packages. If that folder didn't exist in the
+        # workspace, Docker on Linux would create it, and .lake with it, owned by root, and Lean
+        # couldn't write /work/.lake/config. Made here first, they are yours.
+        (self.workspace / ".lake" / "packages").mkdir(parents=True, exist_ok=True)
         mounts = [f"type=bind,src={self.workspace},dst=/work",
                   f"type=volume,src={self.deps_volume},dst=/work/.lake/packages,volume-nocopy",
                   f"type=volume,src={self.elan},dst=/elan,readonly,volume-nocopy"]
