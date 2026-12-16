@@ -14,7 +14,7 @@ PhyslibFrontier depends on Physlib directly, in `lakefile.toml`. Mathlib and the
    - For a renamed or removed lemma, look for `@[deprecated` in `.lake/packages/` to find what replaced it.
    - Deprecation warnings count: the build must have no warnings at all.
    - Fix things properly. Don't weaken a statement, and never use `sorry`, to make something compile.
-6. **Remove what has moved upstream.** For each definition and lemma in `PhyslibFrontier/`, search the new Physlib (including PhyslibAlpha) and Mathlib for the same result. If one is there now, delete PhyslibFrontier's copy and use the upstream one everywhere in `PhyslibFrontier/`. Make sure the upstream result really says the same thing, not just something with a similar name. Don't delete a declaration that is used in `Goals/`, since this task may not change those files; list it in your description instead.
+6. **Remove what has moved upstream.** For each definition and lemma in `PhyslibFrontier/`, search the new Physlib and Mathlib for the same result. If one is there now, delete PhyslibFrontier's copy and use the upstream one everywhere in `PhyslibFrontier/`. Make sure the upstream result really says the same thing, not just something with a similar name. Don't delete a declaration that is used in `Goals/`, since this task may not change those files; list it in your description instead.
 7. **Check.** Run `check` and fix everything it reports.
 
 If the latest Physlib can't be made to work, for example because something PhyslibFrontier needs was removed with no replacement, stop, and submit without changes, explaining exactly what breaks.

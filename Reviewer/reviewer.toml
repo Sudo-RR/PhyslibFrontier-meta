@@ -34,27 +34,22 @@ security_block = -1
 # source they name is allowed below. The result is reused by every change
 # with the same three files and the same command.
 [dependencies]
-# Download Mathlib's prebuilt files, then Physlib's and PhyslibAlpha's (what
-# Physlib's own `lake exe get_cache` does, from lake-cache.physlib.io: each
-# half under its own scope, which Physlib's CI publishes for its toolchain),
-# then `lake build Physlib PhyslibAlpha`, which only unpacks them. So each
-# review only builds PhyslibFrontier itself, and changes can import
-# PhyslibAlpha. If a cache is missing for this version, that library is built
-# from source instead, which takes far longer but still works.
+# Download Mathlib's prebuilt files, then Physlib's (what Physlib's own
+# `lake exe get_cache` does, from lake-cache.physlib.io, under the scope
+# Physlib's CI publishes for its toolchain), then `lake build Physlib`, which
+# only unpacks them. So each review only builds PhyslibFrontier itself. If
+# Physlib's cache is missing for this version, Physlib is built from source
+# instead, which takes far longer but still works. (PhyslibAlpha, in the same
+# repository, isn't needed: PhyslibFrontier doesn't depend on it, and CI's
+# 55-no-physlib-alpha refuses any import of it.)
 command = ["sh", "-c", '''
 set -e
 lake exe cache get
 physlib=.lake/packages/Physlib
-scopes="physlib-master/$(tr '/:' '--' < "$physlib/lean-toolchain" | tr -d '[:space:]')"
-LAKE_CONFIG="$PWD/$physlib/lake-cache.toml" lake cache get --package=Physlib --scope="$scopes/physlib" \
+scope="physlib-master/$(tr '/:' '--' < "$physlib/lean-toolchain" | tr -d '[:space:]')/physlib"
+LAKE_CONFIG="$PWD/$physlib/lake-cache.toml" lake cache get --package=Physlib --scope="$scope" \
   || echo "Physlib's prebuilt files aren't available for this version; building Physlib from source."
-# Lake keeps Physlib's revision mapping at one path whatever the scope, so it is removed before
-# PhyslibAlpha's is fetched, as Physlib's get_cache does.
-cache_dir="$(lake env printenv LAKE_CACHE_DIR || true)"
-[ -n "$cache_dir" ] && rm -rf "$cache_dir/revisions/Physlib"
-LAKE_CONFIG="$PWD/$physlib/lake-cache.toml" lake cache get --package=Physlib --scope="$scopes/alpha" \
-  || echo "PhyslibAlpha's prebuilt files aren't available for this version; building it from source."
-lake build Physlib PhyslibAlpha
+lake build Physlib
 ''']
 timeout_minutes = 180
 toolchains = ["leanprover/lean4:"]
