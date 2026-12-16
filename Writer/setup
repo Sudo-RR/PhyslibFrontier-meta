@@ -11,7 +11,7 @@
 #                                    (run by physlib-frontier after an update)
 #
 # Needs Docker (Docker Desktop on macOS and Windows), git, curl and Python 3.11 or
-# later, and Claude Code signed in to your Claude subscription (or an API key).
+# later, and Codex with ChatGPT, Claude Code with Claude, or an Anthropic API key.
 # Secrets are kept one per file in Writer/secrets/, readable only by you.
 set -euo pipefail
 umask 077
@@ -169,10 +169,13 @@ case "$status" in
   *) die "Gerrit answered with HTTP $status." ;;
 esac
 
-say "Checking Claude Code"
+say "Checking subscription clients"
+if command -v codex >/dev/null; then
+  echo "For ChatGPT, run codex login and ./Writer/write doctor --agent codex"
+fi
 if command -v claude >/dev/null; then
   if grep -q '"loggedIn": *true' <<<"$(claude auth status 2>/dev/null)"; then
-    echo "Claude Code is signed in: the agent runs on your Claude subscription."
+    echo "Claude Code is signed in and available with --agent claude."
   else
     echo "Claude Code isn't signed in. Run: claude auth login"
   fi
@@ -198,6 +201,7 @@ install_packages
 build_sandbox
 
 say "The writer is ready"
+echo "With ChatGPT:             ./Writer/write work --agent codex"
 echo "Do a useful change:       ./Writer/write work"
 echo "Keep going until Ctrl-C:  ./Writer/write work --loop"
 echo "(or physlib-frontier work --loop, if you installed it with uv)"

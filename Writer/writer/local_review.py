@@ -18,7 +18,8 @@ from Reviewer/app/ai.py, the instructions from Reviewer/Code-Review/Prompt.md
 and Reviewer/Security-Checks/Prompt.md, the handbooks from
 Reviewer/app/handbooks.py, and the model and effort from reviewer.toml. The
 calls go through Claude Code on your subscription, or through your API key
-with --agent api.
+with --agent api. With --agent codex the same schemas and rules run through
+Codex on the user's ChatGPT subscription, using the Writer's Codex model.
 """
 
 from __future__ import annotations
@@ -33,6 +34,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import claude_code
+import codex_cli
 
 REVIEWER = Path(__file__).resolve().parent.parent.parent / "Reviewer"
 _spec = importlib.util.spec_from_file_location("reviewer_ai", REVIEWER / "app" / "ai.py")
@@ -77,7 +79,8 @@ CHECK_SCHEMA = {
 
 class LocalReview:
     def __init__(self, reviewer_cfg: dict, agent: str, handbooks: dict[str, dict[str, str]], api_key: str | None,
-                 log=print, parallel: int = 20):
+                 log=print, parallel: int = 20, codex_settings: dict | None = None):
+        self.codex_settings = codex_settings or {}
         self.cfg = reviewer_cfg
         self.agent = agent
         self.handbooks = handbooks
@@ -90,6 +93,8 @@ class LocalReview:
     # ------------------------------------------------------------ one model call, with Claude Code
 
     def _ask(self, system: str, text: str, schema: dict, effort: str) -> dict:
+        if self.agent == "codex":
+            return codex_cli.review(self.codex_settings, system, text, schema)
         claude = shutil.which("claude")
         if not claude:
             raise ai.ReviewUnavailable("Claude Code isn't installed")

@@ -1,0 +1,18 @@
+# Writer progress
+
+## 2026-12-15
+
+* Audited 05f97e3 and documented the initial proposal in bdfa39e.
+* User approved implementation with narrower scope. The [revised plan](PROVIDER-PLAN.md) supersedes the broader proposal. Keep the existing sandbox and review workflow. Use Codex for both writing and local review.
+* Implemented explicit Codex selection for writing and local review with the existing ToolServer, task permissions, sandbox callbacks, checks, retries and submission path. No server or sandbox changes.
+* CLI 0.166.0 with ChatGPT initially advertised patching and delegation despite disabled shell features. Restricted the bundled model presets and pinned the tested CLI. Synthetic subscription tests then confirmed Writer MCP submission and structured review. No real project content or Gerrit requests were used in those tests.
+* Nine tests passed with WRITER_TEST_CODEX=1 on Windows, including real CLI tool inventory against a loopback model, authenticated MCP calls, denial of out-of-scope edits, mocked sandbox dispatch and a simulated no-upload round. The Windows test harness substitutes the POSIX lock module for import only.
+* Docker was unavailable. A full POSIX run against Core with real Lean CI and a real paper remains unverified. PDF extraction provides text and can lose diagrams or layout. The existing writable sandbox mount and upload-on-stall behavior remain unchanged.
+
+### Final validation of 113a30b on Ubuntu 24.04 under WSL 2
+
+* Built the Writer image with Docker Engine 29.1.3 and ran Python 3.12.3 with Codex CLI 0.166.0. All nine tests passed with `WRITER_TEST_CODEX=1`. The installed CLI sent the expected Writer MCP tool list and web search to the loopback model. No native shell, file editing or delegation tools appeared. Local review had neither Writer tools nor web access. A separate Docker check verified UID 1000, a read-only root, loopback-only networking and no provider credentials or Docker socket.
+* Ran `./Writer/write clean-up --agent codex --no-upload` with a focused note against public Frontier revision `ada268a376b484e33feb70c5f2fc5b350708e346`. Used ChatGPT login alone for AI calls. The isolated checkout used placeholder identity fields and an empty Gerrit password file to satisfy the existing setup check. The explicit task required no Gerrit authentication. No change was uploaded.
+* The first dependency transfer stalled. Retried with HTTP/1.1 and eight parallel downloads in the temporary preparation container. Docker created the workspace's `.lake` mount parent as root, preventing writes to `.lake/config`. Correcting that directory's ownership to the Writer user allowed CI to run. Neither workaround changed the repository or image.
+* The first successful run described a different simplification from its diff. Repeated the task from a clean source checkout with a precise note and fresh full review. On the first attempt the repeat replaced a three-lemma rewrite with `exact inner_re_symm _ _` in `PhyslibFrontier/QuantumMechanics/WeylSystem/IsRegular.lean`. The Lean build, all nine CI scripts, local security check and every handbook page passed. Writer confirmed the final change matched the reviewed fingerprint and exited 0. The patch passed `git diff --check` and `git apply --check`. The description matched the patch, but the preview repeated the task trailer.
+* Separately, signed-in Claude Code wrote a disposable file, submitted through MCP and passed a synthetic local security review. Anthropic API dispatch and local review routing passed with mocked clients. No paid API request, Gerrit upload, authoritative review, gVisor run or real paper task was tested.

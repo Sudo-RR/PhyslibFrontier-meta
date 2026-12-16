@@ -21,7 +21,7 @@ url = "https://arena.physlib.io/"
 
 [agent]
 # Who runs the agent: "claude" (Claude Code, on your Claude subscription),
-# "api" (your Anthropic API key, ./Writer/setup --api), or "auto": Claude Code
+# "codex" (ChatGPT subscription), "api" (Anthropic API key), or "auto": Claude Code
 # when it's installed and signed in, otherwise the API key.
 backend = "auto"
 model = "claude-opus-5-5"
@@ -35,7 +35,7 @@ output_characters = 20000       # longest command output shown to the agent (the
 # the agent reviews its own change with its `review` tool and fixes what it
 # finds, and the writer uploads only when a review of the final change
 # passes, which, as on the reviewers, means every handbook page scores 5.
-# The model and effort are the reviewers' own, from Reviewer/reviewer.toml.
+# Claude uses Reviewer/reviewer.toml. Codex uses the [codex] model for local checks.
 [review]
 max_rounds = 3                  # reviews the agent may ask for in one go, before it submits
 # The first review in a round is full: every handbook page scored, with the
@@ -65,3 +65,8 @@ cpus = 4
 memory = "8g"
 pids = 512
 command_timeout_minutes = 60
+
+[codex]
+# Leave model unset to use the Codex CLI default for writing and local review.
+max_tool_calls = 300
+timeout_minutes = 240
