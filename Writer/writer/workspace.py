@@ -151,10 +151,12 @@ class Workspace:
     # ------------------------------------------------------------ uploading
 
     def commit(self, files: list[str], message: str, name: str, email: str) -> str:
-        change_id = "I" + hashlib.sha1(uuid.uuid4().bytes).hexdigest()
+        """Commit the files, with a new Change-Id unless the message already has one (a claim's)."""
+        if not re.search(r"^Change-Id: I[0-9a-f]{40}$", message, re.MULTILINE):
+            message = f"{message.rstrip()}\n\nChange-Id: I{hashlib.sha1(uuid.uuid4().bytes).hexdigest()}"
         self.git("add", "-A", "--", *files)
         self.git("-c", f"user.name={name}", "-c", f"user.email={email}",
-                 "commit", "-q", "--no-verify", "-F", "-", stdin=f"{message.rstrip()}\n\nChange-Id: {change_id}\n")
+                 "commit", "-q", "--no-verify", "-F", "-", stdin=f"{message.rstrip()}\n")
         return self.git("rev-parse", "HEAD").strip()
 
     def amend(self, files: list[str], message: str, name: str, email: str) -> str:
@@ -164,15 +166,17 @@ class Workspace:
                  "commit", "-q", "--amend", "--no-verify", "-F", "-", stdin=message.rstrip() + "\n")
         return self.git("rev-parse", "HEAD").strip()
 
-    def push(self, url: str, user: str, password_file: Path, branch: str) -> str:
-        """Upload HEAD for review. The password reaches git through a helper, never a command line."""
+    def push(self, url: str, user: str, password_file: Path, branch: str, ready: bool = False) -> str:
+        """Upload HEAD for review (`ready`: also mark a work-in-progress change ready for review).
+        The password reaches git through a helper, never a command line."""
         askpass = self.data / "askpass.sh"
         askpass.write_text(f'#!/bin/sh\ncat "{password_file}"\n')
         askpass.chmod(0o700)
         scheme, rest = url.split("://", 1)
         authenticated = f"{scheme}://{user}@{rest}"
         result = subprocess.run(
-            ["git", *GIT_SAFETY, f"--git-dir={self.git_dir}", "push", authenticated, f"HEAD:refs/for/{branch}"],
+            ["git", *GIT_SAFETY, f"--git-dir={self.git_dir}", "push", authenticated,
+             f"HEAD:refs/for/{branch}" + ("%ready" if ready else "")],
             capture_output=True, text=True,
             env={**os.environ, "GIT_ASKPASS": str(askpass), "GIT_TERMINAL_PROMPT": "0"})
         if result.returncode != 0:

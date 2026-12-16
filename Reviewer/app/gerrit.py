@@ -49,6 +49,10 @@ class Gerrit:
         """Anonymous git URL of a project. Code on the Core server is public."""
         return self.url + urllib.parse.quote(project)
 
+    def query(self, query: str, options: tuple[str, ...] = (), limit: int = 200) -> list[dict]:
+        params = [("q", query), *(("o", option) for option in options), ("n", str(limit))]
+        return self.get("changes/?" + urllib.parse.urlencode(params)) or []
+
     def open_changes(self, project: str, branch: str) -> list[dict]:
         """Open changes that are ready for review, oldest first."""
         query = f"status:open project:{project} branch:{branch} -is:wip -is:private"
@@ -72,6 +76,10 @@ class Gerrit:
 
     def abandon(self, change: dict, message: str) -> None:
         self.post(f"changes/{self.change_id(change)}/abandon", {"message": message})
+
+    def note(self, change: dict, revision: str, tag: str, message: str) -> None:
+        """A message on the change for its log, emailing no one."""
+        self.post_review(change, revision, {"message": message, "tag": tag, "notify": "NONE"})
 
     def submit_if_ready(self, change: dict) -> bool:
         info = self.get(f"changes/{self.change_id(change)}?o=SUBMITTABLE")

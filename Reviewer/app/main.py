@@ -11,6 +11,11 @@ For each new patch set of an open change it:
    review handbooks the change's task needs, each scoring it out of 5,
 5. posts one review with its votes, and submits the change if they now allow it.
 
+On the way it notes on the change when it starts and as it passes each stage, so the change's
+log (and PhyslibArena's Activity page) shows what it is doing. It also keeps writers' claims on
+goals (changelog.py): it refuses a change for a goal another writer holds, abandons a claimed
+change whose deadline has passed, and one sent back more than `revisions` times.
+
 A goal, direction or paper comes from the repository (Goals/<id>/Goal.md,
 Directions/<id>.md, Papers/<arXiv id>/_defaults.json), as it is on the
 target branch where the change starts; the reviewer never contacts
@@ -36,6 +41,7 @@ import tomllib
 import traceback
 from pathlib import Path
 
+import changelog
 import handbooks
 from ai import AIReviewer, ReviewUnavailable, describe_change
 from gerrit import Gerrit, GerritError
@@ -198,6 +204,7 @@ class Reviewer:
         while True:
             try:
                 self.abandon_stale()
+                self.keep_claims()
                 for change in self.gerrit.open_changes(gerrit_cfg["project"], gerrit_cfg["branch"]):
                     if change["current_revision"] not in self.state.data["reviewed"]:
                         if self.state.ai_reviews_today() >= self.cfg["ai"]["max_reviews_per_day"]:
@@ -234,6 +241,58 @@ class Reviewer:
         self.state.data["abandoned_day"] = today
         self.state.save()
 
+    def open_claims(self) -> list[dict]:
+        """Every open change of the project, work in progress too, with what the claim rules need."""
+        gerrit_cfg = self.cfg["gerrit"]
+        return self.gerrit.query(f"status:open project:{gerrit_cfg['project']} branch:{gerrit_cfg['branch']}",
+                                 ("CURRENT_REVISION", "CURRENT_COMMIT", "MESSAGES", "DETAILED_ACCOUNTS"))
+
+    def keep_claims(self) -> None:
+        """Abandon claimed changes whose deadline has passed, or that have used up their revisions,
+        so their goals are free for other writers (changelog.py has the rules)."""
+        now = time.time()
+        for change in self.open_claims():
+            state = changelog.claim_state(change, self.cfg, now)
+            if state is None:
+                continue
+            goal = state["goal"] or "its goal"
+            if state["state"] == "out_of_revisions":
+                why = (f"The reviewers sent it back {state['sent_back']} times (the first review and "
+                       f"{state['sent_back'] - 1} revisions), so it is abandoned and goal `{goal}` is free again.")
+            elif state["lapsed"] and state["state"] == "working":
+                why = (f"The writer's claim on goal `{goal}` lapsed: nothing was opened for review, and no more "
+                       "time asked for, by its deadline. The goal is free for other writers.")
+            elif state["lapsed"]:
+                why = (f"The writer didn't start revising within {changelog.settings(self.cfg)['hours']:g} hour(s) "
+                       f"of the review, so the claim on goal `{goal}` lapsed and the goal is free for other writers.")
+            else:
+                continue
+            try:
+                self.gerrit.abandon(change, f"Abandoned automatically. {why}")
+                log(f"Abandoned change {change['_number']}: {state['state']}, claim on {goal} ended.")
+            except GerritError as error:
+                log(f"Couldn't abandon change {change['_number']}: {error}")
+
+    def note(self, change: dict, rev: str, tag: str, message: str) -> None:
+        """The reviewer's progress, on the change's log. Never stops a review if it can't be posted."""
+        try:
+            self.gerrit.note(change, rev, tag, message)
+        except GerritError as error:
+            log(f"Couldn't note progress on change {change['_number']}: {error}")
+
+    def _goal_problem(self, change: dict, task: dict | None, commit_message: str) -> str | None:
+        """Why a change for a goal may not be reviewed: another writer holds the goal, or None."""
+        goal = last(GOAL_LINE, commit_message)
+        if not task or task.get("works_on") != "goal" or not goal:
+            return None
+        held = changelog.holders(self.open_claims(), goal, besides=change)
+        if not held:
+            return None
+        other = held[0]
+        return (f"Goal `{goal}` is being worked on by {changelog.holder(other)} in change {other['_number']}, "
+                "opened before this one. Only one writer works on a goal at a time: work on another goal, or "
+                "wait until that change merges or is abandoned.")
+
     def review_with_retries(self, change: dict) -> None:
         rev = change["current_revision"]
         try:
@@ -256,6 +315,7 @@ class Reviewer:
         revision = change["revisions"][rev]
         patch_set = revision["_number"]
         log(f"Reviewing change {number}, patch set {patch_set}.")
+        self.note(change, rev, changelog.STARTED, f"Review started on patch set {patch_set}. Next: the security check.")
         log_dir = LOGS / f"{number}-{patch_set}"
         votes = self.cfg["votes"]
         self.repo.fetch(revision["ref"], number)
@@ -275,6 +335,8 @@ class Reviewer:
             problem = goal_problem
         if problem is None:
             problem = self._links_problem(rev, changed)
+        if problem is None:
+            problem = self._goal_problem(change, task, commit_message)
         if problem:
             self._finish(change, rev, {"Verified": votes["verified_fail"]},
                          f"CI: failed. {problem}\n\nThe change hasn't been built or reviewed further.", {})
@@ -330,6 +392,10 @@ class Reviewer:
             self._finish(change, rev, labels, "\n\n".join([*parts, f"CI: failed. {error}"]), {})
             return
         key = dependency_key(files, self.cfg["dependencies"]["command"])
+        self.note(change, rev, changelog.STAGE, "Security check passed. Next: " + (
+            "the build and the CI checks." if key in self.state.data["dependencies"] else
+            "downloading the dependencies, which are new for this version (several minutes), then the build "
+            "and the CI checks."))
         deps_volume, failed = self.sandbox.dependencies(key, files, self.state.data["dependencies"],
                                                         log_dir / "dependencies.log")
         if failed:
@@ -361,6 +427,8 @@ class Reviewer:
             return
         labels["Verified"] = votes["verified_pass"]
         parts.append(f"CI: passed ({', '.join(step.name for step in steps)}).")
+        self.note(change, rev, changelog.STAGE, f"CI passed ({', '.join(step.name for step in steps)}). "
+                                                "Next: the code review, one AI reviewer per handbook page.")
 
         # 4. Code review.
         code_review, message, comments = self._code_review(described, changed, task, "goal" if cleaned_goal else None)
@@ -602,9 +670,31 @@ class Reviewer:
             self.gerrit.post_review(change, rev, {**review, "message": f"{message}\n\n{inline}"[:MESSAGE_LIMIT]})
 
     def _finish(self, change: dict, rev: str, labels: dict, message: str, comments: dict) -> None:
+        if any(value < 0 for value in labels.values()):
+            message += self._claim_note(change, labels)
         self._post(change, rev, labels, message, comments)
         log(f"Voted on change {change['_number']}: {labels or 'no votes'}.")
         self._mark_reviewed(rev, labels)
+
+    def _claim_note(self, change: dict, labels: dict) -> str:
+        """For a claimed change sent back: what its writer may do next, and by when."""
+        try:
+            info = self.gerrit.get(f"changes/{self.gerrit.change_id(change)}?o=MESSAGES")
+        except GerritError:
+            return ""
+        if not changelog.is_claim(info):
+            return ""
+        rules = changelog.settings(self.cfg)
+        sent_back = len({v["patch_set"] for v in changelog.verdicts(info) if v["failed"]}) + 1
+        if sent_back > rules["revisions"]:
+            return (f"\n\nThis was its last revision ({rules['revisions']:g} after the first review), so it will be "
+                    "abandoned and its goal is free again.")
+        deadline = changelog.when(time.time() + rules["hours"] * 3600)
+        if labels.get("Security-Check", 0) < 0:
+            return (f"\n\nA writer doesn't revise a change the security check blocked, so the claim on its goal "
+                    f"lapses at {deadline} unless a person steps in.")
+        return (f"\n\nThe writer holding the goal has until {deadline} to start revising (revision {sent_back} of "
+                f"{rules['revisions']:g}); after that the claim lapses and the goal is free for others.")
 
     def _mark_reviewed(self, rev: str, result: object) -> None:
         self.state.data["reviewed"][rev] = {"at": datetime.datetime.now(datetime.UTC).isoformat(), "result": result}
