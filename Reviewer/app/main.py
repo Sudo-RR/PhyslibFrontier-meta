@@ -205,6 +205,7 @@ class Reviewer:
             try:
                 self.abandon_stale()
                 self.keep_claims()
+                self.submit_approved()
                 for change in self.gerrit.open_changes(gerrit_cfg["project"], gerrit_cfg["branch"]):
                     if change["current_revision"] not in self.state.data["reviewed"]:
                         if self.state.ai_reviews_today() >= self.cfg["ai"]["max_reviews_per_day"]:
@@ -240,6 +241,16 @@ class Reviewer:
                 log(f"Couldn't abandon change {change['_number']}: {error}")
         self.state.data["abandoned_day"] = today
         self.state.save()
+
+    def submit_approved(self) -> None:
+        """Submit every change whose votes allow it but that hasn't merged: the reviewer submits a change
+        when it votes, but Gerrit may not have been ready to merge it then."""
+        if not self.cfg["gerrit"]["submit"]:
+            return
+        gerrit_cfg = self.cfg["gerrit"]
+        for change in self.gerrit.query(f"status:open project:{gerrit_cfg['project']} branch:{gerrit_cfg['branch']} "
+                                        "is:submittable -is:wip", ("CURRENT_REVISION",)):
+            self._submit(change)
 
     def open_claims(self) -> list[dict]:
         """Every open change of the project, work in progress too, with what the claim rules need."""
@@ -448,7 +459,12 @@ class Reviewer:
             if self.gerrit.submit_if_ready(change):
                 log(f"Submitted change {change['_number']}.")
         except GerritError as error:
-            log(f"Couldn't submit change {change['_number']}: {error}")
+            # Said once per patch set: submit_approved tries again every poll.
+            failed = self.state.data.setdefault("submit_failed", [])
+            if change.get("current_revision") not in failed:
+                log(f"Couldn't submit change {change['_number']}: {error}")
+                failed[:] = [*failed[-200:], change.get("current_revision")]
+                self.state.save()
 
     def _goal_text(self, rev: str, commit_message: str, goal: str | None = None) -> str | None:
         """The goal a change names (or `goal`, the one whose evidence it cleans up), read from the

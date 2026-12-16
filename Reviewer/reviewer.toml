@@ -22,12 +22,15 @@ abandon_after_days = 14
 # on that goal while it is open. The reviewer abandons a claimed change, which
 # frees its goal, when the writer hasn't opened it for review within `hours`
 # (it may ask for `more_time` more, `hours` each), hasn't started revising
-# within `hours` of a review that sent it back, or after `revisions`
-# revisions that still didn't pass. The writers and PhyslibArena read these.
+# within `hours` of a review that sent it back (again with up to `more_time`
+# more, when it is busy with another change), or after `revisions` revisions
+# that still didn't pass. A writer holds at most `per_writer` goals at once.
+# The writers and PhyslibArena read these.
 [claims]
 hours = 1
 more_time = 3
 revisions = 3
+per_writer = 2
 
 # The votes this reviewer casts. Each label runs from -1 to +1
 # (Core/project.config). A change merges only when every label has a +1

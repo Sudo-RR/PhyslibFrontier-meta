@@ -1,7 +1,8 @@
 """Write a change to PhyslibFrontier with an AI agent, on your own computer.
 
-    ./Writer/write work                    choose a useful task, do it, check it and upload it
-    ./Writer/write work --loop             keep doing that, one change after another, until Ctrl-C
+    ./Writer/write work                    choose a useful task, do it, check it, upload it, and see it
+                                           through review (revising it) until it merges or is abandoned
+    ./Writer/write work --loop             keep making changes until Ctrl-C, revising each sent back
     ./Writer/write work --task revise      improve a change the reviewers didn't accept, using their feedback
     ./Writer/write work --change N         revise change N
     ./Writer/write doctor                  check that everything the writer needs is in place
@@ -34,9 +35,13 @@ A goal is worked on by one writer at a time. Before starting on one, the writer
 claims it on the Core server, with a work-in-progress change that the real work
 later replaces; while it is open no other writer takes that goal. The claim
 lasts an hour, and the writer asks for more time (up to three times) while the
-agent works. If the reviewers send the change back, its writer has an hour to
-start revising it (with --loop it waits for the review and revises straight
-away); after three revisions that don't pass, it is abandoned. The rules are in
+agent works. With --loop, while the change is in review the writer goes on with
+other work, other goals included (at most two at once); without --loop, `work`
+looks after its one change, revising it after each review until it merges or is
+abandoned. If the reviewers send it back, its
+writer has an hour to start revising it, and asks for more time while it
+finishes what it is doing; a sent-back change comes before new work. After
+three revisions that don't pass, it is abandoned. The rules are in
 Reviewer/app/changelog.py.
 
 Goals, directions and papers come only from the repository: Goals/<id>/Goal.md,
@@ -279,25 +284,45 @@ def claim_goal(cfg: dict, env: dict, reviewer_cfg: dict, goal_id: str, title: st
     return claim
 
 
-def wait_for_review(cfg: dict, env: dict, reviewer_cfg: dict, number: int, hours: float = 8) -> None:
-    """Wait until the reviewers have voted on a claimed change (or it closes), at most `hours`."""
-    core = cfg["core"]
-    log(f"\nWaiting for the reviewers on change {number}. The goal stays yours while it's in review; if they "
-        "send it back, the writer revises it straight away. Press Ctrl-C to stop.")
-    until = time.time() + hours * 3600
-    while time.time() < until:
-        time.sleep(60)
-        try:
-            change = gerrit_get(cfg, env, f"changes/{urllib.parse.quote(core['project'], safe='')}~{number}"
-                                          f"?{CHANGE_OPTIONS}")
-        except (OSError, ValueError):
-            continue
-        state = changelog.claim_state(change, reviewer_cfg, time.time())
-        if state is None or state["state"] != "in_review":
-            log(f"Change {number}: " + {"closed": "merged or closed.", "approved": "approved, merging.",
-                                        "sent_back": "sent back; revising it."}.get(state and state["state"],
-                                                                                    "reviewed."))
-            return
+class Watcher:
+    """While a round runs: asks for more time on your claimed changes the reviewers sent back, so their
+    goals stay yours until the writer is free to revise them (your sent-back changes come first in
+    every round). Checks every minute; asks when less than a quarter of an hour is left."""
+
+    def __init__(self, cfg: dict, env: dict, reviewer_cfg: dict, busy_with):
+        self.cfg, self.env, self.reviewer_cfg, self.busy_with = cfg, env, reviewer_cfg, busy_with
+        self._stop = threading.Event()
+
+    def start(self) -> "Watcher":
+        threading.Thread(target=self._run, daemon=True).start()
+        return self
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    def _run(self) -> None:
+        core = self.cfg["core"]
+        query = urllib.parse.quote(f"status:open owner:self -is:wip project:{core['project']} branch:{core['branch']}")
+        while not self._stop.wait(60):
+            try:
+                mine = gerrit_get(self.cfg, self.env, f"changes/?n=50&{CHANGE_OPTIONS}&q={query}") or []
+            except (OSError, ValueError):
+                continue
+            for change in mine:
+                state = changelog.claim_state(change, self.reviewer_cfg, time.time())
+                if not state or state["state"] != "sent_back" or state["lapsed"] or not state["more_time_left"] \
+                        or change["_number"] == self.busy_with() or state["deadline"] - time.time() > 900:
+                    continue
+                number, times = state["more_time_used"] + 1, state["more_time_used"] + state["more_time_left"]
+                try:
+                    gerrit_request(self.cfg, self.env, f"changes/{change['id']}/revisions/current/review",
+                                   {"message": f"Need more time on goal {state['goal']} ({number} of {times}): the "
+                                               "writer is finishing another change first, then revises this one.",
+                                    "tag": changelog.MORE_TIME, "notify": "NONE"})
+                    log(f"  (Asked for more time on change {change['_number']}, sent back while the writer is busy: "
+                        f"{number} of {times}.)")
+                except (OSError, ValueError) as error:
+                    log(f"  (Couldn't ask for more time on change {change['_number']}: {error})")
 
 
 def find_revision(cfg: dict, env: dict, tasks: dict, number: int | None = None) -> dict | None:
@@ -530,10 +555,10 @@ AUTO_TASKS = {"goal": 4, "paper": 2, "direction": 2, "clean-up": 1, "attribution
 
 
 def pick_task(workspace: Workspace, rev: str, directions: dict, tasks: dict, taken: set[str],
-              holding: bool) -> str:
-    """A task chosen at random; a goal only if one is open and unclaimed, and you hold no other."""
+              full: bool) -> str:
+    """A task chosen at random; a goal only if one is open and unclaimed, and you may claim another."""
     weights = dict(AUTO_TASKS)
-    if holding or not any(not solved and goal_id not in taken
+    if full or not any(not solved and goal_id not in taken
                           for goal_id, (_, solved) in goals_in(workspace, rev).items()):
         weights.pop("goal")
     if not papers_in(workspace, rev):
@@ -653,19 +678,21 @@ def run_round(args, task_id: str, yes: bool, cfg: dict, reviewer_cfg: dict, task
     except BlockingIOError:
         raise SystemExit("Another ./Writer/write is already running.") from None
     held: dict = {}
+    # Keep your other sent-back claims alive while this round runs (not when trying things out).
+    watcher = None if getattr(args, "no_upload", False) else Watcher(
+        cfg, env, reviewer_cfg, lambda: held["claim"].number if held.get("claim") else None).start()
     try:
         return _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agent, env,
                       *((task, works_on) if task_id != "auto" else (None, None)), revision, held)
     finally:
+        if watcher:
+            watcher.stop()
         claim = held.get("claim")
         if claim:
             claim.stop()
             if claim.new and not claim.uploaded:
                 claim.release("the writer stopped before opening a change for review.")
         lock.close()
-
-
-LAST_UPLOAD: dict = {}   # the claimed change this run last uploaded, for work --loop to wait on
 
 
 def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agent, env, task, works_on,
@@ -698,12 +725,13 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
         for change in sorted(now_open, key=lambda c: (c.get("created", ""), c.get("_number", 0)), reverse=True):
             if changelog.goal_of(change):
                 taken[changelog.goal_of(change)] = change
-        mine = next((c for c in now_open if changelog.is_claim(c) and changelog.goal_of(c)
-                     and (c.get("owner") or {}).get("_account_id") == me), None)
+        mine = [c for c in now_open if changelog.is_claim(c) and changelog.goal_of(c)
+                and (c.get("owner") or {}).get("_account_id") == me]
     else:
-        taken, mine = {}, None
+        taken, mine = {}, []
+    full = len(mine) >= int(changelog.settings(reviewer_cfg)["per_writer"])
     if task_id == "auto":
-        task_id = pick_task(workspace, main_rev, directions, tasks, set(taken), mine is not None)
+        task_id = pick_task(workspace, main_rev, directions, tasks, set(taken), full)
         task, works_on = resolve_task(tasks, task_id, args)
         log(f"Chose the task `{task_id}`: {task.get('name', '')}")
     log(f"Agent: {agents.backend(agent).label(cfg)}.")
@@ -716,9 +744,10 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
             other = taken[args.goal]
             raise SystemExit(f"Goal `{args.goal}` is being worked on by {changelog.holder(other)} in change "
                              f"{other['_number']}: one writer works on a goal at a time.")
-        if mine is not None and not revision:
-            raise SystemExit(f"You already hold goal `{changelog.goal_of(mine)}` (change {mine['_number']}). "
-                             "A writer works on one goal at a time: `work` revises it if it's sent back.")
+        if full and not revision:
+            raise SystemExit(f"You already hold {len(mine)} goals ("
+                             + ", ".join(f"`{changelog.goal_of(c)}` in change {c['_number']}" for c in mine)
+                             + "), as many as a writer may at once. `work` revises them if they're sent back.")
         free = [g for g, (_, solved) in found.items() if not solved and g not in taken]
         while True:
             goal_id = args.goal or choose(free, "open, unclaimed goal", "goal", votes)
@@ -984,16 +1013,14 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
     if claim:
         claim.uploaded = True
         claim.stop()
-        LAST_UPLOAD["claim"] = claim.number
+    found = re.search(r"/\+/(\d+)", output)
+    UPLOADED["number"] = claim.number if claim else revision["_number"] if revision else \
+        int(found.group(1)) if found else None
     log("\nUploaded for review." if not revision else
         f"\nUploaded as a new patch set of change {revision['_number']}, for review.")
     for line in output.splitlines():
         if "http" in line:
             log(line.removeprefix("remote:").strip())
-    if claim and not getattr(args, "loop", False):
-        log(f"\nGoal `{claim.goal}` stays yours while change {claim.number} is in review. If the reviewers send "
-            f"it back, run `physlib-frontier work` within {float(claim.rules['hours']):g} hour(s) of their review "
-            "to revise it, or the claim lapses and the change is abandoned.")
     return 0
 
 
@@ -1006,8 +1033,71 @@ def relaunch() -> None:
         os.execv(launcher, [launcher, *sys.argv[1:]])
 
 
+UPLOADED: dict = {}   # the change the last round uploaded, which `work` without --loop looks after
+
+
+def wait_for_verdict(cfg: dict, env: dict, number: int) -> dict:
+    """The change once the reviewers have voted on its latest patch set, or once it has closed."""
+    core = cfg["core"]
+    path = f"changes/{urllib.parse.quote(core['project'], safe='')}~{number}?{CHANGE_OPTIONS}"
+    while True:
+        try:
+            change = gerrit_get(cfg, env, path)
+            patch_set = changelog.current_patch_set(change)
+            if change.get("status") != "NEW" or \
+                    any(v["patch_set"] == patch_set for v in changelog.verdicts(change)):
+                return change
+        except (OSError, ValueError):
+            pass
+        time.sleep(60)
+
+
+def look_after(args, cfg: dict, reviewer_cfg: dict, tasks: dict, project_url: str, number: int) -> int:
+    """`work` without --loop: after uploading, see the change through. Wait for each review, revise it
+    when it's sent back, until it merges or is abandoned (or needs a person)."""
+    core = cfg["core"]
+    url = f"{core['url'].rstrip('/')}/c/{core['project']}/+/{number}"
+    while True:
+        log(f"\nWaiting for the reviewers on change {number} ({url}). Press Ctrl-C to stop; the change stays "
+            "open, and `physlib-frontier work --change N` carries on with it.")
+        change = wait_for_verdict(cfg, read_settings(), number)
+        if change.get("status") == "MERGED":
+            log(f"Change {number} is merged.")
+            return 0
+        if change.get("status") == "ABANDONED":
+            log(f"Change {number} was abandoned.")
+            return 1
+        latest = [v for v in changelog.verdicts(change) if v["patch_set"] == changelog.current_patch_set(change)][-1]
+        if latest["passed"]:
+            log(f"Change {number} passed review; waiting for it to merge.")
+            while change.get("status") == "NEW":
+                time.sleep(60)
+                try:
+                    change = gerrit_get(cfg, read_settings(), f"changes/{urllib.parse.quote(core['project'], safe='')}"
+                                                              f"~{number}?{CHANGE_OPTIONS}")
+                except (OSError, ValueError):
+                    pass
+            log(f"Change {number} is {'merged' if change['status'] == 'MERGED' else change['status'].lower()}.")
+            return 0 if change["status"] == "MERGED" else 1
+        if latest["blocked"] or not latest["failed"]:
+            log(f"Change {number} needs a person to look at it (the reviewer "
+                + ("blocked it at the security check)." if latest["blocked"] else "couldn't vote on it)."))
+            return 1
+        log(f"The reviewers sent change {number} back; revising it.")
+        revise = copy.copy(args)
+        revise.change = number
+        try:
+            code = run_round(revise, "auto", True, cfg, reviewer_cfg, tasks, project_url)
+        except SystemExit as stop:   # for example, out of revisions
+            log(str(stop))
+            return 1
+        if code != 0:
+            return code
+
+
 def work(args, cfg: dict, reviewer_cfg: dict, tasks: dict, project_url: str) -> int:
-    """Choose a useful task, make the change, check it and upload it; with --loop, keep going."""
+    """Choose a useful task, make the change, check it and upload it. Without --loop, then look after
+    that change until it merges or is abandoned; with --loop, go on to the next task meanwhile."""
     task_id = args.work_task or "auto"
     if task_id != "auto":
         resolve_task(tasks, task_id, args)
@@ -1029,9 +1119,9 @@ def work(args, cfg: dict, reviewer_cfg: dict, tasks: dict, project_url: str) -> 
                 code, wait = 1, 600.0
                 log(f"\n{error}")
             if not args.loop:
+                if code == 0 and UPLOADED.get("number") and not args.no_upload:
+                    return look_after(args, cfg, reviewer_cfg, tasks, project_url, UPLOADED["number"])
                 return code
-            if code == 0 and LAST_UPLOAD.get("claim"):
-                wait_for_review(cfg, read_settings(), reviewer_cfg, LAST_UPLOAD.pop("claim"))
             if code is not None:
                 wait = 60.0 if code == 0 else 300.0
             log(f"\nNext round in {max(1, round(wait / 60))} minute(s). Press Ctrl-C to stop.")

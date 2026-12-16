@@ -70,6 +70,15 @@ class ClaimState(unittest.TestCase):
         self.assertTrue(self.state(c, 101)["lapsed"])
         self.assertEqual(self.state(c, 90)["revisions_left"], 3)
 
+    def test_a_busy_writer_may_ask_for_more_time_after_a_review(self):
+        asks = [message(40 + 45 * k, changelog.MORE_TIME, "", 2) for k in (1, 2, 3, 4)]
+        before = message(30, changelog.MORE_TIME)   # asked while writing: doesn't count here
+        state = self.state(change([CLAIM, before, verdict(40, 2, "Verified-1"), *asks], 2, wip=False), 200)
+        self.assertEqual(state["state"], "sent_back")
+        self.assertEqual((state["more_time_used"], state["more_time_left"]), (3, 0))
+        self.assertEqual(state["deadline"], START + (40 + 135) * 60 + HOUR)
+        self.assertFalse(state["lapsed"])
+
     def test_working_again_restarts_the_clock(self):
         c = change([CLAIM, verdict(40, 2, "Verified-1"), message(80, changelog.WORKING_AGAIN, "", 2)], 2)
         state = self.state(c, 130)

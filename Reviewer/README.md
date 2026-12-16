@@ -89,14 +89,14 @@ Every `poll_seconds`, the reviewer asks Gerrit for open changes on `main` that a
    | Security-Check | +1, passed | −1, no reason given, and the review stops |
 
    Any −1, from any reviewer server, blocks the change until a new patch set is uploaded. The vote values are set in `reviewer.toml`. If the AI declines to review, or the change is too large for it, that label gets no vote, and the message says a person needs to look.
-5. **Submit.** If the votes now allow the change to merge, the reviewer submits it.
+5. **Submit.** If the votes now allow the change to merge, the reviewer submits it. It also checks every poll for approved changes that haven't merged (Gerrit may not have been ready when it voted) and submits them.
 
 **Progress on the change's log.** As it goes, the reviewer notes on the change where it is, as messages that email no one: when it starts on a patch set, when the security check passes (saying whether the dependencies need downloading), and when CI passes, then its verdict. PhyslibArena's Activity page shows them live. The rules for reading this log are in [`app/changelog.py`](app/changelog.py), which the writers and the Arena load too.
 
 **Claims on goals.** One writer works on a goal at a time. A writer claims a goal before starting on it by opening a work-in-progress change for it (which the reviewer doesn't review); the real work later replaces it as a new patch set, marked ready for review. The reviewer keeps the claims, with the `[claims]` settings in `reviewer.toml`:
 
 - It refuses a change for a goal (Verified −1) while someone else has an older open change for that goal, claimed or not.
-- It abandons a claimed change, freeing its goal, when the writer hasn't opened it for review within `hours` (1) of claiming it or of starting to revise it, plus `hours` for each request for more time (at most `more_time`, 3); when the writer hasn't started revising within `hours` of a review that sent it back; and when it has been sent back after `revisions` (3) revisions.
+- It abandons a claimed change, freeing its goal, when the writer hasn't opened it for review within `hours` (1) of claiming it or of starting to revise it, plus `hours` for each request for more time (at most `more_time`, 3); when the writer hasn't started revising within `hours` of a review that sent it back (again plus `hours` for each request for more time, which a writer busy with another change makes); and when it has been sent back after `revisions` (3) revisions. A writer holds at most `per_writer` (2) goals at once.
 - A verdict that sends a claimed change back says until when its writer may start revising.
 
 Changes opened without a claim (by hand, or before claims existed) aren't held to these deadlines.
