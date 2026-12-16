@@ -1,7 +1,7 @@
 """Uses one API key, in a short-lived process of its own: the only place a key is ever in plain text.
 
-The reviewer's main process never holds an API key: not a reviewer key people add on PhyslibArena
-(reviewer_keys.py), not the server's own key, and not this server's private encryption key. For
+The reviewer runs only on reviewer keys, the API keys people add on PhyslibArena (reviewer_keys.py);
+it has no key of its own. Its main process never holds one, nor this server's private encryption key. For
 each use, such as checking a key or running one stage of a review, it starts this file as a fresh
 process (a new program, not a copy of the reviewer's memory) and passes it, on stdin, the key's
 ciphertext, what to do, and what that needs. This process:
@@ -9,7 +9,7 @@ ciphertext, what to do, and what that needs. This process:
 1. hardens itself before it reads anything secret: no core dumps (RLIMIT_CORE 0), no other process
    may read its memory or attach to it (PR_SET_DUMPABLE 0), and all its memory locked into RAM so
    none of it can be written to swap (mlockall). For a reviewer key it refuses to go on if any of
-   these fails; the reviewer then uses its own key instead, if allowed;
+   these fails, and the reviewer turns reviewer keys off (and waits) until that is fixed;
 2. reads this server's private key, decrypts the one key it was given (keys are encrypted in the
    browser: Arena/public/reviewer-key-encrypt.js has the format), and checks it still works with a
    free call (counting tokens);
@@ -34,7 +34,6 @@ import sys
 from pathlib import Path
 
 PRIVATE_KEY = Path(os.environ.get("REVIEWER_KEY_PRIVATE", "/data/reviewer-keys/private-key"))
-OWN_KEY = Path("/run/secrets/anthropic-api-key")
 VERSION = 1
 X25519_LENGTH, MLKEM_CIPHERTEXT_LENGTH, NONCE_LENGTH = 32, 1088, 12
 XWING_LABEL = b"\\.//^\\"
@@ -153,15 +152,12 @@ def run(request: dict) -> dict:
     {"refused": why} (this process couldn't protect the key) or {"error": what}."""
     key = request["key"]
     problems = harden()
-    if problems and key["kind"] == "reviewer-key":
+    if problems:
         return {"refused": "; ".join(problems)}
-    if key["kind"] == "own":
-        api_key = OWN_KEY.read_text().strip()
-    else:
-        try:
-            api_key = decrypt(key["ciphertext"], key["id"], key["owner"], key["scope"])
-        except (ValueError, OSError) as error:
-            return {"key_problem": ["unreadable", f"This reviewer couldn't decrypt the key ({error}); add it again."]}
+    try:
+        api_key = decrypt(key["ciphertext"], key["id"], key["owner"], key["scope"])
+    except (ValueError, OSError, KeyError) as error:
+        return {"key_problem": ["unreadable", f"This reviewer couldn't decrypt the key ({error}); add it again."]}
     import threading
     threading.stack_size(THREAD_STACK)   # the code review's threads, in locked memory
     import anthropic
@@ -170,10 +166,9 @@ def run(request: dict) -> dict:
     reviewer = AIReviewer(api_key, cfg)
     del api_key
     try:
-        if key["kind"] == "reviewer-key" or request["op"] == "check":
-            # A free call first: is the key still good?
-            reviewer.client.messages.count_tokens(model=cfg["ai"]["model"],
-                                                  messages=[{"role": "user", "content": "PhyslibFrontier key check"}])
+        # A free call first: is the key still good?
+        reviewer.client.messages.count_tokens(model=cfg["ai"]["model"],
+                                              messages=[{"role": "user", "content": "PhyslibFrontier key check"}])
         args = request.get("args") or {}
         if request["op"] == "check":
             return {"result": True}

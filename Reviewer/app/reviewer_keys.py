@@ -8,7 +8,8 @@ only ciphertext it can't read.
 
 For each review, this server asks the Arena for one key it may use on the change (the change's
 author's own key first, else one at random from those open to anyone, within each key's daily
-limit). The Arena answers with that key's ciphertext. This process, the reviewer's main one, never
+limit). The Arena answers with that key's ciphertext. The reviewer has no API key of its own: with no
+reviewer key for a change, the change waits. This process, the reviewer's main one, never
 decrypts it: each stage of the review runs in a short-lived process of its own (keyholder.py),
 which locks its memory, decrypts the one key, checks it works, makes the calls and exits. Then
 this server tells the Arena how it went (working, refused by Anthropic, out of credit...), which the
@@ -158,12 +159,10 @@ class ReviewerKeys:
         return {**{k: v for k, v in os.environ.items() if k in keep}, "MALLOC_ARENA_MAX": "2",
                 "PYTHONDONTWRITEBYTECODE": "1"}
 
-    def run(self, lease: Lease | None, op: str, args: dict | None = None):
-        """One use of a key in its own process (keyholder.py): `lease`, or the server's own key when None.
-        Returns the result; raises KeyProblem, KeyRefused, ReviewUnavailable or RuntimeError."""
-        key = {"kind": "own"} if lease is None else {
-            "kind": "reviewer-key", "id": lease.id, "owner": lease.owner, "scope": lease.scope,
-            "ciphertext": lease.ciphertext}
+    def run(self, lease: Lease, op: str, args: dict | None = None):
+        """One use of a reviewer key in its own process (keyholder.py). Returns the result; raises
+        KeyProblem, KeyRefused, ReviewUnavailable or RuntimeError."""
+        key = {"id": lease.id, "owner": lease.owner, "scope": lease.scope, "ciphertext": lease.ciphertext}
         request = json.dumps({"key": key, "op": op, "args": args or {}, "cfg": self.cfg})
         result = subprocess.run([sys.executable, str(KEYHOLDER)], input=request, capture_output=True, text=True,
                                 timeout=self.cfg.get("ai", {}).get("key_process_timeout", 3600), env=self._child_env(),
@@ -192,19 +191,14 @@ SWITCHES = 4   # keys tried for one call before the review waits
 
 class KeyedAI:
     """The AI reviewer as one review sees it (ai.AIReviewer's methods), each call made in the key
-    process. It starts on `lease` (a reviewer key) or, when None, the server's own key. If a reviewer
-    key fails for a reason that is the key's (refused by Anthropic, out of credit, rate limited), it
-    reports that to the Arena, takes another key and makes the same call again, so the review's earlier
-    stages aren't lost. `own_key_allowed` says whether the server's own key may be used now, and
-    `count_own` counts a review on it against [ai] max_reviews_per_day."""
+    process on a reviewer key, starting with `lease`. If a key fails for a reason that is the key's
+    (refused by Anthropic, out of credit, rate limited), it reports that to the Arena, takes another
+    key and makes the same call again, so the review's earlier stages aren't lost. With no key left,
+    the review waits (NoKey): the reviewer has no key of its own to fall back on."""
 
-    def __init__(self, keys: ReviewerKeys, change: int, owner: str, lease: Lease | None, own_key_allowed,
-                 count_own, log):
-        self.keys, self.change, self.owner, self.lease = keys, change, owner, lease
-        self.own_key_allowed, self.count_own, self.log = own_key_allowed, count_own, log
+    def __init__(self, keys: ReviewerKeys, change: int, owner: str, lease: Lease, log):
+        self.keys, self.change, self.owner, self.lease, self.log = keys, change, owner, lease, log
         self.calls = 0          # calls made on the current key
-        if lease is None:
-            count_own()
 
     def _call(self, op: str, args: dict):
         for _ in range(SWITCHES):
@@ -213,26 +207,22 @@ class KeyedAI:
                 self.calls += 1
                 return result
             except KeyProblem as problem:
-                if self.lease is None:
-                    raise RuntimeError(f"the server's own API key failed: {problem.message}") from None
                 self.log(f"Reviewer keys: key {self.lease.id[:8]}… {problem.state}: {problem.message}")
                 self.keys.report(self.lease, problem.state, problem.message, used=self.calls > 0)
                 self._switch()
             except KeyRefused as why:
                 self.log(f"Reviewer keys: off. The key process can't keep a decrypted key safe on this server ({why}).")
                 self.keys.enabled = False
-                if self.lease is not None:
-                    self.keys.report(self.lease, "", used=self.calls > 0)
-                self._switch()
+                self.keys.report(self.lease, "", used=self.calls > 0)
+                self.lease = None
+                raise NoKey("reviewer keys are off on this server until the key process can protect keys") from None
         raise NoKey(f"{SWITCHES} keys failed in a row")
 
     def _switch(self) -> None:
         self.calls = 0
         self.lease = self.keys.lease(self.change, self.owner)
         if self.lease is None:
-            if not self.own_key_allowed():
-                raise NoKey("no reviewer key, and the server's own key isn't allowed or has no reviews left today")
-            self.count_own()
+            raise NoKey("no other reviewer key the Arena may give for it")
 
     def finish(self) -> None:
         """After the review: tell the Arena the key worked, or give back the review if it wasn't used."""

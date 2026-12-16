@@ -1,4 +1,4 @@
-"""Reviewer keys on the reviewer: decrypting in the key process (app/keyholder.py) and switching keys
+"""Reviewer keys on the reviewer (it has no API key of its own): decrypting in the key process (app/keyholder.py) and switching keys
 during a review (app/reviewer_keys.py).
 
 Needs the reviewer's packages (app/requirements.txt); skipped without them. The browser's side
@@ -89,7 +89,7 @@ class KeyProcess(unittest.TestCase):
         self.assertEqual(keyholder.decrypt(result.stdout.strip(), KEY_ID, "alice", "anyone", self.private), API_KEY)
 
     def request(self, op="security", scope="own"):
-        return {"key": {"kind": "reviewer-key", "id": KEY_ID, "owner": "alice", "scope": scope,
+        return {"key": {"id": KEY_ID, "owner": "alice", "scope": scope,
                         "ciphertext": encrypt(self.public, API_KEY, KEY_ID, "alice", scope)},
                 "op": op, "args": {"prompt": "p", "change": "c"}, "cfg": {"ai": {"model": "m"}}}
 
@@ -142,15 +142,12 @@ class SwitchingKeys(unittest.TestCase):
                 test.reports.append((lease.id, state, used))
 
             def run(self, lease, op, args):
-                return test.behaviour[lease.id if lease else "own"]()
+                return test.behaviour[lease.id]()
 
         self.keys = FakeKeys()
-        self.own_counted = 0
 
-    def ai(self, lease, own_allowed=True):
-        def count():
-            self.own_counted += 1
-        return reviewer_keys.KeyedAI(self.keys, 7, "alice", lease, lambda: own_allowed, count, self.log.append)
+    def ai(self, lease):
+        return reviewer_keys.KeyedAI(self.keys, 7, "alice", lease, self.log.append)
 
     @staticmethod
     def lease(name):
@@ -166,14 +163,13 @@ class SwitchingKeys(unittest.TestCase):
         ai.finish()
         self.assertEqual(self.reports, [("a", "invalid", False), ("b", "working", True)])
 
-    def test_falls_back_to_the_servers_own_key_or_waits(self):
+    def test_with_no_other_key_the_review_waits(self):
         def out():
             raise reviewer_keys.KeyProblem("out_of_credit", "no credit")
-        self.behaviour = {"a": out, "own": lambda: {"verdict": "pass"}}
-        self.assertEqual(self.ai(self.lease("a")).security_review("p", "c"), {"verdict": "pass"})
-        self.assertEqual(self.own_counted, 1)
-        with self.assertRaises(reviewer_keys.NoKey):
-            self.ai(self.lease("a"), own_allowed=False).security_review("p", "c")
+        self.behaviour = {"a": out}
+        with self.assertRaises(reviewer_keys.NoKey):   # there is no server key to fall back on
+            self.ai(self.lease("a")).security_review("p", "c")
+        self.assertEqual(self.reports, [("a", "out_of_credit", False)])
 
     def test_an_unused_key_is_given_back(self):
         ai = self.ai(self.lease("a"))
@@ -183,9 +179,14 @@ class SwitchingKeys(unittest.TestCase):
     def test_a_key_process_that_cannot_protect_keys_turns_reviewer_keys_off(self):
         def refuse():
             raise reviewer_keys.KeyRefused("mlockall: not allowed")
-        self.behaviour = {"a": refuse, "own": lambda: {"verdict": "pass"}}
-        self.assertEqual(self.ai(self.lease("a")).security_review("p", "c"), {"verdict": "pass"})
+        self.behaviour = {"a": refuse}
+        ai = self.ai(self.lease("a"))
+        with self.assertRaises(reviewer_keys.NoKey):
+            ai.security_review("p", "c")
         self.assertFalse(self.keys.enabled)
+        self.assertEqual(self.reports, [("a", "", False)])   # the review is given back
+        ai.finish()
+        self.assertEqual(len(self.reports), 1)
 
     def test_pages_come_back_with_unavailable_ones_as_errors(self):
         self.behaviour = {"a": lambda: [["Code", "Style", {"applies": True, "score": 5, "points": []}],

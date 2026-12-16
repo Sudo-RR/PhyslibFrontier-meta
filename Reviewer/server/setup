@@ -3,8 +3,8 @@
 #
 #   ./Reviewer/server/setup                   production, against the Core server at frontier.physlib.io
 #   ./Reviewer/server/setup --local           trial against a local Core server at http://localhost:8090
-#   ./Reviewer/server/setup --replace SECRET  enter a new value for one secret:
-#                                             gerrit-http-password or anthropic-api-key
+#   ./Reviewer/server/setup --replace SECRET  enter a new value for the secret
+#                                             gerrit-http-password
 #   ./Reviewer/server/setup --no-auto-update  don't install the automatic-update timer
 #
 # Asks for any setting or secret it doesn't have yet, then checks that each
@@ -23,7 +23,6 @@ MODE=production
 REPLACE=""
 AUTO_UPDATE=yes
 FROM_UPDATE=no
-ANTHROPIC_VERSION=2026-10-21
 
 usage() { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; }
 
@@ -48,8 +47,8 @@ if [ "$FROM_UPDATE" = yes ]; then
 fi
 
 case "$REPLACE" in
-  ""|gerrit-http-password|anthropic-api-key) ;;
-  *) die "Unknown secret '$REPLACE'. Use gerrit-http-password or anthropic-api-key." ;;
+  ""|gerrit-http-password) ;;
+  *) die "Unknown secret '$REPLACE'. The only one is gerrit-http-password." ;;
 esac
 
 # ---------------------------------------------------------------- host
@@ -134,9 +133,6 @@ describe_secret() {
     gerrit-http-password)
       echo "Gerrit HTTP password for '$GERRIT_USER'"
       echo "  Sign in at $GERRIT_URL as that account, then Settings > HTTP Credentials > Generate new password." ;;
-    anthropic-api-key)
-      echo "Anthropic API key used for the AI code and security reviews"
-      echo "  Create one on the API keys page of the Claude Console, ideally in a workspace with a spend limit." ;;
   esac
 }
 
@@ -153,14 +149,18 @@ store_secret() {  # store_secret NAME: read a value without echoing it, and writ
 }
 
 say "Secrets"
-for name in gerrit-http-password anthropic-api-key; do
-  file="$(secret_file "$name")"
-  if [ "$name" = "$REPLACE" ] || [ ! -s "$file" ]; then
-    store_secret "$name"
-  fi
-  chmod 600 "$file"
-  echo "$name: stored in ${file#"$REVIEWER_DIR"/}"
-done
+name=gerrit-http-password
+file="$(secret_file "$name")"
+if [ "$name" = "$REPLACE" ] || [ ! -s "$file" ]; then
+  store_secret "$name"
+fi
+chmod 600 "$file"
+echo "$name: stored in ${file#"$REVIEWER_DIR"/}"
+# The reviewer has no API key of its own any more: it uses only reviewer keys from PhyslibArena.
+if [ -e "$(secret_file anthropic-api-key)" ]; then
+  warn "$(secret_file anthropic-api-key) is no longer used: the reviewer runs only on reviewer keys people add on
+PhyslibArena. Delete it when you're ready: rm $(secret_file anthropic-api-key)"
+fi
 
 # ---------------------------------------------------------------- checks
 #
@@ -199,18 +199,6 @@ else
   warn "$GERRIT_USER is not in Certified Reviewers yet, so its votes will be refused.
 Ask a Core administrator to add it (Browse > Groups > Certified Reviewers)."
 fi
-
-say "Checking the Anthropic API key"
-status="$( { printf 'header = %s\n' "$(curl_quote "x-api-key: $(cat "$(secret_file anthropic-api-key)")")"
-             printf 'header = "anthropic-version: %s"\n' "$ANTHROPIC_VERSION"; } \
-           | curl -sS -K - -o /dev/null -w '%{http_code}' 'https://api.anthropic.com/v1/models?limit=1' )" \
-  || die "Can't reach api.anthropic.com."
-case "$status" in
-  200) echo "The API key works." ;;
-  401|403) die "Anthropic rejected the API key. Run:
-  $SETUP --replace anthropic-api-key" ;;
-  *) warn "api.anthropic.com answered with HTTP $status. The key may still be fine; run this again later to check." ;;
-esac
 
 # ---------------------------------------------------------------- start
 

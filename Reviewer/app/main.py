@@ -16,9 +16,9 @@ log (and PhyslibArena's Activity page) shows what it is doing. It also keeps wri
 goals (changelog.py): it refuses a change for a goal another writer holds, abandons a claimed
 change whose deadline has passed, and one sent back more than `revisions` times.
 
-The AI calls run on reviewer keys, Anthropic API keys people add on PhyslibArena
-(reviewer_keys.py), or on the server's own key when `[reviewer_keys] own_key` allows. This process
-never holds an API key: each stage runs in a short-lived process of its own (keyholder.py).
+The AI calls run only on reviewer keys, Anthropic API keys people add on PhyslibArena
+(reviewer_keys.py); the server has no key of its own, so with no reviewer key a change waits. This
+process never holds an API key: each stage runs in a short-lived process of its own (keyholder.py).
 
 A goal, direction or paper comes from the repository (Goals/<id>/Goal.md,
 Directions/<id>.md, Papers/<arXiv id>/_defaults.json), as it is on the
@@ -175,12 +175,6 @@ class State:
         tmp = STATE.with_suffix(".tmp")
         tmp.write_text(json.dumps(self.data, indent=1))
         tmp.replace(STATE)
-
-    def ai_reviews_today(self) -> int:
-        today = datetime.date.today().isoformat()
-        if self.data.get("ai_day") != today:
-            self.data["ai_day"], self.data["ai_count"] = today, 0
-        return self.data["ai_count"]
 
 
 class Reviewer:
@@ -345,30 +339,19 @@ class Reviewer:
                 f"{other['_number']}, opened before this one. Only one writer works on a {kind} at a time: work on "
                 f"another {kind}, or wait until that change merges or is abandoned.")
 
-    def own_key_allowed(self) -> bool:
-        """Whether a review may run on the server's own key now: `[reviewer_keys] own_key` is
-        "fallback" (not "never"), the key is set, and [ai] max_reviews_per_day isn't reached."""
-        return (self.cfg.get("reviewer_keys", {}).get("own_key", "fallback") == "fallback"
-                and Path("/run/secrets/anthropic-api-key").is_file()
-                and self.state.ai_reviews_today() < self.cfg["ai"]["max_reviews_per_day"])
-
-    def count_own(self) -> None:
-        self.state.data["ai_count"] = self.state.ai_reviews_today() + 1
-        self.state.save()
-
     def choose_key(self, change: dict) -> bool:
-        """The key for reviewing `change`: a reviewer key from the Arena (its author's own first), else the
-        server's own if allowed. False, and the change waits, when there is none."""
+        """The key for reviewing `change`: a reviewer key from the Arena (its author's own first). False,
+        and the change waits, when there is none."""
         owner = (change.get("owner") or {}).get("username") or ""
         lease = self.keys.lease(change["_number"], owner)
-        if lease is None and not self.own_key_allowed():
+        if lease is None:
             today = datetime.date.today().isoformat()
             if self.state.data.get("no_key_day") != today:
-                log("No key for reviewing right now: no reviewer key the Arena may give, and the server's own key "
-                    "isn't allowed or has used its reviews for today. Waiting.")
+                log("No reviewer key for reviewing right now (none added, all paused or used up for today, or "
+                    "reviewer keys are off on this server). Changes wait until there is one.")
                 self.state.data["no_key_day"] = today
             return False
-        self.ai = KeyedAI(self.keys, change["_number"], owner, lease, self.own_key_allowed, self.count_own, log)
+        self.ai = KeyedAI(self.keys, change["_number"], owner, lease, log)
         return True
 
     def review_with_retries(self, change: dict) -> None:

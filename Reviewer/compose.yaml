@@ -14,9 +14,9 @@ services:
       VOLUME_PREFIX: ${COMPOSE_PROJECT_NAME:?}
       HOST_CI_SCRIPTS: ${HOST_CI_SCRIPTS:?}   # the host's path to CI-scripts, for the sandbox to mount
     # Secrets are mounted as files in /run/secrets, only into this container.
+    # (No API key: the reviewer uses only reviewer keys from PhyslibArena, decrypted in app/keyholder.py.)
     secrets:
       - gerrit-http-password
-      - anthropic-api-key
     volumes:
       # The reviewer starts sandbox containers through Docker. That makes it
       # as powerful as root on the host, which is why it never runs the
@@ -50,8 +50,6 @@ services:
 secrets:
   gerrit-http-password:
     file: ${SECRETS_DIR:?}/gerrit-http-password
-  anthropic-api-key:
-    file: ${SECRETS_DIR:?}/anthropic-api-key
 
 volumes:
   data:
