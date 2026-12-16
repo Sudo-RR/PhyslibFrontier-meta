@@ -2,7 +2,8 @@
 
 The agent's commands, and the Lean code they build, run in Docker with no
 network, no secrets, a read-only root file system, all capabilities
-dropped, and only the project folder mounted. With gVisor installed (Linux
+dropped, and only the project folder mounted (the CI scripts also get a
+read-only copy of their input, in a Docker volume of this writer's own). With gVisor installed (Linux
 only), they also run under it. On macOS and Windows, Docker runs every
 container inside a virtual machine, which adds another wall.
 
@@ -13,12 +14,15 @@ checking they name only allowed sources, never the project's Lean code.
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
+import io
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import uuid
 from dataclasses import dataclass
@@ -76,6 +80,10 @@ class Sandbox:
         self.elan = f"{PREFIX}_elan"
         self.runtime = "runsc" if '"runsc"' in docker("info", "--format", "{{json .Runtimes}}") else None
         self.deps_volume: str | None = None
+        # What the CI scripts read (/ci-input), in a volume of this writer's own rather than shared from
+        # this computer's folder: Docker Desktop's file sharing can show a container a file as it was a
+        # moment before, missing, when it was just deleted and made again (see fill_ci_input).
+        self.ci_volume = f"{PREFIX}_ci-input-{hashlib.sha256(str(state.resolve()).encode()).hexdigest()[:12]}"
 
     # ------------------------------------------------------------ running commands
 
@@ -113,11 +121,25 @@ class Sandbox:
                   f"type=volume,src={self.deps_volume},dst=/work/.lake/packages,volume-nocopy",
                   f"type=volume,src={self.elan},dst=/elan,readonly,volume-nocopy"]
         if ci_input:
-            mounts += [f"type=bind,src={ci_input / 'source'},dst=/ci-input/source,readonly",
-                       f"type=bind,src={ci_input / 'changed-files.txt'},dst=/ci-input/changed-files.txt,readonly",
-                       f"type=bind,src={ci_input / 'task.txt'},dst=/ci-input/task.txt,readonly",
+            mounts += [f"type=volume,src={self.ci_volume},dst=/ci-input,readonly,volume-nocopy",
                        f"type=bind,src={WRITER.parent / 'Reviewer' / 'CI-scripts'},dst=/ci-scripts,readonly"]
         return mounts
+
+    def fill_ci_input(self, ci_input: Path) -> None:
+        """Make this writer's /ci-input volume hold exactly `ci_input` (source/, changed-files.txt, task.txt),
+        streamed in as a tar through a short-lived container with no network. The CI containers then
+        mount the volume, as the reviewer's do, so what they read never goes through Docker Desktop's
+        sharing of this computer's folders. Links are copied as links, never followed."""
+        archive = io.BytesIO()
+        with tarfile.open(fileobj=archive, mode="w") as tar:
+            for child in sorted(ci_input.iterdir()):
+                tar.add(child, arcname=child.name, recursive=True)
+        docker("volume", "create", self.ci_volume)
+        subprocess.run(["docker", "run", "--rm", "-i", "--user", "0", "--network", "none", "--read-only",
+                        "--cap-drop", "ALL", "--security-opt", "no-new-privileges:true",
+                        "--mount", f"type=volume,src={self.ci_volume},dst=/ci-input", self.cfg["image"],
+                        "sh", "-c", "cd /ci-input && rm -rf -- * .[!.]* ..?* && tar -x --no-same-owner -f -"],
+                       input=archive.getvalue(), capture_output=True, check=True, timeout=300)
 
     def _ensure_dependencies(self) -> Result | None:
         """Download the dependencies again if the agent changed them. Returns an error, if any."""
@@ -142,6 +164,12 @@ class Sandbox:
                                        workdir="/work", timeout_minutes=self.cfg["command_timeout_minutes"]))]
         if not results[0][1].passed:
             return results
+        try:
+            self.fill_ci_input(ci_input)
+        except (subprocess.SubprocessError, OSError) as error:
+            detail = getattr(error, "stderr", b"") or b""
+            return [*results, ("ci-input", Result(1, f"Couldn't prepare the CI scripts' input in Docker: {error} "
+                                                     f"{detail.decode(errors='replace').strip()[-2000:]}"))]
         scripts = WRITER.parent / "Reviewer" / "CI-scripts"
         for script in sorted(p.name for p in scripts.iterdir() if p.is_file() and os.access(p, os.X_OK)):
             results.append((script, self._run([f"/ci-scripts/{script}"], mounts=self._work_mounts(ci_input),
