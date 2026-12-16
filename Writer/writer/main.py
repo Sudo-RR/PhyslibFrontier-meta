@@ -799,6 +799,9 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
     # Claims on questions, directions and papers (not when trying things out with --no-upload):
     # who holds which now.
     claims_on = not args.no_upload
+    # Who holds what (taken), and this writer's own claims (mine): needed only to choose new work. A
+    # revision already holds its item, and doesn't count against the limit.
+    taken, mine = {}, []
     if revision and claims_on and changelog.is_claim(revision) and changelog.item_of(revision):
         held["claim"] = Claim(cfg, env, reviewer_cfg, revision, changelog.item_of(revision), new=False)
     elif claims_on and not revision and (task_id == "auto" or works_on in changelog.ITEM_LINES):
@@ -810,8 +813,6 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
                 taken[changelog.item_of(change)] = change
         mine = [c for c in now_open if changelog.is_claim(c) and changelog.item_of(c)
                 and (c.get("owner") or {}).get("_account_id") == me]
-    else:
-        taken, mine = {}, []
     full = len(mine) >= int(changelog.settings(reviewer_cfg)["per_writer"])
     if task_id == "auto":
         task_id = pick_task(workspace, main_rev, directions, tasks, set(taken), full)
