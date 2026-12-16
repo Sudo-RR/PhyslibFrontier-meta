@@ -42,7 +42,7 @@ looks after its one change, revising it after each review until it merges or is
 abandoned. If the reviewers send it back, its
 writer has an hour to start revising it, and asks for more time while it
 finishes what it is doing; a sent-back change comes before new work. After
-three revisions that don't pass, it is abandoned. If its claim lapsed while it
+seven revisions that don't pass, it is abandoned. If its claim lapsed while it
 was sent back, the writer comes back to it next time (restoring it), unless
 someone else has claimed it since. The rules are in Reviewer/app/changelog.py.
 
@@ -165,7 +165,6 @@ def papers_in(workspace: Workspace, rev: str) -> dict[str, tuple[str, str | None
 # ------------------------------------------------------------ revising changes after review
 
 TASK_LINE = re.compile(r"^Task:\s*(\S+)\s*$", re.MULTILINE)
-MAX_PATCH_SETS = 4       # a writer revises a change at most 3 times; after that, it's left to a person
 OTHERS_IDLE_DAYS = 3     # someone else's change is revised only after this long without activity
 # (A claimed change for a question, direction or paper follows the claim rules instead: Reviewer/app/changelog.py.)
 reviewer_cfg_cache: dict = {}
@@ -342,8 +341,8 @@ def find_revision(cfg: dict, env: dict, tasks: dict, number: int | None = None, 
     they work on since: see return_to_lapsed; not with --no-upload), then other people's that have
     had no activity for OTHERS_IDLE_DAYS. A change qualifies when its latest
     patch set got Code-Review or Verified -1 (never one the security check
-    blocked), it was made for a writer task, and it has fewer than
-    MAX_PATCH_SETS patch sets.
+    blocked), it was made for a writer task, and it has revisions left under
+    the configured limit.
     """
     core = cfg["core"]
     options = "o=CURRENT_REVISION&o=CURRENT_COMMIT&o=MESSAGES&o=DETAILED_ACCOUNTS"
@@ -370,6 +369,8 @@ def find_revision(cfg: dict, env: dict, tasks: dict, number: int | None = None, 
 def first_revisable(candidates: list[dict], tasks: dict, me: int, number: int | None = None) -> dict | None:
     """The first of `candidates` a writer may revise now (see find_revision). With `number` (the
     change asked for), says why it can't be instead of passing over it."""
+    claim_config = reviewer_cfg_cache.get("cfg")
+    max_patch_sets = 1 + int(changelog.settings(claim_config)["revisions"])
     for change in candidates:
         if change.get("status") != "NEW":
             continue
@@ -380,7 +381,7 @@ def first_revisable(candidates: list[dict], tasks: dict, me: int, number: int | 
                 raise SystemExit(f"Change {number} works on {changelog.describe(changelog.item_of(change))}, held "
                                  f"by {changelog.holder(change)}: only its own writer revises it.")
             continue
-        state = changelog.claim_state(change, reviewer_cfg_cache.get("cfg"), time.time())
+        state = changelog.claim_state(change, claim_config, time.time())
         if state is not None:
             if state["state"] != "sent_back" or state["lapsed"]:
                 if number is not None:
@@ -393,7 +394,7 @@ def first_revisable(candidates: list[dict], tasks: dict, me: int, number: int | 
         task = tasks.get(task_ids[-1]) if task_ids else None
         if task is None or task.get("made_by") == "arena":
             continue
-        if revision["_number"] >= MAX_PATCH_SETS:
+        if revision["_number"] >= max_patch_sets:
             if number is not None:
                 raise SystemExit(f"Change {number} already has {revision['_number']} patch sets; it's left to a person.")
             continue
