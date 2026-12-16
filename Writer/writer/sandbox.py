@@ -129,16 +129,20 @@ class Sandbox:
         """Make this writer's /ci-input volume hold exactly `ci_input` (source/, changed-files.txt, task.txt),
         streamed in as a tar through a short-lived container with no network. The CI containers then
         mount the volume, as the reviewer's do, so what they read never goes through Docker Desktop's
-        sharing of this computer's folders. Links are copied as links, never followed."""
+        sharing of this computer's folders. Links are copied as links, never followed.
+
+        The volume is made afresh each time and given to you, and the files are unpacked as you: the
+        writer's umask (077) makes them readable only by their owner, and the CI scripts run as you."""
         archive = io.BytesIO()
         with tarfile.open(fileobj=archive, mode="w") as tar:
             for child in sorted(ci_input.iterdir()):
                 tar.add(child, arcname=child.name, recursive=True)
-        docker("volume", "create", self.ci_volume)
-        subprocess.run(["docker", "run", "--rm", "-i", "--user", "0", "--network", "none", "--read-only",
+        docker("volume", "rm", "-f", self.ci_volume)   # also clears files an older writer unpacked as root
+        self._volume_for_user(self.ci_volume)
+        subprocess.run(["docker", "run", "--rm", "-i", "--user", self.user, "--network", "none", "--read-only",
                         "--cap-drop", "ALL", "--security-opt", "no-new-privileges:true",
                         "--mount", f"type=volume,src={self.ci_volume},dst=/ci-input", self.cfg["image"],
-                        "sh", "-c", "cd /ci-input && rm -rf -- * .[!.]* ..?* && tar -x --no-same-owner -f -"],
+                        "sh", "-c", "cd /ci-input && tar -x -f -"],
                        input=archive.getvalue(), capture_output=True, check=True, timeout=300)
 
     def _ensure_dependencies(self) -> Result | None:

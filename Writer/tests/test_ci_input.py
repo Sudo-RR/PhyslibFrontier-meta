@@ -1,4 +1,5 @@
-"""The CI scripts' input reaches them through a Docker volume (Sandbox.fill_ci_input), not a folder
+"""The CI scripts' input reaches them through a Docker volume, readable by them (they run as you, and the
+writer's umask makes its files private) (Sandbox.fill_ci_input), not a folder
 shared from this computer: Docker Desktop can show a container a file as it was a moment before,
 missing, when it was just deleted and made again, so each check must see exactly its own input.
 
@@ -6,6 +7,7 @@ Needs Docker and the writer's sandbox image; skipped without them.
 Run from Writer/: python3 -m unittest discover -s tests
 """
 
+import os
 import shutil
 import subprocess
 import sys
@@ -28,6 +30,8 @@ def docker_ready() -> bool:
 @unittest.skipUnless(docker_ready(), "needs Docker and the writer's sandbox image")
 class CiInputVolume(unittest.TestCase):
     def setUp(self):
+        # As the writer runs (main.py): the files it copies are readable only by their owner.
+        self.addCleanup(os.umask, os.umask(0o077))
         from sandbox import Sandbox, docker
         from workspace import Workspace
         folder = tempfile.TemporaryDirectory()
@@ -50,7 +54,7 @@ class CiInputVolume(unittest.TestCase):
         self.dest = data / "ci-input"
 
     def read(self) -> str:
-        result = self.box._run(["sh", "-c", "cat /ci-input/source/A.lean /ci-input/task.txt; ls /ci-input/source; "
+        result = self.box._run(["sh", "-c", "cat /ci-input/source/A.lean /ci-input/task.txt 2>&1; ls /ci-input/source; "
                                 "touch /ci-input/x 2>/dev/null || echo read-only"],
                                mounts=self.box._work_mounts(self.dest), network="none", workdir="/work",
                                timeout_minutes=2)
