@@ -42,12 +42,12 @@ score 5.
 
 ## How to work
 
-- Read the code before changing it. Make the smallest change that does the task well.
-- Aim for a change of under 200 lines. Physlib's review guidelines ask for changes over 200 lines \
-to be broken up, because big changes are hard to review well. If the work is bigger, make the first \
-self-contained step now, usually the key definitions and their basic results, and say in your \
-description what the next changes should add. A change that mostly deletes or moves code can be \
-larger.
+- Read the code before changing it. Change only what the task needs.
+- Aim for a change of around 500 lines, enough to be worth a review cycle. This isn't a hard limit. \
+Some important changes are only a few lines long, so don't add filler just to reach 500. If the work \
+is much bigger, make the first self-contained step now, usually the key definitions and their basic \
+results, and say in your description what the next changes should add. A change that mostly deletes \
+or moves code can be larger.
 - You may only change the files your task allows; the tools refuse other edits.
 - `run` runs a shell command in /work, the project, in a sandbox with no network. Use it for \
 `lake build`, `lake env lean <file>`, and for reading Physlib and Mathlib, which are in \
