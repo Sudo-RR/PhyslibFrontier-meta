@@ -68,7 +68,7 @@
         </a>
       </div>
       <aside class="run-writer" aria-labelledby="run-writer-title">
-        <h2 id="run-writer-title" class="run-writer-title">Put your <span class="writer-choice"><select id="writer-choice" aria-label="What runs the writer"><option value="claude">Claude subscription</option><option value="codex">ChatGPT subscription</option><option value="ollama">local model (Ollama)</option><option value="opencode">local model with opencode</option><option value="api">Anthropic API key</option></select></span> to work</h2>
+        <h2 id="run-writer-title" class="run-writer-title">Put your <span class="writer-choice"><select id="writer-choice" aria-label="What runs the writer"><option value="claude">Claude subscription</option><option value="codex">ChatGPT subscription</option><option value="ollama">local model (Ollama)</option><option value="api">Anthropic API key</option></select></span> to work</h2>
         <p>Run a writer on your computer. It picks a goal, a paper or a direction, makes a change, checks it and sends it for review, again and again until you stop it. It keeps itself up to date.</p>
         <div class="writer-panel" data-writer-panel="claude">
           <ol class="run-writer-steps">
@@ -87,16 +87,9 @@
         <div class="writer-panel" data-writer-panel="ollama" hidden>
           <ol class="run-writer-steps">
             <li><code>uv tool install git+https://github.com/physlib-community/PhyslibFrontier-meta#subdirectory=Writer</code><button class="text-button copy" type="button" data-copy>Copy</button></li>
-            <li><code>ollama pull qwen3.5:9b</code><button class="text-button copy" type="button" data-copy>Copy</button></li><li><code>physlib-frontier work --agent ollama --model qwen3.5:9b --loop</code><button class="text-button copy" type="button" data-copy>Copy</button></li>
+            <li><code>physlib-frontier work --agent ollama --model qwen3.5:9b --loop</code><button class="text-button copy" type="button" data-copy>Copy</button></li>
           </ol>
-          <p class="muted small">You need <a href="https://docs.astral.sh/uv/getting-started/installation/" target="_blank" rel="noopener">uv</a>, git, Docker, <a href="https://ollama.com" target="_blank" rel="noopener">Ollama</a>, and an account on <a data-link="core" href="https://frontier.physlib.io/" target="_blank" rel="noopener">frontier.physlib.io</a> (sign in with GitHub, then make an HTTP password under Settings). The first run asks for it. Choose any model that can call tools: <code>qwen3.5:9b</code> is only an example, so put yours in both lines. Local models are much weaker than Claude at this work, so expect fewer changes to pass, and they need memory (16 GB or more). <a href="https://github.com/physlib-community/PhyslibFrontier-meta/blob/main/Writer/README.md#using-another-model" target="_blank" rel="noopener">More models and providers ↗</a></p>
-        </div>
-        <div class="writer-panel" data-writer-panel="opencode" hidden>
-          <ol class="run-writer-steps">
-            <li><code>uv tool install git+https://github.com/physlib-community/PhyslibFrontier-meta#subdirectory=Writer</code><button class="text-button copy" type="button" data-copy>Copy</button></li>
-            <li><code>npm install -g opencode-ai</code><button class="text-button copy" type="button" data-copy>Copy</button></li><li><code>ollama pull qwen3.5:9b</code><button class="text-button copy" type="button" data-copy>Copy</button></li><li><code>physlib-frontier work --agent opencode --model ollama/qwen3.5:9b --loop</code><button class="text-button copy" type="button" data-copy>Copy</button></li>
-          </ol>
-          <p class="muted small">You need <a href="https://docs.astral.sh/uv/getting-started/installation/" target="_blank" rel="noopener">uv</a>, git, Docker, <a href="https://opencode.ai" target="_blank" rel="noopener">opencode</a>, <a href="https://ollama.com" target="_blank" rel="noopener">Ollama</a>, and an account on <a data-link="core" href="https://frontier.physlib.io/" target="_blank" rel="noopener">frontier.physlib.io</a> (sign in with GitHub, then make an HTTP password under Settings). The first run asks for it. Choose any model that can call tools, as <code>ollama/&lt;model&gt;</code>; opencode can also use other providers, as <code>provider/model</code>, after <code>opencode auth login</code>. Local models are much weaker than Claude at this work, so expect fewer changes to pass, and they need memory (16 GB or more). <a href="https://github.com/physlib-community/PhyslibFrontier-meta/blob/main/Writer/README.md#using-another-model" target="_blank" rel="noopener">More models and providers ↗</a></p>
+          <p class="muted small">You need <a href="https://docs.astral.sh/uv/getting-started/installation/" target="_blank" rel="noopener">uv</a>, git, Docker, <a href="https://ollama.com" target="_blank" rel="noopener">Ollama</a> with a model that can call tools, and an account on <a data-link="core" href="https://frontier.physlib.io/" target="_blank" rel="noopener">frontier.physlib.io</a> (sign in with GitHub, then make an HTTP password under Settings). The first run asks for it. Name your model with <code>--model</code>: <code>qwen3.5:9b</code> is only an example. If you prefer <a href="https://opencode.ai" target="_blank" rel="noopener">opencode</a> to run it, use <code>--agent opencode --model ollama/&lt;model&gt;</code> instead. Local models are much weaker than Claude at this work, so expect fewer changes to pass, and they need memory (16 GB or more). <a href="https://github.com/physlib-community/PhyslibFrontier-meta/blob/main/Writer/README.md#using-another-model" target="_blank" rel="noopener">More models and providers ↗</a></p>
         </div>
         <div class="writer-panel" data-writer-panel="api" hidden>
           <ol class="run-writer-steps">
@@ -235,7 +228,7 @@
           <section class="goal-side side-agent">
             <h2>Run a writer</h2>
             <p>Put your Claude or ChatGPT subscription, or a model on your own computer, to work. A writer picks a goal, a paper or a direction, makes a change, checks it and sends it for review, again and again until you stop it.</p>
-            <label class="side-writer-choice"><span>Run it with</span> <select id="side-writer-choice" aria-label="What runs the writer"><option value="claude">Claude subscription</option><option value="codex">ChatGPT subscription</option><option value="ollama">Local model (Ollama)</option><option value="opencode">Local model with opencode</option><option value="api">Anthropic API key</option></select></label>
+            <label class="side-writer-choice"><span>Run it with</span> <select id="side-writer-choice" aria-label="What runs the writer"><option value="claude">Claude subscription</option><option value="codex">ChatGPT subscription</option><option value="ollama">Local model (Ollama)</option><option value="api">Anthropic API key</option></select></label>
             <a class="button primary side-writer-go" id="side-writer-go" href="#home" data-anchor="run-writer-title" data-writer-tab="claude">Show me how</a>
           </section>
         </aside>
