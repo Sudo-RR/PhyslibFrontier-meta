@@ -324,7 +324,7 @@ class FakeKeys:
     def __init__(self, world):
         self.world, self.enabled = world, True
 
-    def lease(self, change_number, owner, providers):
+    def lease(self, change_number, owner, providers, patch_set=None):
         self.world.asked.append(providers)
         return self.world.free.pop(0) if self.world.free else None
 
@@ -420,6 +420,74 @@ def refuses_key(world):
     assert reports and reports[0]["id"] == "k1" and reports[0]["used"] is False, world.requests
 
 
+@steps.step("the Arena has a key for anyone's changes")
+def arena_has_key(world):
+    world.requests = []
+    keys = reviewer_keys.ReviewerKeys(CFG, "reviewer-1", Path("/nonexistent"), Path("/nonexistent"), lambda line: None)
+    keys.enabled = True
+
+    def request(path, body):
+        world.requests.append((path, body))
+        if path.endswith("/lease"):
+            return {"key": {"id": "k1", "owner": "alice", "scope": "anyone", "ciphertext": "x", "provider": "anthropic",
+                            "named": True, "use": 41}}
+        return {"stored": True}
+    keys._request = request
+    world.keys = keys
+
+
+@steps.step("the reviewer asks for a key for change {change}, patch set {patch_set}")
+def asks_for_patch_set(world, change, patch_set):
+    world.lease = world.keys.lease(int(change), "bob", ["anthropic"], patch_set=int(patch_set))
+
+
+@steps.step("the request names change {change} and patch set {patch_set}")
+def request_names(world, change, patch_set):
+    body = next(body for path, body in world.requests if path.endswith("/lease"))
+    assert (body["change"], body["patch_set"]) == (int(change), int(patch_set)), body
+
+
+@steps.step("its report on the key names the same use")
+def report_names_use(world):
+    world.keys.report(world.lease, "working")
+    report = next(body for path, body in world.requests if path.endswith("/report"))
+    assert report["use"] == 41 and world.lease.named, report
+
+
+def answered_on(world, named):
+    world.reviewer = reviewer(world)
+    world.reviewer.ai = reviewer_keys.KeyedAI(mock.Mock(), 79, "bob",
+                                              reviewer_keys.Lease("k1", "alice", "anyone", "x", "anthropic", named),
+                                              lambda line: None)
+    world.reviewer.ai.keys.run.return_value = {"decision": "pass", "reason": "fine"}
+    world.reviewer.ai.security_review("prompt", "change")
+    world.posted = []
+    world.reviewer._post = lambda change_, rev, labels, text, comments: world.posted.append(text)
+    world.reviewer._mark_reviewed = lambda rev, result: None
+
+
+@steps.step("a review in which the model answered on alice's key, which names her")
+def answered_named(world):
+    answered_on(world, True)
+
+
+@steps.step("a review in which the model answered on alice's key, which doesn't name her")
+def answered_unnamed(world):
+    answered_on(world, False)
+
+
+@steps.step('the verdict ends by naming the model, then "{credit}"')
+def ends_with_credit(world, credit):
+    expected = f"AI reviewer: {CFG['ai']['model']} (Anthropic), {credit}"
+    assert world.posted[0].endswith(expected), world.posted
+
+
+@steps.step("only the other key is credited")
+def only_other_credited(world):
+    assert [lease.id for lease in world.ai.used] == ["b"], world.ai.used
+    assert world.ai.credit() == "on a contributed key", world.ai.credit()
+
+
 # ------------------------------------------------------------ one model per change
 
 class MessagesOnly:
@@ -474,7 +542,7 @@ def by_anthropic(world):
 @steps.step("a review in which the model answered")
 def model_answered(world):
     world.reviewer = reviewer(world)
-    world.reviewer.ai = mock.Mock(answered=True, provider="anthropic")
+    world.reviewer.ai = mock.Mock(answered=True, provider="anthropic", **{"credit.return_value": ""})
     world.posted = []
     world.reviewer._post = lambda change_, rev, labels, text, comments: world.posted.append(text)
     world.reviewer._mark_reviewed = lambda rev, result: None

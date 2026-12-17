@@ -95,6 +95,10 @@ def body_of(text: str) -> str:
     return re.sub(r"^Patch Set \d+:[^\n]*\n*", "", text).strip()
 
 
+KEY_CREDIT = re.compile(r"^AI reviewer: \S+ \(\w+\), (on (?:a key|keys|a contributed key|\d+ contributed keys)[^\n]*)$",
+                        re.MULTILINE)
+
+
 def events_of(change: dict) -> list[dict]:
     """The change's log, oldest first: the claim on what it works on, uploads, the reviewer's progress and
     verdicts, merge, abandon, restore. Each event has a short "text", and "detail" when the message
@@ -143,8 +147,12 @@ def events_of(change: dict) -> list[dict]:
             parts = [f"{name} {'✓' if votes.get(label, '').startswith('+') else '✗' if votes.get(label, '').startswith('-') else '–'}"
                      for label, name in LABELS if label in votes]
             failed = any(value.startswith("-") for value in votes.values())
+            # Who contributed the key the review used, from its last line ("…, on a key from @alice"). Only on a
+            # review that voted: only the reviewer servers can vote, so no one else can claim the credit.
+            credit = KEY_CREDIT.search(text) if parts else None
             events.append({"at": at, "kind": "sent_back" if failed else "review", "icon": "return" if failed else "check",
-                           "text": ("Reviewed: " + ", ".join(parts)) if parts else "Reviewer: no vote, a person needs to look",
+                           "text": (("Reviewed: " + ", ".join(parts)) if parts else "Reviewer: no vote, a person needs to look")
+                                   + (f" · {credit.group(1)}" if credit else ""),
                            "detail": said})
         elif "successfully merged" in text:
             events.append({"at": at, "kind": "merged", "icon": "merge", "text": "Merged"})

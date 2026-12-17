@@ -151,7 +151,7 @@ class SwitchingKeys(unittest.TestCase):
         class FakeKeys:
             enabled = True
 
-            def lease(self, change, owner, providers):
+            def lease(self, change, owner, providers, patch_set=None):
                 test.asked.append(providers)
                 return test.leases.pop(0) if test.leases else None
 

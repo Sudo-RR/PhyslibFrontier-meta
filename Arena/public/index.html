@@ -445,7 +445,7 @@
 
       <section class="reviewer-keys" aria-labelledby="reviewer-keys-title">
         <h2 class="section-title" id="reviewer-keys-title">My reviewer keys</h2>
-        <p class="reviewer-keys-lead">Every change to PhyslibFrontier is reviewed by AI: Claude, on an Anthropic API key, or GPT, on an OpenAI one. You can give the reviewer a key to use: on your own changes only, or on anyone's, up to a number of reviews a day you choose, billed to your account with that provider. What a review costs depends on the change and on the provider's prices; the spend limit you set with the provider is the most the key can ever cost you. A change is reviewed by one provider's model throughout: the one whose key reviewed it first.</p>
+        <p class="reviewer-keys-lead">Every change to PhyslibFrontier is reviewed by AI: Claude, on an Anthropic API key, or GPT, on an OpenAI one. You can give the reviewer a key to use: on your own changes only, or on anyone's, up to a number of reviews a day you choose, billed to your account with that provider. What a review costs depends on the change and on the provider's prices; the spend limit you set with the provider is the most the key can ever cost you. A change is reviewed by one provider's model throughout: the one whose key reviewed it first. Each key below lists the changes it reviewed.</p>
         <ul class="key-list" id="reviewer-key-list"></ul>
         <p class="notice" id="reviewer-keys-closed" hidden>Reviewer keys aren't open yet: no reviewer server is set up to receive them.</p>
         <details class="key-add" id="reviewer-key-add">
@@ -470,6 +470,7 @@
               <input name="daily_limit" type="number" min="1" max="500" step="1" value="10" required>
             </label>
             <label class="key-consent"><input name="consent" type="checkbox" required> <span id="reviewer-key-consent"></span></label>
+            <label class="key-consent"><input name="named" type="checkbox"> <span>Name me as its contributor on the reviews it does (optional). Each review it does then ends "on a key from @<span data-my-login>you</span>", on the change and on the Activity page. Otherwise it says "on a contributed key". You can change this later.</span></label>
             <div class="key-actions">
               <button class="button button--blue-dark" type="submit">Encrypt and add</button>
             </div>
@@ -482,7 +483,7 @@
             <li><strong>Your browser encrypts it</strong> before it leaves this page, with post-quantum encryption (X25519 and ML-KEM-768 together), to a key only the reviewer server holds. The Arena stores only that encrypted copy, which it can't read.</li>
             <li><strong>It is decrypted only to be used</strong>: for each stage of a review, the reviewer starts a short-lived process that locks its memory (so nothing is written to disk), decrypts your key, checks it still works, makes the calls and exits.</li>
             <li><strong>It is used only as you chose</strong>: whose changes it reviews and how many a day. Who it reviews for, and whose key it is, are sealed into the encryption itself, so they can't be changed without your key being entered again.</li>
-            <li><strong>You see what it does</strong>: above, whether it works and the reviews it has done. You can pause or delete it here, or revoke it with its provider (the Anthropic Console, or the OpenAI dashboard), at any time.</li>
+            <li><strong>You see what it does</strong>: above, whether it works, the reviews it has done, and which changes it reviewed. Only you see that list; the reviews themselves name you only if you tick the box to be named. You can pause or delete it here, or revoke it with its provider (the Anthropic Console, or the OpenAI dashboard), at any time.</li>
             <li><strong>What this can't protect against</strong>: someone who takes over this site could change this page to capture keys as they're typed, and someone with full control of the reviewer server could read a key while a review runs. Your spend limit caps what either could cost you.</li>
           </ul>
           <p>The code is public: <a href="https://github.com/physlib-community/PhyslibFrontier-meta/blob/main/Arena/public/reviewer-key-encrypt.js" target="_blank" rel="noopener">the encryption in your browser</a>, <a href="https://github.com/physlib-community/PhyslibFrontier-meta/blob/main/Arena/backend/reviewer_keys.py" target="_blank" rel="noopener">the Arena's side</a>, and <a href="https://github.com/physlib-community/PhyslibFrontier-meta/blob/main/Reviewer/app/keyholder.py" target="_blank" rel="noopener">the reviewer's</a>.</p>

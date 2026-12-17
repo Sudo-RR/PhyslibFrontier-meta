@@ -268,8 +268,9 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
                 try:
                     payload = self.read_json()
                     if path.endswith("/lease"):
-                        return self.json(HTTPStatus.OK, {"key": reviewer_keys.lease(server, payload.get("owner"),
-                                                                                         payload.get("providers"))})
+                        return self.json(HTTPStatus.OK, {"key": reviewer_keys.lease(
+                            server, payload.get("owner"), payload.get("providers"), payload.get("change"),
+                            payload.get("patch_set"))})
                     return self.json(HTTPStatus.OK, {"stored": reviewer_keys.report(server, payload)})
                 except ValueError as error:
                     return self.json(HTTPStatus.BAD_REQUEST, {"error": str(error)})

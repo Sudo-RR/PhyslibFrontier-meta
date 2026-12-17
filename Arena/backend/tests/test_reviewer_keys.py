@@ -9,6 +9,7 @@ import json
 import sys
 import tempfile
 import unittest
+import unittest.mock
 import uuid
 from pathlib import Path
 
@@ -162,6 +163,60 @@ class ReviewerKeysTest(unittest.TestCase):
         keys = rk.ReviewerKeys(old, self.dir, self.clock)
         self.assertEqual(keys.mine("alice")[0]["provider"], "anthropic")
         self.assertEqual(keys.lease("reviewer-1", "x")["provider"], "anthropic")
+
+    def test_each_use_is_recorded_for_its_owner_with_the_change_it_reviewed(self):
+        key = self.add(limit=50)
+        first = self.keys.lease("reviewer-1", "x", change=92, patch_set=2)
+        second = self.keys.lease("reviewer-1", "x", change=93, patch_set=1)
+        self.assertIsInstance(first["use"], int)
+        self.assertEqual([(u["change"], u["patch_set"]) for u in self.keys.mine("alice")[0]["uses"]], [(93, 1), (92, 2)])
+        # A key given back unused drops off its owner's list; another server can't drop someone else's use.
+        self.assertTrue(self.keys.report("reviewer-1", {"id": key["id"], "state": "", "used": False, "use": second["use"]}))
+        self.assertEqual([u["change"] for u in self.keys.mine("alice")[0]["uses"]], [92])
+        other = self.add(owner="bob", limit=50)
+        self.keys.report("reviewer-1", {"id": other["id"], "state": "", "used": False, "use": first["use"]})
+        self.assertEqual([u["change"] for u in self.keys.mine("alice")[0]["uses"]], [92])
+        self.keys.delete("bob", other["id"])   # alice's key alone from here, so every lease is hers
+        # A server that doesn't say which change records nothing, and only the latest uses are kept.
+        self.keys.lease("reviewer-1", "x")
+        self.assertEqual(len(self.keys.mine("alice")[0]["uses"]), 1)
+        with unittest.mock.patch.object(rk, "USES_SHOWN", 3):
+            for number in range(100, 105):
+                self.keys.lease("reviewer-1", "x", change=number, patch_set=1)
+            self.assertEqual([u["change"] for u in self.keys.mine("alice")[0]["uses"]], [104, 103, 102])
+        self.keys.forget("alice")
+        import sqlite3
+        self.assertEqual(sqlite3.connect(self.dir / "keys.sqlite3").execute(
+            "SELECT COUNT(*) FROM reviewer_key_uses").fetchone()[0], 0)
+
+    def test_being_named_on_reviews_is_the_owners_choice(self):
+        quiet = self.add()
+        self.assertFalse(quiet["named"])
+        self.assertFalse(self.keys.lease("reviewer-1", "x")["named"])
+        loud = self.add(owner="bob", named=True)
+        self.assertTrue(loud["named"])
+        with self.assertRaises(ValueError):
+            self.add(named="yes")
+        self.keys.update("alice", {"id": quiet["id"], "named": True})
+        self.assertTrue(self.keys.mine("alice")[0]["named"])
+        with self.assertRaises(ValueError):
+            self.keys.update("alice", {"id": quiet["id"], "named": 1})
+
+    def test_keys_added_before_naming_was_a_choice_are_not_named(self):
+        import sqlite3
+        old = self.dir / "before-naming.sqlite3"
+        conn = sqlite3.connect(old)
+        conn.executescript(rk.SCHEMA.replace(",\n    named INTEGER NOT NULL DEFAULT 0   -- whether the reviews it does "
+                                             "name its owner, as they chose\n", "\n"))
+        self.assertNotIn("named", {row[1] for row in conn.execute("PRAGMA table_info(reviewer_keys)")})
+        conn.execute("INSERT INTO reviewer_keys (id, owner, created_at, scope, daily_limit, hint, consent_version, "
+                     "ciphertexts) VALUES ('k', 'alice', 0, 'anyone', 5, 'abcd', 2, ?)",
+                     (json.dumps({"reviewer-1": CIPHERTEXT}),))
+        conn.commit()
+        conn.close()
+        keys = rk.ReviewerKeys(old, self.dir, self.clock)
+        self.assertFalse(keys.mine("alice")[0]["named"])
+        self.assertFalse(keys.lease("reviewer-1", "x")["named"])
 
     def test_closed_without_servers(self):
         (self.dir / "reviewer-keys" / "servers.json").write_text('{"servers": []}')
