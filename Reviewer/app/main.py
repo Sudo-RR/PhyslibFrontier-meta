@@ -253,7 +253,8 @@ class Reviewer:
 
     def submit_approved(self) -> None:
         """Submit every change whose votes allow it but that hasn't merged: the reviewer submits a change
-        when it votes, but Gerrit may not have been ready to merge it then."""
+        when it votes, but Gerrit may not have been ready to merge it then, or `main` may have moved on
+        so that it can't merge (then _submit says so, once, for its writer to bring it up to date)."""
         if not self.cfg["gerrit"]["submit"]:
             return
         gerrit_cfg = self.cfg["gerrit"]
@@ -286,11 +287,19 @@ class Reviewer:
                         log(f"Couldn't abandon change {change['_number']}: {error}")
                 continue
             what = changelog.describe((state["kind"], state["item"]) if state["item"] else None)
-            # A writer may come back to a change it lost to a deadline, if it holds work that was sent back.
-            come_back = f" {changelog.LAPSED}" if state["sent_back"] and state["state"] != "blocked" else ""
+            # A writer may come back to a change it lost to a deadline, if it holds work that was sent back,
+            # or that passed review but couldn't merge (changelog.can_return decides).
+            come_back = f" {changelog.LAPSED}" if (state["sent_back"] or state["updates_made"]
+                                                   or state["state"] == "conflict") and state["state"] != "blocked" else ""
             if state["state"] == "out_of_revisions":
                 why = (f"The reviewers sent it back {state['sent_back']} times (the first review and "
                        f"{state['sent_back'] - 1} revisions), so it is abandoned and {what} is free again.")
+            elif state["state"] == "out_of_updates":
+                why = self._out_of_updates(change, rules) + f" {what[0].upper()}{what[1:]} is free again."
+            elif state["lapsed"] and state["state"] == "conflict":
+                why = (f"The writer didn't start bringing it up to date within {rules['hours']:g} hour(s) of being "
+                       f"told it can't merge, so the claim on {what} lapsed and it is free for other "
+                       f"writers.{come_back}")
             elif state["lapsed"] and state["state"] == "working":
                 why = (f"The writer's claim on {what} lapsed: nothing was opened for review, and no more "
                        f"time asked for, by its deadline. The {changelog.word(state['kind'])} is free for other "
@@ -318,6 +327,10 @@ class Reviewer:
                     f"that two writers never work on the same one. `physlib-frontier work {option} {item[1]}` claims "
                     f"{changelog.describe(item)} and makes the change; "
                     "it is free for anyone to claim unless someone already holds it.")
+        if changelog.out_of_updates(change, self.cfg):
+            return (f"Abandoned automatically. {self._out_of_updates(change, rules)}"
+                    + (f" {changelog.describe(item)[0].upper()}{changelog.describe(item)[1:]} is free again."
+                       if item else ""))
         if changelog.spent(change, self.cfg):
             return (f"Abandoned automatically: the reviewers sent back patch set "
                     f"{changelog.current_patch_set(change)}, and a change gets at most "
@@ -325,6 +338,12 @@ class Reviewer:
                     + (f" {changelog.describe(item)[0].upper()}{changelog.describe(item)[1:]} is free again."
                        if item else ""))
         return None
+
+    @staticmethod
+    def _out_of_updates(change: dict, rules: dict) -> str:
+        still = "still can't merge" if changelog.conflicted(change) is not None else "was sent back"
+        return (f"It passed review, then had all {int(rules['updates'])} updates a change gets to bring it up to "
+                f"date, and its latest patch set {still}, so it is abandoned.")
 
     def note(self, change: dict, rev: str, tag: str, message: str) -> None:
         """The reviewer's progress, on the change's log. Never stops a review if it can't be posted."""
@@ -545,6 +564,14 @@ class Reviewer:
         if not self.cfg["gerrit"]["submit"]:
             return
         try:
+            mergeable = self.gerrit.get(f"changes/{self.gerrit.change_id(change)}/revisions/current/mergeable")
+        except GerritError as error:
+            log(f"Couldn't ask Gerrit whether change {change['_number']} can merge: {error}")
+            return
+        if mergeable.get("mergeable") is False:
+            self._flag_conflict(change)
+            return
+        try:
             if self.gerrit.submit_if_ready(change):
                 log(f"Submitted change {change['_number']}.")
         except GerritError as error:
@@ -554,6 +581,44 @@ class Reviewer:
                 log(f"Couldn't submit change {change['_number']}: {error}")
                 failed[:] = [*failed[-200:], change.get("current_revision")]
                 self.state.save()
+
+    def _flag_conflict(self, change: dict) -> None:
+        """A change that passed review but can't merge, because `main` has moved on: say so on it, once per
+        patch set (changelog.CONFLICT), so its writer brings it up to date as a new patch set."""
+        try:
+            info = self.gerrit.get(f"changes/{self.gerrit.change_id(change)}?o=CURRENT_REVISION&o=MESSAGES")
+        except GerritError as error:
+            log(f"Couldn't read change {change['_number']}: {error}")
+            return
+        if changelog.conflicted(info) is not None or changelog.needs_work(info) is not None or \
+                not any(v["passed"] and v["patch_set"] == changelog.current_patch_set(info)
+                        for v in changelog.verdicts(info)):
+            return   # already said, or not a change that passed review
+        rev = info["current_revision"]
+        try:
+            self.repo.fetch(info["revisions"][rev]["ref"], info["_number"])
+            files = self.repo.conflicts(rev)
+        except (subprocess.CalledProcessError, OSError):
+            files = []
+        rules = changelog.settings(self.cfg)
+        limit, made = int(rules["updates"]), changelog.updates_made(info)
+        where = f" in {', '.join(f'`{f}`' for f in files)}" if files else ""
+        message = (f"Passed review, but it can't merge: `{self.cfg['gerrit']['branch']}` has changed since, and it now "
+                   f"conflicts with it{where}. ")
+        if made >= limit:
+            message += (f"It has had all {limit} updates a change gets after passing review, so it will be abandoned"
+                        + (f" and {changelog.describe(changelog.item_of(info))} is free again." if changelog.item_of(info)
+                           else "."))
+        else:
+            message += (f"Its writer brings it up to date on the latest `{self.cfg['gerrit']['branch']}`, as a new patch "
+                        f"set that is reviewed in full again (update {made + 1} of {limit}; updates don't count "
+                        "toward its revisions).")
+            if changelog.is_claim(info) and changelog.item_of(info):
+                deadline = changelog.when(time.time() + float(rules["hours"]) * 3600)
+                message += (f" The writer holding {changelog.describe(changelog.item_of(info))} has until {deadline} "
+                            "to start; after that the claim lapses and it is free for others.")
+        self.note(info, rev, changelog.CONFLICT, message)
+        log(f"Change {info['_number']} passed review but can't merge{where}: told its writer.")
 
     def _goal_text(self, rev: str, commit_message: str, goal: str | None = None) -> str | None:
         """The goal a change names (or `goal`, the one whose evidence it cleans up), read from the
@@ -794,7 +859,18 @@ class Reviewer:
             return ""
         what = changelog.describe(changelog.item_of(change))
         rules = changelog.settings(self.cfg)
-        sent_back = len({v["patch_set"] for v in changelog.verdicts(info) if v["failed"]}) + 1
+        if changelog.first_approval(info) is not None:
+            # An update, after the change first passed review: these have their own limit.
+            made, limit = changelog.updates_made(info), int(rules["updates"])
+            if made >= limit:
+                return (f"\n\nThis was its last update ({limit} after it first passed review), so it will be "
+                        f"abandoned and {what} is free again.")
+            if labels.get("Security-Check", 0) < 0:
+                return ""
+            deadline = changelog.when(time.time() + rules["hours"] * 3600)
+            return (f"\n\nThe writer holding {what} has until {deadline} to start revising it (update {made + 1} of "
+                    f"{limit} after it first passed review); after that the claim lapses and it is free for others.")
+        sent_back = len(changelog.counted_failures(info)) + 1
         if sent_back > rules["revisions"]:
             return (f"\n\nThis was its last revision ({rules['revisions']:g} after the first review), so it will be "
                     f"abandoned and {what} is free again.")

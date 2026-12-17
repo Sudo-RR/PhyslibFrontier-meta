@@ -1238,6 +1238,8 @@ function claimWords(claim) {
     case "approved": return ["Approved, merging", "", ""];
     case "needs_person": return ["Waiting for a person", "", ""];
     case "out_of_revisions": return ["Out of revisions, being abandoned", "", ""];
+    case "conflict": return ["Approved, but can't merge", claim.lapsed ? "the writer didn't start updating it in time" : "writer has until", `${claim.updates_left} update${claim.updates_left === 1 ? "" : "s"} left`];
+    case "out_of_updates": return ["Out of updates, being abandoned", "", ""];
     default: return [claim.state, "", ""];
   }
 }
@@ -1253,7 +1255,7 @@ function showClaimsNow(changes) {
     const title = (kind && goalTitles?.[`${kind}/${id}`]) || id || c.subject;
     const head = element("p", undefined, "now-claim-head");
     const symbol = { working: "pencil", in_review: "clock", sent_back: "return", blocked: "x", approved: "check",
-                     out_of_revisions: "x" }[c.claim.state] || "dot";
+                     out_of_revisions: "x", conflict: "return", out_of_updates: "x" }[c.claim.state] || "dot";
     const word = { goal: "Question", direction: "Direction", paper: "Paper" }[kind];
     if (word) head.append(icon(symbol, state), element("span", `${word}:`, "now-claim-kind"), link(title, `#${kind}/${id}`));
     else head.append(icon(symbol, state), element("span", title));

@@ -113,6 +113,15 @@ class Repo:
             raise DependencyError(f"`{path}` must be a regular file.")
         return self.git("show", f"{rev}:{path}").decode()
 
+    def conflicts(self, rev: str) -> list[str]:
+        """The files in which `rev` conflicts with the target branch as last fetched, if any."""
+        result = subprocess.run(["git", "-C", str(REPO), "merge-tree", "--write-tree", "--name-only", "--no-messages",
+                                 f"refs/review-base/{self.branch}", rev], capture_output=True, text=True,
+                                env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+        if result.returncode not in (0, 1):
+            raise subprocess.CalledProcessError(result.returncode, "git merge-tree")
+        return [line for line in result.stdout.splitlines()[1:] if line.strip()]
+
     def diff(self, rev: str, context: int) -> str:
         return self.git("diff", "--no-renames", f"-U{context}", "--no-color", "--no-ext-diff", "--no-textconv",
                         self.base(rev), rev).decode(errors="replace")

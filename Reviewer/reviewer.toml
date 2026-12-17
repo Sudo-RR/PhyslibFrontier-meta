@@ -25,12 +25,17 @@ abandon_after_days = 14
 # within `hours` of a review that sent it back (again with up to `more_time`
 # more, when it is busy with another change), or after `revisions` revisions
 # that still didn't pass. A writer holds at most `per_writer` claims at once.
+# A change that passed review but can't merge, because main moved on, is
+# brought up to date by its writer as a new patch set, reviewed in full again:
+# these updates don't count toward `revisions`, but a change gets at most
+# `updates` of them (for every change, claimed or not).
 # The writers and PhyslibArena read these.
 [claims]
 hours = 1
 more_time = 3
 revisions = 7
 per_writer = 2
+updates = 4
 
 # Reviewer keys: Anthropic or OpenAI API keys people add on PhyslibArena for
 # reviewing (Reviewer/app/reviewer_keys.py). The reviewer has no API key of its

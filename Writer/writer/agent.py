@@ -93,6 +93,8 @@ class Context:
     submission: dict | None = field(default=None)
     # The reviewers' AI checks on the change as it stands, given the planned title and description.
     review: Callable[[str, str], str] | None = None
+    # Whether the agent may abandon the change instead: when bringing it up to date left conflicts.
+    can_abandon: bool = False
 
 
 WEB_SECTION = """## Reading references
@@ -318,9 +320,23 @@ def make_tools(ctx: Context) -> list:
         """
         return clip(ctx.review(title.strip(), description.strip()))
 
+    @beta_tool
+    def abandon(reason: str) -> str:
+        """Abandon this change instead of bringing it up to date. Only when the conflicts show that the
+        latest main already does much of what the change did, or makes it pointless, so resolving them
+        would leave little worth reviewing. Call it instead of submit, once, at the end.
+
+        Args:
+            reason: Why, for the change's log: what on main covers the change, or makes it pointless.
+        """
+        ctx.submission = {"abandon": reason.strip(), "title": "", "description": reason.strip()}
+        return "The change will be abandoned. Stop now."
+
     tools = [list_files, read_file, write_file, edit_file, search, run, check, submit]
     if ctx.review:
         tools.insert(-1, review)
+    if ctx.can_abandon:
+        tools.append(abandon)
     if ctx.can_update_dependencies:
         tools.append(update_dependencies)
     return tools
