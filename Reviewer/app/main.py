@@ -586,7 +586,7 @@ class Reviewer:
         """A change that passed review but can't merge, because `main` has moved on: say so on it, once per
         patch set (changelog.CONFLICT), so its writer brings it up to date as a new patch set."""
         try:
-            info = self.gerrit.get(f"changes/{self.gerrit.change_id(change)}?o=CURRENT_REVISION&o=MESSAGES")
+            info = self.gerrit.get(f"changes/{self.gerrit.change_id(change)}?o=CURRENT_REVISION&o=CURRENT_COMMIT&o=MESSAGES")
         except GerritError as error:
             log(f"Couldn't read change {change['_number']}: {error}")
             return
