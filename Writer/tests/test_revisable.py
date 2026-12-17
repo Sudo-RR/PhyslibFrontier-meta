@@ -6,10 +6,11 @@ Run from Writer/: python3 -m unittest discover -s tests
 """
 
 import sys
+import tempfile
 import tomllib
 import unittest
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 WRITER = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(WRITER / "writer"))
@@ -63,6 +64,24 @@ class PickingUp(unittest.TestCase):
         self.assertIsNone(main.first_revisable([change(out, 5)], TASKS, me=1))
         with self.assertRaises(SystemExit):
             main.first_revisable([change(out, 5)], TASKS, me=1, number=5)
+
+    def test_someone_elses_change_given_up_on_is_left_to_its_owner(self):
+        sent_back = change([verdict(1, "Verified-1")], 1)
+        with patch.object(main, "GIVEN_UP", Path(tempfile.mkdtemp()) / "given-up.json"):
+            self.assertIs(main.first_revisable([sent_back], TASKS, me=2), sent_back)
+            main.give_up_on(sent_back["current_revision"])
+            self.assertIsNone(main.first_revisable([sent_back], TASKS, me=2))
+            # A new patch set (by its owner, say) is a new start.
+            newer = {**change([verdict(1, "Verified-1"), verdict(2, "Verified-1")], 2), "current_revision": "r2",
+                     "revisions": {"r2": sent_back["revisions"]["r"]}}
+            self.assertIs(main.first_revisable([newer], TASKS, me=2), newer)
+
+
+    def test_a_stop_is_tried_again_once(self):
+        with patch.object(main, "STOPPED", Path(tempfile.mkdtemp()) / "stopped.json"):
+            self.assertEqual(main.stopped_again("r"), 1)   # perhaps the backend was down: try again
+            self.assertEqual(main.stopped_again("other"), 1)
+            self.assertEqual(main.stopped_again("r"), main.STOPS_BEFORE_GIVING_UP)   # then give up
 
 
 @unittest.skipUnless(LOADED, "needs the writer's packages")

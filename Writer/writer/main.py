@@ -374,9 +374,12 @@ def first_revisable(candidates: list[dict], tasks: dict, me: int, number: int | 
     change asked for), says why it can't be instead of passing over it."""
     claim_config = reviewer_cfg_cache.get("cfg")
     max_patch_sets = 1 + int(changelog.settings(claim_config)["revisions"])
+    skipped = given_up()
     for change in candidates:
         if change.get("status") != "NEW":
             continue
+        if change.get("current_revision") in skipped and number is None:
+            continue   # someone else's change this writer gave up on: left to its owner
         # A change for a question, direction or paper is only ever revised by the writer holding it,
         # and a claimed one only while its claim stands (the reviewer abandons it once the claim lapses).
         if changelog.item_of(change) and (change.get("owner") or {}).get("_account_id") != me:
@@ -407,13 +410,48 @@ def first_revisable(candidates: list[dict], tasks: dict, me: int, number: int | 
             continue
         if changelog.first_approval(change) is None and revision["_number"] >= max_patch_sets:
             if number is not None:
-                raise SystemExit(f"Change {number} already has {revision['_number']} patch sets; it's left to a person.")
+                raise SystemExit(f"Change {number} already has {revision['_number']} patch sets, the most a change gets.")
             continue
         return change
     return None
 
 
 LAPSED_DAYS = 14   # how far back a writer looks for its own changes lost to a deadline
+# Patch sets of other people's changes this writer gave up on: it can't abandon them, so it leaves them to
+# their owner (or the reviewer's clean-up of idle changes) rather than try them again.
+GIVEN_UP = DATA / "given-up.json"
+
+
+def given_up() -> set[str]:
+    try:
+        return set(json.loads(GIVEN_UP.read_text()))
+    except (OSError, ValueError, TypeError):
+        return set()
+
+
+def give_up_on(revision_id: str) -> None:
+    kept = [r for r in given_up() if r != revision_id][-500:] + [revision_id]
+    DATA.mkdir(exist_ok=True)
+    GIVEN_UP.write_text(json.dumps(kept))
+
+
+# How often the agent stopped without submitting on each patch set: once may be the backend failing for a
+# while (an overloaded API, say), so the revision is tried again; twice, and the writer gives up on it.
+STOPPED = DATA / "stopped.json"
+STOPS_BEFORE_GIVING_UP = 2
+
+
+def stopped_again(revision_id: str) -> int:
+    """Count one more stop on this patch set; returns how many there have been."""
+    try:
+        counts = json.loads(STOPPED.read_text())
+        counts = counts if isinstance(counts, dict) else {}
+    except (OSError, ValueError):
+        counts = {}
+    counts[revision_id] = int(counts.get(revision_id, 0)) + 1
+    DATA.mkdir(exist_ok=True)
+    STOPPED.write_text(json.dumps(dict(list(counts.items())[-500:])))
+    return counts[revision_id]
 
 
 def return_to_lapsed(cfg: dict, env: dict) -> dict | None:
@@ -814,7 +852,7 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
     feedback = None
     # A revision is made on the latest main, whatever its last patch set was made on: the writer keeps
     # its changes up to date. `conflicts`: files left conflicting, for the agent to resolve.
-    need, conflicts, resolved, start = None, [], False, None
+    need, conflicts, resolved, start, own = None, [], False, None, True
     if revision:
         current = revision["revisions"][revision["current_revision"]]
         need = changelog.needs_work(revision) or "sent_back"
@@ -831,6 +869,8 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
                 + (f": it conflicts in {', '.join(conflicts)}, which the agent resolves." if conflicts else
                    ", merging the root file's imports." if resolved else "."))
         start = workspace.snapshot()
+        # Only a change's owner may abandon it: another writer leaves it to them.
+        own = (revision.get("owner") or {}).get("_account_id") == my_account(cfg, env)
         changed_before, deleted_before = workspace.changes(base)
         feedback = review_feedback(cfg, env, revision, changed_before + deleted_before)
         if old_base != main_rev:
@@ -1052,7 +1092,7 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
     ctx = Context(workspace=workspace, sandbox=sandbox, may_change=may_change, check=check,
                   can_update_dependencies=may_change("lake-manifest.json"),
                   output_characters=cfg["agent"]["output_characters"], log=log, review=review,
-                  can_abandon=bool(revision and conflicts))
+                  can_abandon=bool(revision and conflicts and own))
     # 4-6. The agent works, then the reviewers' checks run on what it made: CI, then the AI review. Until
     #      both pass, the agent carries on with what they said, on the same work. It stops only if it
     #      makes no progress for a few attempts in a row, rather than use up your Claude usage.
@@ -1102,25 +1142,32 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
                 log(line.removeprefix("remote:").strip())
         return 0
 
-    def abandon(reason: str) -> int:
-        """The agent found the change not worth bringing up to date (the `abandon` tool): abandon it."""
-        log(f"\nThe agent abandons change {revision['_number']} instead of bringing it up to date:\n{reason}")
+    def abandon(why: str, code: int) -> int:
+        """End a revision without uploading: abandon the change (its own: freeing what it works on), so no
+        writer tries it again; someone else's is left to its owner. Returns `code`."""
         UPLOADED["number"] = None
+        if not revision:
+            return code
         if args.no_upload:
-            log("Not abandoned (--no-upload).")
-            return 0
-        why = f"instead of bringing it up to date with the latest `{core['branch']}`: {reason.rstrip('.')}."
+            log(f"Change {revision['_number']} not abandoned (--no-upload).")
+            return code
+        if not own:
+            give_up_on(revision["current_revision"])
+            log(f"Change {revision['_number']} is someone else's, so it's left to its owner; this writer won't "
+                "try it again.")
+            return code
+        why = why.rstrip(".") + "."
         if claim:
             claim.release(why)   # abandons it, and says what it worked on is free again
-            return 0
+            return code
         try:
             gerrit_request(cfg, env, f"changes/{revision['id']}/abandon",
-                           {"message": f"Abandoned by its writer, {why}", "notify": "NONE"})
+                           {"message": f"Abandoned by its writer: {why}", "notify": "NONE"})
             log(f"Abandoned change {revision['_number']}.")
         except (OSError, ValueError) as error:
-            log(f"Couldn't abandon change {revision['_number']} ({error}); it's left for a person.")
-            return 1
-        return 0
+            give_up_on(revision["current_revision"])
+            log(f"Couldn't abandon change {revision['_number']} ({error}); this writer won't try it again.")
+        return code
 
     # A change that passed review and only needed putting onto the latest main: if that left no
     # conflicts for the agent and CI passes, it is uploaded as it is, for the reviewers to review again.
@@ -1148,9 +1195,15 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
         submission = agents.backend(agent).run(cfg, system, args.note, ctx, make_tools(ctx), document)
         if submission is None:
             log("\nThe agent stopped without submitting a change. Nothing was uploaded.")
+            if revision and not args.no_upload and \
+                    stopped_again(revision["current_revision"]) >= STOPS_BEFORE_GIVING_UP:
+                return abandon(f"the agent stopped without revising it, {STOPS_BEFORE_GIVING_UP} times", 1)
             return 1
         if submission.get("abandon") and ctx.can_abandon:
-            return abandon(submission["abandon"])
+            log(f"\nThe agent abandons change {revision['_number']} instead of bringing it up to date:\n"
+                f"{submission['abandon']}")
+            return abandon(f"instead of bringing it up to date with the latest `{core['branch']}`: "
+                           f"{submission['abandon']}", 0)
 
         # What changed, limited to what the task may change.
         changed, deleted = workspace.changes(base)
@@ -1161,7 +1214,7 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
                 + "\n  ".join(outside))
         if not files or (revision and need == "sent_back" and workspace.snapshot() == start):
             log(f"\nThe agent made no change it may upload.\n\n{submission['description']}")
-            return 1
+            return abandon(f"it couldn't revise it: {submission['description'][:1500]}", 1)
 
         # The reviewers' CI, then their AI checks. As on the reviewers, every handbook page must score 5
         # and the security check must pass.
@@ -1187,6 +1240,12 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
             best, stalled = distance, 0
         else:
             stalled += 1
+        if stalled >= stall_limit and conflicts and workspace.marked(conflicts):
+            # Never upload conflict markers: the change can't be brought up to date.
+            log(f"\n{stall_limit} attempts in a row haven't resolved the conflicts with the latest "
+                f"`{core['branch']}`, so the writer gives up on the change.")
+            return abandon(f"it couldn't resolve its conflicts with the latest `{core['branch']}` "
+                           f"({', '.join(workspace.marked(conflicts))})", 1)
         if stalled >= stall_limit:
             # Upload what there is, so the work isn't lost: the reviewers review it, a writer can revise it
             # (it counts toward the change's revisions), and a person can pick it up.
