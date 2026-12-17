@@ -24,6 +24,8 @@ services:
       # The reviewers' settings, handbooks, instructions and CI checks, from this
       # same checkout, for the Review process page. Read-only, and public anyway.
       - ../Reviewer:/meta/Reviewer:ro
+      # What each part does, situation by situation, for the How it behaves page.
+      - ../Behaviour:/meta/Behaviour:ro
     # The private physlib-front network reaches the Core's Gerrit directly
     # when both run on one machine (CORE_API_URL=http://physlib-core-gerrit:8080/).
     networks:

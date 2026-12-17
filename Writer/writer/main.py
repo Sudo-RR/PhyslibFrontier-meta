@@ -423,6 +423,12 @@ def first_revisable(candidates: list[dict], tasks: dict, me: int, number: int | 
     return None
 
 
+def offers_abandon(revision: dict | None, conflicts: list[str], me: int) -> bool:
+    """Whether the agent may abandon the change instead of revising it: only when bringing it up to date
+    left conflicts, and only on the writer's own change (only its owner may abandon it)."""
+    return bool(revision and conflicts) and (revision.get("owner") or {}).get("_account_id") == me
+
+
 def passed_security(change: dict) -> bool:
     """Whether the reviewer's security check passed the change's latest patch set."""
     patch_set = changelog.current_patch_set(change)
@@ -884,7 +890,8 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
                    ", merging the root file's imports." if resolved else "."))
         start = workspace.snapshot()
         # Only a change's owner may abandon it: another writer leaves it to them.
-        own = (revision.get("owner") or {}).get("_account_id") == my_account(cfg, env)
+        me = my_account(cfg, env)
+        own = (revision.get("owner") or {}).get("_account_id") == me
         changed_before, deleted_before = workspace.changes(base)
         feedback = review_feedback(cfg, env, revision, changed_before + deleted_before)
         if old_base != main_rev:
@@ -1106,7 +1113,7 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
     ctx = Context(workspace=workspace, sandbox=sandbox, may_change=may_change, check=check,
                   can_update_dependencies=may_change("lake-manifest.json"),
                   output_characters=cfg["agent"]["output_characters"], log=log, review=review,
-                  can_abandon=bool(revision and conflicts and own))
+                  can_abandon=offers_abandon(revision, conflicts, me) if revision else False)
     # 4-6. The agent works, then the reviewers' checks run on what it made: CI, then the AI review. Until
     #      both pass, the agent carries on with what they said, on the same work. It stops only if it
     #      makes no progress for a few attempts in a row, rather than use up your Claude usage.

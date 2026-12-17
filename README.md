@@ -23,7 +23,7 @@ This runs the writer on your computer: it picks a useful task, makes a change, c
 
 ## Parts to this project 
 
-The project has four parts. Each has its own README with more detail. The table lists the files you're most likely to want to change, and when you might want to.
+The project has four parts, plus the behaviour files that describe them. Each has its own README with more detail. The table lists the files you're most likely to want to change, and when you might want to.
 
 | Part | File or folder | When to contribute here |
 | --- | --- | --- |
@@ -45,6 +45,7 @@ The project has four parts. Each has its own README with more detail. The table 
 | **[Arena](Arena)**: the PhyslibArena website, where people submit questions, directions and papers for a maintainer to approve | [`public/`](Arena/public) | If you want to improve the website's pages, layout or styles. See the [design guide](Arena/DESIGN.md) first. |
 | | [`backend/`](Arena/backend) | If you want to change how submissions are handled, approved and added to the repository, or how sign-in works. |
 | | [`server/`](Arena/server) | If you want to change how the Arena is installed on a server, updated or secured. [`Arena/server/README.md`](Arena/server/README.md) has the instructions for running it. |
+| **[Behaviour](Behaviour)**: what each part does, situation by situation, checked by tests | [`Writer.feature`](Behaviour/Writer.feature), [`Reviewer.feature`](Behaviour/Reviewer.feature), [`Core.feature`](Behaviour/Core.feature) | If you think a part should behave differently in some situation. Change the scenario, then the code and its test, in the same pull request. The Arena shows these on its *How it behaves* page. |
 
 
 

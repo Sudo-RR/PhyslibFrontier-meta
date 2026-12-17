@@ -8,6 +8,7 @@ A small Python web server using only the standard library (Python 3.10 or later)
 | [`submissions.py`](submissions.py) | The holding area: submitted questions, directions and papers, in SQLite. |
 | [`core.py`](core.py) | The link to the Core: reads `Goals/`, `Directions/` and `Papers/` from a clone of the repository, and opens a change when a submission is approved. |
 | [`reviewing.py`](reviewing.py) | The Review process page: the reviewers' handbooks, instructions and CI checks, read from the `Reviewer/` folder of the same checkout (`--reviewer-dir`; mounted read-only on a server), with Physlib's handbook pages downloaded as the reviewers do. |
+| [`behaviour.py`](behaviour.py) | The How it behaves page: the feature files of the `Behaviour/` folder of the same checkout (next to `--reviewer-dir`, or `--behaviour-dir`; mounted read-only on a server), parsed into rules, scenarios and steps. |
 | [`activity.py`](activity.py) | The Activity dashboard: reads the last 30 days of changes from the Core (at most every 20 seconds) and gives each a status, its votes, its log (claims, uploads, the reviewer's progress and verdicts), its claim's state and deadline, and what the reviewer is doing on it, read with `Reviewer/app/changelog.py` and the `[claims]` settings of `Reviewer/reviewer.toml` (`--reviewer-dir`). |
 | [`papers.py`](papers.py) | Reads a paper's Literature Links files, applies its `_defaults.json`, and shapes the links for the page. |
 | [`arxiv.py`](arxiv.py) | Looks a submitted paper up on arXiv's API, and writes its `_defaults.json`. |

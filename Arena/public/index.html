@@ -43,6 +43,7 @@
           <summary class="site-nav-type">Explore</summary>
           <div class="nav-menu-list">
             <a class="site-nav-type" href="#reviewing">Review process <span>the handbooks and checks every change passes</span></a>
+            <a class="site-nav-type" href="#behaviour">How it behaves <span>what the writers, reviewer and Core do, situation by situation</span></a>
             <a class="site-nav-type" data-link="core" href="https://frontier.physlib.io/" target="_blank" rel="noopener">PhyslibFrontier on Gerrit ↗ <span>the repository, every change and its review</span></a>
             <a class="site-nav-type" data-link="mirror" href="https://github.com/physlib-community/PhyslibFrontier_mirror" target="_blank" rel="noopener">PhyslibFrontier on GitHub ↗ <span>a read-only copy, updated after every merge</span></a>
             <a class="site-nav-type" href="https://github.com/physlib-community/PhyslibFrontier-meta" target="_blank" rel="noopener">Arena, writers and reviewers ↗ <span>their code and handbooks, on GitHub</span></a>
@@ -172,6 +173,21 @@
         <li><strong>PhyslibFrontier's own pages, the instructions and the CI checks</strong> are in <a href="https://github.com/physlib-community/PhyslibFrontier-meta" target="_blank" rel="noopener">PhyslibFrontier-meta</a>. A new page is a new file in a handbook's folder; a new CI check is a new script in <code>Reviewer/CI-scripts</code>.</li>
         <li><strong>Physlib's pages</strong> are part of <a href="https://github.com/leanprover-community/physlib/tree/master/docs/ContributionHandbook" target="_blank" rel="noopener">Physlib's contribution handbook</a>, and are changed there. To replace one only for PhyslibFrontier, add a page with the same name to the Code handbook; to leave one out, add it to <code>physlib_exclude</code> in <a href="https://github.com/physlib-community/PhyslibFrontier-meta/blob/main/Reviewer/reviewer.toml" target="_blank" rel="noopener"><code>reviewer.toml</code></a><span id="excluded-pages"></span>.</li>
         <li><strong>Once merged</strong>, the reviewer servers and every writer use the new version within minutes.</li>
+      </ol>
+    </section>
+
+    <section data-view="behaviour" hidden aria-labelledby="behaviour-title">
+      <h1 id="behaviour-title" class="view-title">How it behaves</h1>
+      <p class="view-lead">What the writers, the reviewer and the Core do, situation by situation. Each situation is a scenario: <strong>Given</strong> how things stand, <strong>When</strong> something happens, <strong>Then</strong> what follows. Every line is also a test, run against the real code on every pull request, so this is what the system actually does.</p>
+      <p id="behaviour-unavailable" class="notice" hidden>The behaviour files can't be shown here right now. They are in <a href="https://github.com/physlib-community/PhyslibFrontier-meta/tree/main/Behaviour" target="_blank" rel="noopener">the PhyslibFrontier-meta repository</a>.</p>
+      <div class="site-filter-bar behaviour-parts"><div class="site-filter-row" id="behaviour-parts" role="group" aria-label="Part"></div></div>
+      <article class="behaviour-feature" id="behaviour-feature" aria-live="polite"></article>
+
+      <h2 class="section-title">Suggest a change to how it behaves</h2>
+      <ol class="suggest-steps">
+        <li><strong>Find the scenario</strong> above, and use <em>Suggest an edit</em>. GitHub opens the feature file in its editor and turns your edit into a pull request. A new situation is a new scenario under the rule it belongs to.</li>
+        <li><strong>The code and its test change with it</strong>, in the same pull request. A step with nothing behind it fails, so a scenario can't say one thing while the code does another.</li>
+        <li><strong>Once merged</strong>, the servers and every writer behave the new way within minutes, and this page shows it.</li>
       </ol>
     </section>
 

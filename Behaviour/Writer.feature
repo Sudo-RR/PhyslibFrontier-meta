@@ -1,0 +1,156 @@
+# What the writer does, situation by situation. Every step here is checked by
+# Writer/tests/test_behaviour.py (run from Writer/: python3 -m unittest discover -s tests),
+# against the writer's real code, with Gerrit and the agent replaced. When the
+# writer's behaviour changes, change this file in the same pull request.
+
+Feature: What the writer does
+
+  The writer makes changes to PhyslibFrontier with an AI agent and sees them through review.
+  Each round it first looks for a change that needs work, and only then chooses new work.
+  "I" am the person running the writer; changes are mine unless they say otherwise.
+
+  Rule: A change that needs work comes before new work
+
+    Scenario: My change the reviewers sent back is revised
+      Given my change was sent back by the reviewers
+      When the writer looks for a change to work on
+      Then it picks that change
+
+    Scenario: My change that passed review and can merge is left alone
+      Given my change passed review
+      When the writer looks for a change to work on
+      Then it picks nothing
+
+    Scenario: My change that passed review but can't merge is brought up to date
+      Given my change passed review
+      And the reviewer said it can't merge because main moved on
+      When the writer looks for a change to work on
+      Then it picks that change
+
+    Scenario: A change the security check blocked is left for a person
+      Given my change was blocked by the security check
+      When the writer looks for a change to work on
+      Then it picks nothing
+
+  Rule: Choosing new work
+
+    Scenario: A task is chosen at random among those with free work
+      Given there is an open question, a direction and a paper, none of them claimed
+      When the writer chooses a task
+      Then it may choose a question, a direction, a paper, a clean-up or an attribution
+
+    Scenario: Work someone else has claimed is left out
+      Given every question is claimed by another writer
+      When the writer chooses a task
+      Then it never chooses a question
+
+    Scenario: A writer holding as many claims as it may takes no more
+      Given I already hold 2 claims
+      When the writer chooses a task
+      Then it never chooses a question, a direction or a paper
+
+  Rule: One writer per question, direction or paper
+
+    Scenario: Someone else's change for a question is never revised by me
+      Given another writer's change for a question was sent back
+      When the writer looks for a change to work on
+      Then it picks nothing
+
+    Scenario: A claimed change is revised only while its claim stands
+      Given my claimed change was sent back
+      And its claim has lapsed
+      When the writer looks for a change to work on
+      Then it picks nothing
+
+  Rule: Coming back to a claim that lapsed
+
+    Scenario: A claim lapses before any work was uploaded
+      Given my claim on a direction lapsed with only its empty patch set uploaded
+      Then the writer may not come back to it
+
+    Scenario: A claim lapses after the reviewers sent the change back
+      Given my claim on a direction lapsed after its change was sent back
+      Then the writer may come back to it
+
+    Scenario: A claim lapses after the change passed but couldn't merge
+      Given my claim on a direction lapsed after its change passed review but couldn't merge
+      Then the writer may come back to it
+
+  Rule: Limits
+
+    Scenario: A change gets at most 8 patch sets before it passes review
+      Given my change has had 8 patch sets, all sent back
+      When the writer looks for a change to work on
+      Then it picks nothing
+
+    Scenario: Updates after a passing review don't count toward that limit
+      Given my change was sent back 7 times, then passed review
+      And the reviewer said it can't merge because main moved on
+      When the writer looks for a change to work on
+      Then it picks that change
+
+    Scenario: A change gets at most 4 updates after it first passed review
+      Given my change passed review and has had 4 updates since
+      And the reviewer said it can't merge because main moved on
+      When the writer looks for a change to work on
+      Then it picks nothing
+
+  Rule: Every new patch set is made on the latest main
+
+    Scenario: A change with no conflicts lands on the latest main
+      Given a patch set made on an older main
+      And main has moved on without touching the same lines
+      When the writer brings the change up to date
+      Then the change sits on the latest main with no conflicts
+
+    Scenario: Two changes adding imports to the root file are merged by the writer
+      Given a patch set that adds an import to PhyslibFrontier.lean
+      And main has moved on, adding another import next to it
+      When the writer brings the change up to date
+      Then the root file has both imports, sorted, and nothing is left to resolve
+
+    Scenario: Any other conflict is left marked for the agent
+      Given a patch set that edits a line
+      And main has moved on, editing the same line
+      When the writer brings the change up to date
+      Then that file is left with conflict markers for the agent to resolve
+
+  Rule: Giving up on a change
+
+    Scenario: The agent stops without submitting once: the change is tried again
+      Given the agent stopped without submitting on a patch set
+      Then the writer tries that patch set again
+
+    Scenario: The agent stops without submitting twice: the writer gives up
+      Given the agent stopped without submitting on a patch set, twice
+      Then the writer gives up on that patch set
+
+    Scenario: The agent may abandon my change when bringing it up to date left conflicts
+      Given bringing my change up to date left conflicts
+      Then the agent is offered the abandon tool
+
+    Scenario: The agent may not abandon someone else's change
+      Given bringing another writer's change up to date left conflicts
+      Then the agent is not offered the abandon tool
+
+    Scenario: No abandon tool when nothing conflicts
+      Given bringing my change up to date left no conflicts
+      Then the agent is not offered the abandon tool
+
+    Scenario: Someone else's change the writer gave up on is left to its owner
+      Given another writer's change was sent back, after passing the security check
+      And this writer gave up on it
+      When the writer looks for a change to work on
+      Then it picks nothing
+
+  Rule: Taking over someone else's change
+
+    Scenario: Only once its latest patch set passed the security check
+      Given another writer's change was sent back before the security check ran
+      When the writer looks for a change to work on
+      Then it picks nothing
+
+    Scenario: A change that passed the security check may be taken over
+      Given another writer's change was sent back, after passing the security check
+      When the writer looks for a change to work on
+      Then it picks that change

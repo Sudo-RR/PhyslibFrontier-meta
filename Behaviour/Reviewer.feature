@@ -1,0 +1,140 @@
+# What the reviewer does, situation by situation. Every step here is checked by
+# Reviewer/tests/test_behaviour.py (run from the repository root: python3 -m unittest discover -s Reviewer/tests),
+# against the reviewer's real code, with Gerrit, the Arena and the AI replaced. When the reviewer's
+# behaviour changes, change this file in the same pull request.
+
+Feature: What the reviewer does
+
+  The reviewer watches the Core for new patch sets. For each it checks the files the change may touch,
+  runs the AI security check, then CI and the AI code review, and votes. It also keeps the claim rules
+  and merges what passed.
+
+  Rule: A change may only touch the files its task allows
+
+    Scenario: A change naming no task fails before anything runs
+      Given a change whose commit names no task
+      When the reviewer checks what it touches
+      Then it fails, saying the commit must name a task
+
+    Scenario: A change naming a task that doesn't exist fails
+      Given a change whose commit names the task "make-coffee"
+      When the reviewer checks what it touches
+      Then it fails, saying that task isn't in Writer/tasks.toml
+
+    Scenario: A change for a question touching another question's files fails
+      Given a change for the question "q1" that changes "Goals/q2/Evidence/Basic.md"
+      When the reviewer checks what it touches
+      Then it fails, listing "Goals/q2/Evidence/Basic.md"
+
+    Scenario: A change for a question touching its own evidence and the library passes
+      Given a change for the question "q1" that changes "Goals/q1/Evidence/Solution.lean"
+      And it also changes "PhyslibFrontier/QFT/Basic.lean"
+      When the reviewer checks what it touches
+      Then nothing is wrong
+
+    Scenario: A clean-up may touch one question's evidence at a time
+      Given a clean-up change that changes "Goals/q1/Evidence/Basic.md" and "Goals/q2/Evidence/Basic.md"
+      When the reviewer checks which question's evidence it cleans up
+      Then it fails, saying one question at a time
+
+  Rule: Claims on a question, direction or paper
+
+    Scenario: A claim lasts an hour
+      Given a writer claimed a question 59 minutes ago
+      Then the claim stands
+      And after 2 more minutes it has lapsed
+
+    Scenario: A writer may ask for more time, at most three times
+      Given a writer claimed a question and asked for more time 4 times, every 45 minutes
+      Then only 3 requests count, and the claim lasts an hour from the third
+
+    Scenario: A change in review has no deadline
+      Given a writer's claimed change is waiting for review
+      Then its claim has no deadline
+
+    Scenario: A change sent back gives its writer an hour to start revising
+      Given a writer's claimed change was sent back 40 minutes ago
+      Then the claim stands
+      And after 21 more minutes it has lapsed
+
+    Scenario: A change for a question that didn't start as a claim is closed
+      Given an unreviewed change for a question that didn't start as a claim
+      Then the reviewer closes it
+
+    Scenario: A claimed change sent back after its last revision is abandoned
+      Given a writer's claimed change was sent back 9 times
+      Then the claim is out of revisions
+
+  Rule: Merging, and keeping up with main
+
+    Scenario: A change that passed review and can merge is submitted
+      Given a change that passed review
+      And Gerrit can merge it
+      When the reviewer tries to submit it
+      Then it is submitted
+
+    Scenario: A change that passed review but can't merge is sent to its writer
+      Given a change that passed review
+      And Gerrit can't merge it, because it conflicts in "PhyslibFrontier.lean"
+      When the reviewer tries to submit it
+      Then it is not submitted
+      And the reviewer says it can't merge, naming "PhyslibFrontier.lean", as update 1 of 4
+
+    Scenario: It says so only once for each patch set
+      Given a change that passed review
+      And Gerrit can't merge it, because it conflicts in "PhyslibFrontier.lean"
+      When the reviewer tries to submit it twice
+      Then it says it can't merge only once
+
+    Scenario: Updates don't use up revisions
+      Given a writer's claimed change was sent back 6 times, then passed review
+      And it couldn't merge, and its update was sent back
+      Then the claim has 2 revisions and 3 updates left
+
+    Scenario: After 4 updates, a change that still can't merge is abandoned
+      Given a change that passed review and has had 4 updates since
+      And Gerrit can't merge it, because it conflicts in "PhyslibFrontier.lean"
+      When the reviewer tries to submit it
+      Then the reviewer abandons it, as it has had all 4 updates
+
+  Rule: Reviewer keys
+
+    Scenario: A failing key is reported, and the review goes on with another of the same provider
+      Given a review running on an OpenAI key that OpenAI refuses
+      And another OpenAI key is free
+      When the security check is run
+      Then the refused key is reported as invalid
+      And the check is run on the other key
+      And the reviewer asked only for OpenAI keys
+
+    Scenario: With no key left, the review waits
+      Given a review running on a key that is out of credit
+      And no other key is free
+      When the security check is run
+      Then the review waits for a key
+
+    Scenario: A key for its owner's changes only is never used on someone else's
+      Given the Arena offers alice's key for her own changes only, for bob's change
+      When the reviewer asks for a key
+      Then it doesn't use the key, and tells the Arena
+
+  Rule: One model reviews a change from start to finish
+
+    Scenario: The first review that used a key decides the provider
+      Given the reviewer's first review of a change was by "gpt-6.2-sol (OpenAI)"
+      And a later one was by "claude-opus-5-5 (Anthropic)"
+      Then the change is reviewed by OpenAI's model
+
+    Scenario: Someone else's message can't choose the model
+      Given the change's author posted "AI reviewer: gpt-6.2-sol (OpenAI)"
+      And the reviewer's first review of a change was by "claude-opus-5-5 (Anthropic)"
+      Then the change is reviewed by Anthropic's model
+
+    Scenario: Reviews from before models were named were Claude's
+      Given the reviewer passed a change's security check before reviews named their model
+      Then the change is reviewed by Anthropic's model
+
+    Scenario: A review names its model only if the model answered
+      Given a review in which the model answered
+      When the reviewer posts its verdict
+      Then the verdict ends by naming the model

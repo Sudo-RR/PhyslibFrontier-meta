@@ -11,6 +11,7 @@ A reviewer server watches the Core server for changes, reviews each new patch se
 | [`CI-scripts/`](CI-scripts) | Extra CI checks. Every executable file here runs after the build. |
 | [`Code-Review/`](Code-Review) | The AI code review: its instructions ([`Prompt.md`](Code-Review/Prompt.md)) and the four review handbooks, Code, Evidence, Direction and Paper. See [`Code-Review/README.md`](Code-Review/README.md). |
 | [`Security-Checks/Prompt.md`](Security-Checks/Prompt.md) | Instructions for the AI security review. |
+| [`../Behaviour/Reviewer.feature`](../Behaviour/Reviewer.feature) | What the reviewer does, situation by situation, in plain language: what a change may touch, claims, merging and keeping up with `main`, reviewer keys, one model per change. Every line is checked by [`tests/test_behaviour.py`](tests/test_behaviour.py). |
 
 ## Review process
 

@@ -1726,10 +1726,90 @@ async function showReviewing(argument) {
   }));
 }
 
+// ------------------------------------------------------------ how it behaves
+
+let behaviour = null;
+
+function behaviourSteps(steps, className) {
+  const list = element("ol", undefined, className);
+  for (const step of steps) {
+    const item = element("li", undefined, `step step-${step.keyword.toLowerCase()}`);
+    item.append(element("span", step.keyword, "step-keyword"), element("span", step.text, "step-text"));
+    list.append(item);
+  }
+  return list;
+}
+
+async function showBehaviour(argument) {
+  behaviour = behaviour || await api("/api/behaviour");
+  $("#behaviour-unavailable").hidden = behaviour.available;
+  if (!behaviour.available) return;
+  // Which part to show: #behaviour/<part>, or the first (the writer).
+  const feature = behaviour.features.find((f) => f.part === decodeURIComponent(argument || ""))
+    || behaviour.features[0];
+
+  $("#behaviour-parts").replaceChildren(...behaviour.features.map((f) => {
+    const chip = element("a", undefined, "filter-chip");
+    chip.href = `#behaviour/${encodeURIComponent(f.part)}`;
+    chip.append(f.part, element("span", ` ${f.scenario_count}`, "chip-count"));
+    if (f === feature) chip.setAttribute("aria-current", "page");
+    return chip;
+  }));
+
+  const head = element("div", undefined, "reader-head");
+  const where = element("p", undefined, "muted small");
+  where.append(`The ${feature.part}${feature.what ? `: ${feature.what}` : ""} · ${feature.scenario_count} scenarios`);
+  const actions = element("p", undefined, "reader-actions");
+  const edit = link("Suggest an edit ↗", feature.edit_url);
+  edit.className = "button button--secondary";
+  actions.append(edit, link("View on GitHub ↗", feature.url), link("The tests behind it ↗", feature.tests_url));
+  head.append(where, actions);
+
+  const body = [head, element("h2", feature.name, "behaviour-name")];
+  if (feature.description) body.push(element("p", feature.description, "behaviour-description"));
+  if (feature.background.length) {
+    const background = element("div", undefined, "behaviour-background");
+    background.append(element("p", "In every scenario below", "behaviour-label"), behaviourSteps(feature.background, "steps"));
+    body.push(background);
+  }
+  const contents = element("nav", undefined, "behaviour-contents");
+  contents.setAttribute("aria-label", "Rules");
+  const rules = [];
+  feature.rules.forEach((rule, index) => {
+    const id = `rule-${feature.part}-${index + 1}`;
+    if (rule.name) {
+      const a = element("a", rule.name);
+      a.href = `#behaviour/${encodeURIComponent(feature.part)}`;
+      a.dataset.anchor = id;
+      contents.append(a);
+    }
+    const section = element("section", undefined, "behaviour-rule");
+    section.id = id;
+    if (rule.name) section.append(element("h3", rule.name, "rule-name"));
+    if (rule.description) section.append(element("p", rule.description, "muted"));
+    if (rule.background.length) {
+      const background = element("div", undefined, "behaviour-background");
+      background.append(element("p", "In every scenario of this rule", "behaviour-label"), behaviourSteps(rule.background, "steps"));
+      section.append(background);
+    }
+    const scenarios = element("div", undefined, "scenarios");
+    for (const scenario of rule.scenarios) {
+      const card = element("div", undefined, "scenario");
+      card.append(element("p", scenario.name, "scenario-name"), behaviourSteps(scenario.steps, "steps"));
+      scenarios.append(card);
+    }
+    section.append(scenarios);
+    rules.push(section);
+  });
+  if (contents.childElementCount > 1) body.push(contents);
+  $("#behaviour-feature").replaceChildren(...body, ...rules);
+}
+
 const VIEWS = {
   home: () => {},
   activity: showActivity,
   reviewing: showReviewing,
+  behaviour: showBehaviour,
   goals: showGoals,
   goal: (id) => showEntry("goal", id),
   direction: (id) => showEntry("direction", id),
