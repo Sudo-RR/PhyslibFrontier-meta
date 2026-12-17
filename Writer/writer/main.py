@@ -317,7 +317,8 @@ class Watcher:
                 continue
             for change in mine:
                 state = changelog.claim_state(change, self.reviewer_cfg, time.time())
-                if not state or state["state"] != "sent_back" or state["lapsed"] or not state["more_time_left"] \
+                if not state or state["state"] not in ("sent_back", "conflict") or state["lapsed"] \
+                        or not state["more_time_left"] \
                         or change["_number"] == self.busy_with() or state["deadline"] - time.time() > 900:
                     continue
                 number, times = state["more_time_used"] + 1, state["more_time_used"] + state["more_time_left"]
@@ -334,15 +335,17 @@ class Watcher:
 
 
 def find_revision(cfg: dict, env: dict, tasks: dict, number: int | None = None, come_back: bool = True) -> dict | None:
-    """An open change the reviewers sent back that a writer may revise, or None.
+    """An open change that a writer may revise, or None: one the reviewers sent back, or one that passed
+    review but can no longer merge because main has moved on (the reviewer's `conflict` message), which
+    the writer brings up to date.
 
     Your own changes come first, then your own claimed changes the reviewer
     abandoned because a deadline passed (restored, if no one has claimed what
     they work on since: see return_to_lapsed; not with --no-upload), then other people's that have
     had no activity for OTHERS_IDLE_DAYS. A change qualifies when its latest
     patch set got Code-Review or Verified -1 (never one the security check
-    blocked), it was made for a writer task, and it has revisions left under
-    the configured limit.
+    blocked) or passed but can't merge, it was made for a writer task, and it has revisions (or,
+    once it has passed review, updates) left under the configured limits.
     """
     core = cfg["core"]
     options = "o=CURRENT_REVISION&o=CURRENT_COMMIT&o=MESSAGES&o=DETAILED_ACCOUNTS"
@@ -352,10 +355,10 @@ def find_revision(cfg: dict, env: dict, tasks: dict, number: int | None = None, 
         change = first_revisable(found, tasks, me, number)
         if change is None:
             raise SystemExit(f"Change {number} isn't one a writer can revise (open, made for a writer task, "
-                             "and sent back by the reviewers).")
+                             "and sent back by the reviewers, or approved but unable to merge).")
         return change
     wanted = (f"project:{core['project']} branch:{core['branch']} status:open -is:wip "
-              "(label:Code-Review<0 OR label:Verified<0) -label:Security-Check<0")
+              "(label:Code-Review<0 OR label:Verified<0 OR label:Code-Review>0) -label:Security-Check<0")
 
     def query(extra: str) -> list[dict]:
         found = gerrit_get(cfg, env, "changes/?n=25&" + options + "&q=" + urllib.parse.quote(f"{wanted} {extra}"))
@@ -383,7 +386,7 @@ def first_revisable(candidates: list[dict], tasks: dict, me: int, number: int | 
             continue
         state = changelog.claim_state(change, claim_config, time.time())
         if state is not None:
-            if state["state"] != "sent_back" or state["lapsed"]:
+            if state["state"] not in ("sent_back", "conflict") or state["lapsed"]:
                 if number is not None:
                     raise SystemExit(f"Change {number}'s claim isn't one that can be revised now ({state['state']}"
                                      f"{', lapsed' if state['lapsed'] else ''}).")
@@ -394,7 +397,15 @@ def first_revisable(candidates: list[dict], tasks: dict, me: int, number: int | 
         task = tasks.get(task_ids[-1]) if task_ids else None
         if task is None or task.get("made_by") == "arena":
             continue
-        if revision["_number"] >= max_patch_sets:
+        if changelog.needs_work(change) is None:
+            if number is not None:
+                raise SystemExit(f"Change {number} wasn't sent back, and can merge as it is.")
+            continue
+        if changelog.out_of_updates(change, claim_config):
+            if number is not None:
+                raise SystemExit(f"Change {number} has had all its updates after passing review; it's being abandoned.")
+            continue
+        if changelog.first_approval(change) is None and revision["_number"] >= max_patch_sets:
             if number is not None:
                 raise SystemExit(f"Change {number} already has {revision['_number']} patch sets; it's left to a person.")
             continue
@@ -462,6 +473,22 @@ def return_to_lapsed(cfg: dict, env: dict) -> dict | None:
     return None
 
 
+def up_to_date_note(branch: str, conflicts: list[str], resolved: bool) -> str:
+    """For the agent: the change has been put onto the latest main, and what that left to resolve."""
+    note = (f"\n\n`{branch}` has moved on since this patch set was made, so the writer has put the change onto the "
+            f"latest `{branch}`: the project folder holds the latest `{branch}` with this change's edits applied. ")
+    if resolved:
+        note += "Both sides added imports to PhyslibFrontier.lean; the writer merged them. "
+    if not conflicts:
+        return note + "Nothing else conflicted."
+    return note + (f"These files conflict: {', '.join(conflicts)}. Each conflicting part is marked in the file, "
+                   f"`<<<<<<<` to `=======` being the latest `{branch}` (what others merged since) and `=======` to "
+                   f"`>>>>>>>` this change. Resolve every one, keeping what both sides meant, and remove the markers: "
+                   "`check` fails while any are left. If the conflicts show that the latest "
+                   f"`{branch}` already does much of what this change did, or makes it pointless, call `abandon` "
+                   "instead of submit, saying why.")
+
+
 def review_feedback(cfg: dict, env: dict, change: dict, files: list[str]) -> str:
     """What the reviewers said about the change's latest patch set, for the agent."""
     revision = change["revisions"][change["current_revision"]]
@@ -471,7 +498,8 @@ def review_feedback(cfg: dict, env: dict, change: dict, files: list[str]) -> str
              "", "The files it changes:", *[f"  {path}" for path in files]]
     # The reviewer's verdicts and people's comments: not Gerrit's or the log's own notes.
     messages = [m for m in change.get("messages", []) if m.get("_revision_number") == patch_set
-                and (m.get("tag") == changelog.REVIEWER or not str(m.get("tag", "")).startswith("autogenerated:"))]
+                and (m.get("tag") in (changelog.REVIEWER, changelog.CONFLICT)
+                     or not str(m.get("tag", "")).startswith("autogenerated:"))]
     for message in messages:
         author = (message.get("author") or {}).get("username", "someone")
         parts += ["", f"Review by {author}:", message.get("message", "").strip()]
@@ -784,14 +812,29 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
     #    its latest patch set), and read the goals and directions from `main`.
     workspace = Workspace(DATA)
     feedback = None
+    # A revision is made on the latest main, whatever its last patch set was made on: the writer keeps
+    # its changes up to date. `conflicts`: files left conflicting, for the agent to resolve.
+    need, conflicts, resolved, start = None, [], False, None
     if revision:
         current = revision["revisions"][revision["current_revision"]]
+        need = changelog.needs_work(revision) or "sent_back"
+        url = f"{core['url'].rstrip('/')}/c/{core['project']}/+/{revision['_number']}"
         log(f"Revising change {revision['_number']} (patch set {current['_number']}) after its review: "
-            f"{revision['subject']}\n{core['url'].rstrip('/')}/c/{core['project']}/+/{revision['_number']}")
-        head, base = workspace.reset_to_change(project_url, core["branch"], current["ref"])
-        main_rev = workspace.git("rev-parse", f"core/{core['branch']}").strip()
+            f"{revision['subject']}\n{url}" if need == "sent_back" else
+            f"Bringing change {revision['_number']} (patch set {current['_number']}) up to date: it passed review, "
+            f"but can't merge since `{core['branch']}` moved on. {revision['subject']}\n{url}")
+        head, old_base = workspace.reset_to_change(project_url, core["branch"], current["ref"])
+        base = main_rev = workspace.git("rev-parse", f"core/{core['branch']}").strip()
+        conflicts, resolved = workspace.onto(head, main_rev)
+        if old_base != main_rev:
+            log(f"Put the change onto the latest `{core['branch']}`"
+                + (f": it conflicts in {', '.join(conflicts)}, which the agent resolves." if conflicts else
+                   ", merging the root file's imports." if resolved else "."))
+        start = workspace.snapshot()
         changed_before, deleted_before = workspace.changes(base)
         feedback = review_feedback(cfg, env, revision, changed_before + deleted_before)
+        if old_base != main_rev:
+            feedback += up_to_date_note(core["branch"], conflicts, resolved)
     else:
         log(f"Fetching the latest {core['project']} from {core['url']}")
         base = main_rev = workspace.reset(project_url, core["branch"])
@@ -894,7 +937,11 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
     def check() -> str:
         workspace.prepare_ci_input(base, DATA / "ci-input", task_id)
         passed, report = ci_report(sandbox.run_ci(reviewer_cfg["ci"]["build_command"], DATA / "ci-input"))
-        return ("All checks passed.\n\n" if passed else "Some checks failed.\n\n") + report
+        marked = workspace.marked(conflicts) if conflicts else []
+        if marked:
+            report = (f"These files still hold conflict markers (<<<<<<< and >>>>>>>): {', '.join(marked)}. "
+                      f"Resolve them.\n\n{report}")
+        return ("All checks passed.\n\n" if passed and not marked else "Some checks failed.\n\n") + report
 
     # 3. The agent.
     prompt_path = (WRITER / task.get("prompt", "")).resolve() if task.get("prompt") else None
@@ -1004,19 +1051,89 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
 
     ctx = Context(workspace=workspace, sandbox=sandbox, may_change=may_change, check=check,
                   can_update_dependencies=may_change("lake-manifest.json"),
-                  output_characters=cfg["agent"]["output_characters"], log=log, review=review)
+                  output_characters=cfg["agent"]["output_characters"], log=log, review=review,
+                  can_abandon=bool(revision and conflicts))
     # 4-6. The agent works, then the reviewers' checks run on what it made: CI, then the AI review. Until
     #      both pass, the agent carries on with what they said, on the same work. It stops only if it
     #      makes no progress for a few attempts in a row, rather than use up your Claude usage.
     claim = held.get("claim")
     if claim and not claim.new and not revision.get("_came_back"):
         patch_set = revision["revisions"][revision["current_revision"]]["_number"]
+        on = (f"on the review of patch set {patch_set}" if need == "sent_back" else
+              f"bringing patch set {patch_set} up to date with `{core['branch']}`")
         claim.note(changelog.WORKING_AGAIN,
-                   f"Working again on {claim.what}, on the review of patch set {patch_set}. The claim lasts "
+                   f"Working again on {claim.what}, {on}. The claim lasts "
                    f"until {changelog.when(time.time() + float(claim.rules['hours']) * 3600)}.",
                    work_in_progress=True)
     if claim:
         claim.keep_alive()
+
+    def upload(files: list[str], message: str) -> int:
+        """7. Upload for review: a new change, or a new patch set of the change being revised."""
+        log(f"\n{'=' * 72}\n{message}\n{'=' * 72}\nFiles:\n  " + "\n  ".join(files))
+        if args.no_upload:
+            log(f"\nNot uploaded (--no-upload). The change is in {workspace.root}.")
+            return 0
+        if not yes:
+            answer = input(f"\nUpload this change to {core['url']} as {env['GERRIT_USER']}? [y/N] ")
+            if answer.strip().lower() not in ("y", "yes"):
+                log(f"Not uploaded. The change is in {workspace.root}.")
+                return 0
+        # On top of the latest main (a revision too: see Workspace.onto), with the change's Change-Id.
+        workspace.commit(files, message, env["GIT_NAME"], env["GIT_EMAIL"])
+        try:
+            output = workspace.push(project_url, env["GERRIT_USER"], SECRETS / "gerrit-http-password",
+                                    core["branch"], ready=claim is not None)
+        except RuntimeError as error:
+            log(f"\n{error}\nThe change is in {workspace.root}."
+                + (f"\nIf the claim on {claim.what} lapsed, its change {claim.number} was abandoned."
+                   if claim else ""))
+            return 1
+        if claim:
+            claim.uploaded = True
+            claim.stop()
+        found = re.search(r"/\+/(\d+)", output)
+        UPLOADED["number"] = claim.number if claim else revision["_number"] if revision else \
+            int(found.group(1)) if found else None
+        log("\nUploaded for review." if not revision else
+            f"\nUploaded as a new patch set of change {revision['_number']}, for review.")
+        for line in output.splitlines():
+            if "http" in line:
+                log(line.removeprefix("remote:").strip())
+        return 0
+
+    def abandon(reason: str) -> int:
+        """The agent found the change not worth bringing up to date (the `abandon` tool): abandon it."""
+        log(f"\nThe agent abandons change {revision['_number']} instead of bringing it up to date:\n{reason}")
+        UPLOADED["number"] = None
+        if args.no_upload:
+            log("Not abandoned (--no-upload).")
+            return 0
+        why = f"instead of bringing it up to date with the latest `{core['branch']}`: {reason.rstrip('.')}."
+        if claim:
+            claim.release(why)   # abandons it, and says what it worked on is free again
+            return 0
+        try:
+            gerrit_request(cfg, env, f"changes/{revision['id']}/abandon",
+                           {"message": f"Abandoned by its writer, {why}", "notify": "NONE"})
+            log(f"Abandoned change {revision['_number']}.")
+        except (OSError, ValueError) as error:
+            log(f"Couldn't abandon change {revision['_number']} ({error}); it's left for a person.")
+            return 1
+        return 0
+
+    # A change that passed review and only needed putting onto the latest main: if that left no
+    # conflicts for the agent and CI passes, it is uploaded as it is, for the reviewers to review again.
+    if revision and need == "conflict" and not conflicts:
+        log("\nRunning the reviewers' CI checks on the change, on the latest main.")
+        report = check()
+        log(report)
+        changed, deleted = workspace.changes(base)
+        files = [path for path in changed + deleted if may_change(path)]
+        if report.startswith("All checks passed") and files:
+            return upload(files, revision["revisions"][revision["current_revision"]]["commit"]["message"])
+        feedback += (f"\n\nOn the latest `{core['branch']}`, the change no longer passes the CI checks. Fix that; "
+                     f"what they found:\n\n{report}")
     attempt, best, stalled = 0, None, 0
     current_prompt, current_feedback = task_prompt, feedback
     stall_limit = cfg.get("review", {}).get("stall_limit", 3)
@@ -1032,6 +1149,8 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
         if submission is None:
             log("\nThe agent stopped without submitting a change. Nothing was uploaded.")
             return 1
+        if submission.get("abandon") and ctx.can_abandon:
+            return abandon(submission["abandon"])
 
         # What changed, limited to what the task may change.
         changed, deleted = workspace.changes(base)
@@ -1040,7 +1159,7 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
         if outside:
             log("\nThese files changed but the task may not change them, so they are left out:\n  "
                 + "\n  ".join(outside))
-        if not files or (revision and workspace.changes(head) == ([], [])):
+        if not files or (revision and need == "sent_back" and workspace.snapshot() == start):
             log(f"\nThe agent made no change it may upload.\n\n{submission['description']}")
             return 1
 
@@ -1082,42 +1201,7 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
 
     # Nothing about the writer's own checks goes into the commit message: the reviewers judge the
     # change afresh, and may well find it passes.
-    message = commit_message(submission["title"], submission["description"])
-    log(f"\n{'=' * 72}\n{message}\n{'=' * 72}\nFiles:\n  " + "\n  ".join(files))
-    if args.no_upload:
-        log(f"\nNot uploaded (--no-upload). The change is in {workspace.root}.")
-        return 0
-    if not yes:
-        answer = input(f"\nUpload this change to {core['url']} as {env['GERRIT_USER']}? [y/N] ")
-        if answer.strip().lower() not in ("y", "yes"):
-            log(f"Not uploaded. The change is in {workspace.root}.")
-            return 0
-
-    # 7. Upload for review: a new change, or a new patch set of the change being revised.
-    if revision:
-        workspace.amend(base, files, message, env["GIT_NAME"], env["GIT_EMAIL"])
-    else:
-        workspace.commit(files, message, env["GIT_NAME"], env["GIT_EMAIL"])
-    try:
-        output = workspace.push(project_url, env["GERRIT_USER"], SECRETS / "gerrit-http-password", core["branch"],
-                                ready=claim is not None)
-    except RuntimeError as error:
-        log(f"\n{error}\nThe change is in {workspace.root}."
-            + (f"\nIf the claim on {claim.what} lapsed, its change {claim.number} was abandoned."
-               if claim else ""))
-        return 1
-    if claim:
-        claim.uploaded = True
-        claim.stop()
-    found = re.search(r"/\+/(\d+)", output)
-    UPLOADED["number"] = claim.number if claim else revision["_number"] if revision else \
-        int(found.group(1)) if found else None
-    log("\nUploaded for review." if not revision else
-        f"\nUploaded as a new patch set of change {revision['_number']}, for review.")
-    for line in output.splitlines():
-        if "http" in line:
-            log(line.removeprefix("remote:").strip())
-    return 0
+    return upload(files, commit_message(submission["title"], submission["description"]))
 
 
 # ------------------------------------------------------------ work and doctor
@@ -1166,20 +1250,28 @@ def look_after(args, cfg: dict, reviewer_cfg: dict, tasks: dict, project_url: st
         latest = [v for v in changelog.verdicts(change) if v["patch_set"] == changelog.current_patch_set(change)][-1]
         if latest["passed"]:
             log(f"Change {number} passed review; waiting for it to merge.")
-            while change.get("status") == "NEW":
+            # Until it merges, or the reviewer says it can't, because main moved on (then it is brought up to date).
+            while change.get("status") == "NEW" and changelog.needs_work(change) is None:
                 time.sleep(60)
                 try:
                     change = gerrit_get(cfg, read_settings(), f"changes/{urllib.parse.quote(core['project'], safe='')}"
                                                               f"~{number}?{CHANGE_OPTIONS}")
                 except (OSError, ValueError):
                     pass
-            log(f"Change {number} is {'merged' if change['status'] == 'MERGED' else change['status'].lower()}.")
-            return 0 if change["status"] == "MERGED" else 1
-        if latest["blocked"] or not latest["failed"]:
+            if change["status"] != "NEW":
+                log(f"Change {number} is {'merged' if change['status'] == 'MERGED' else change['status'].lower()}.")
+                return 0 if change["status"] == "MERGED" else 1
+            if changelog.out_of_updates(change, reviewer_cfg):
+                log(f"Change {number} can't merge and has had all its updates; the reviewer abandons it.")
+                return 1
+            log(f"Change {number} passed review, but can't merge since `{core['branch']}` moved on; bringing it "
+                "up to date.")
+        elif latest["blocked"] or not latest["failed"]:
             log(f"Change {number} needs a person to look at it (the reviewer "
                 + ("blocked it at the security check)." if latest["blocked"] else "couldn't vote on it)."))
             return 1
-        log(f"The reviewers sent change {number} back; revising it.")
+        else:
+            log(f"The reviewers sent change {number} back; revising it.")
         revise = copy.copy(args)
         revise.change = number
         try:

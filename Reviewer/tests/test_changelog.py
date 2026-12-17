@@ -198,5 +198,70 @@ class Items(unittest.TestCase):
                          ("paper", "2501.01234", None, "working"))
 
 
+PASSED = "Security-Check+1 Verified+1 Code-Review+1"
+
+
+def conflict(minutes: float, patch_set: int) -> dict:
+    return message(minutes, changelog.CONFLICT, f"Patch Set {patch_set}:\n\nPassed review, but it can't merge.", patch_set)
+
+
+class KeepingUpWithMain(unittest.TestCase):
+    """A change that passed review but can't merge is brought up to date: updates have their own limit."""
+
+    def state(self, c: dict, minutes: float) -> dict:
+        return changelog.claim_state(c, None, START + minutes * 60)
+
+    def test_passed_but_cant_merge_gives_an_hour_to_start_updating(self):
+        c = change([CLAIM, verdict(40, 2, PASSED), conflict(300, 2)], 2, wip=False)
+        self.assertEqual(self.state(c, 200)["state"], "conflict")
+        self.assertEqual(self.state(c, 330)["deadline"], START + 300 * 60 + HOUR)   # from the conflict message
+        self.assertTrue(self.state(c, 361)["lapsed"])
+        self.assertEqual(self.state(c, 330)["updates_left"], 4)
+        self.assertEqual(changelog.needs_work(c), "conflict")
+        self.assertEqual(self.state(change([CLAIM, verdict(40, 2, PASSED)], 2, wip=False), 200)["state"], "approved")
+
+    def test_a_conflict_message_on_an_earlier_patch_set_is_done_with(self):
+        c = change([CLAIM, verdict(40, 2, PASSED), conflict(60, 2), verdict(120, 3, PASSED)], 3, wip=False)
+        self.assertEqual(self.state(c, 130)["state"], "approved")
+        self.assertIsNone(changelog.needs_work(c))
+
+    def test_updates_dont_count_toward_revisions(self):
+        # Sent back six times, then passed; then an update sent back: still 2 revisions left, as before it.
+        found = [verdict(10 * k, k, "Verified-1") for k in range(2, 8)] + [verdict(80, 8, PASSED), conflict(90, 8),
+                                                                         verdict(100, 9, "Code-Review-1")]
+        state = self.state(change([CLAIM, *found], 9, wip=False), 110)
+        self.assertEqual(state["state"], "sent_back")
+        self.assertEqual((state["sent_back"], state["revisions_left"]), (6, 2))
+        self.assertEqual((state["updates_made"], state["updates_left"]), (1, 3))
+
+    def test_four_updates_at_most(self):
+        found = [verdict(10, 2, PASSED), conflict(15, 2)] + \
+                [m for k in range(3, 7) for m in (verdict(10 * k, k, PASSED), conflict(10 * k + 5, k))]
+        c = change([CLAIM, *found], 6, wip=False)
+        self.assertEqual(changelog.updates_made(c), 4)
+        self.assertEqual(self.state(c, 70)["state"], "out_of_updates")
+        self.assertFalse(changelog.can_return({**c, "status": "ABANDONED"}, None))
+        # The fourth update passing and merging is fine: it only runs out if it still needs another.
+        merges = change([CLAIM, *found[:-1]], 6, wip=False)
+        self.assertEqual(self.state(merges, 70)["state"], "approved")
+
+    def test_unclaimed_changes_follow_the_same_limits(self):
+        # Without a claim, the patch-set limit counts only patch sets before it passed review.
+        many = [verdict(10 * k, k, "Verified-1") for k in range(1, 8)] + [verdict(80, 8, PASSED), conflict(85, 8),
+                                                                        verdict(90, 9, "Verified-1")]
+        unclaimed = change(many, 9, wip=False)
+        self.assertFalse(changelog.spent(unclaimed, None))   # patch set 9 is an update, not a revision
+        self.assertEqual(changelog.needs_work(unclaimed), "sent_back")
+        out = [verdict(10, 1, PASSED), conflict(12, 1)] + \
+              [m for k in range(2, 6) for m in (verdict(10 * k, k, PASSED), conflict(10 * k + 2, k))]
+        self.assertTrue(changelog.spent(change(out, 5, wip=False), None))
+
+    def test_a_writer_may_come_back_to_a_lapsed_update(self):
+        lapsed = message(400, "", f"Abandoned automatically. The writer didn't start bringing it up to date. "
+                                  f"{changelog.LAPSED}", 2)
+        c = change([CLAIM, verdict(40, 2, PASSED), conflict(300, 2), lapsed], 2, wip=False, status="ABANDONED")
+        self.assertTrue(changelog.can_return(c, None))
+
+
 if __name__ == "__main__":
     unittest.main()

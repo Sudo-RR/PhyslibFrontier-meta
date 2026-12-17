@@ -96,7 +96,7 @@ class ToolBox:
             return f"No tool called {name}.", True
         with self.lock:  # one tool at a time: they share the project folder and the sandbox
             self.calls += 1
-            if self.calls > self.max_calls and name != "submit":
+            if self.calls > self.max_calls and name not in ("submit", "abandon"):
                 return ("You have used all your tool calls for this change. "
                         "Call submit now, describing what you did and what is left."), True
             if name not in QUIET_TOOLS:

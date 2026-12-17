@@ -29,8 +29,54 @@ GIT_SAFETY = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false",
               "-c", "credential.helper="]
 
 
+ROOT_FILE = "PhyslibFrontier.lean"   # imports every library file, sorted (Reviewer/CI-scripts/40-root-imports)
+IDENTITY = ["-c", "user.name=PhyslibFrontier writer", "-c", "user.email=writer@localhost"]
+MARKERS = ("<<<<<<< ", ">>>>>>> ")
+
+
 class PathError(Exception):
     """A path the agent may not read or write."""
+
+
+def _imports(text: str) -> tuple[dict[str, str], list[str]]:
+    """A root file's imports ({module: its line}) and its other lines."""
+    imports, rest = {}, []
+    for line in text.splitlines():
+        words = line.split()
+        if words[:1] == ["import"] and len(words) == 2:
+            imports[words[1]] = line
+        elif words[:2] == ["public", "import"] and len(words) == 3:
+            imports[words[2]] = line
+        else:
+            rest.append(line)
+    return imports, rest
+
+
+def merge_root_imports(base: str, ours: str, theirs: str) -> str | None:
+    """The root file with both sides' imports, when the change (`theirs`, made on `base`) only added or
+    removed imports in it and `ours` is the latest `main`: main's file, with the imports the change
+    added and without those it removed, sorted as CI wants ("Init" first). None if the change also
+    edited something else in it, which then needs resolving by hand."""
+    base_imports, base_rest = _imports(base)
+    our_imports, our_rest = _imports(ours)
+    their_imports, their_rest = _imports(theirs)
+    if their_rest != base_rest:
+        return None
+    modules = (set(our_imports) | (set(their_imports) - set(base_imports))) - (set(base_imports) - set(their_imports))
+    lines = {**their_imports, **our_imports}
+    ordered = [m for m in ("Init",) if m in modules] + sorted(m for m in modules if m != "Init")
+    out, placed = [], False
+    for line in ours.splitlines():
+        words = line.split()
+        if (words[:1] == ["import"] and len(words) == 2) or (words[:2] == ["public", "import"] and len(words) == 3):
+            if not placed:
+                out.extend(lines[m] for m in ordered)
+                placed = True
+            continue
+        out.append(line)
+    if not placed:
+        out = [lines[m] for m in ordered] + out
+    return "\n".join(out) + "\n"
 
 
 class Workspace:
@@ -92,6 +138,53 @@ class Workspace:
         listing = self.git("ls-tree", "--name-only", rev, "--", folder.rstrip("/") + "/")
         return sorted(line.rsplit("/", 1)[-1] for line in listing.splitlines() if line)
 
+    def onto(self, head: str, new_base: str) -> tuple[list[str], bool]:
+        """Bring a patch set (`head`) up to date: the workspace becomes `new_base` (the latest main) with the
+        patch set's own changes applied, uncommitted, as a three-way merge from its parent. Returns the
+        files left with conflicts (marked in them for the agent to resolve), and whether a conflict in
+        the root file's imports was resolved here."""
+        old_base = self.git("rev-parse", f"{head}~1").strip()
+        self.git("checkout", "-q", "-f", "--detach", new_base)
+        self.git("clean", "-q", "-ffd")
+        subprocess.run(["git", *GIT_SAFETY, *IDENTITY, f"--git-dir={self.git_dir}", f"--work-tree={self.root}",
+                        "cherry-pick", "--no-commit", "--allow-empty", head], capture_output=True, text=True,
+                       env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+        conflicts = sorted(filter(None, self.git("diff", "--name-only", "--diff-filter=U").splitlines()))
+        resolved = False
+        if ROOT_FILE in conflicts:
+            texts = [self.committed_file(rev, ROOT_FILE) for rev in (old_base, new_base, head)]
+            merged = merge_root_imports(*texts) if None not in texts else None
+            if merged is not None:
+                (self.root / ROOT_FILE).write_text(merged)
+                conflicts.remove(ROOT_FILE)
+                resolved = True
+        for leftover in ("CHERRY_PICK_HEAD", "MERGE_MSG"):
+            (self.git_dir / leftover).unlink(missing_ok=True)
+        self.git("reset", "-q")   # nothing staged: the changes are in the files, as after an agent's work
+        return conflicts, resolved
+
+    def marked(self, files: list[str]) -> list[str]:
+        """Those of `files` that still hold conflict markers."""
+        found = []
+        for relative in files:
+            path = self.root / relative
+            if path.is_file() and not path.is_symlink():
+                text = path.read_text(errors="replace")
+                if any(line.startswith(MARKERS) for line in text.splitlines()):
+                    found.append(relative)
+        return found
+
+    def snapshot(self) -> str:
+        """The workspace's files as a git tree id (ignored files left out), to tell whether anything changed."""
+        index = self.data / "snapshot-index"
+        env = {"GIT_INDEX_FILE": str(index)}
+        try:
+            self.git("read-tree", "HEAD", env=env)
+            self.git("add", "-A", ".", env=env)
+            return self.git("write-tree", env=env).strip()
+        finally:
+            index.unlink(missing_ok=True)
+
     # ------------------------------------------------------------ paths
 
     def path(self, relative: str) -> Path:
@@ -151,11 +244,13 @@ class Workspace:
     # ------------------------------------------------------------ uploading
 
     def commit(self, files: list[str], message: str, name: str, email: str) -> str:
-        """Commit the files, with a new Change-Id unless the message already has one (a claim's)."""
+        """Commit the files on top of HEAD, with a new Change-Id unless the message already has one (a claim's,
+        or the change's own, for a new patch set of a change brought up to date with `onto`)."""
         if not files:   # `git add -A --` with no paths would stage everything
             raise ValueError("Nothing to commit: no files were given.")
         if not re.search(r"^Change-Id: I[0-9a-f]{40}$", message, re.MULTILINE):
             message = f"{message.rstrip()}\n\nChange-Id: I{hashlib.sha1(uuid.uuid4().bytes).hexdigest()}"
+        self.git("read-tree", "HEAD")   # only `files` change, whatever else was staged
         self.git("add", "-A", "--", *files)
         self.git("-c", f"user.name={name}", "-c", f"user.email={email}",
                  "commit", "-q", "--no-verify", "-F", "-", stdin=f"{message.rstrip()}\n")
