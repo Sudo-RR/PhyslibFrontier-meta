@@ -1,7 +1,7 @@
-"""Run a Gherkin feature file (`behaviour.feature`) as unittest tests, with no dependencies.
+"""Run a Gherkin feature file (`Behaviour/<part>.feature`) as unittest tests, with no dependencies.
 
-Each part of the system (Writer, Reviewer, Core) describes what it does in a `behaviour.feature`
-file: a `Feature`, grouped into `Rule`s, each holding `Scenario`s of `Given` / `When` / `Then` steps
+Each part of the system (Writer, Reviewer, Core) describes what it does in a feature file in this
+folder: a `Feature`, grouped into `Rule`s, each holding `Scenario`s of `Given` / `When` / `Then` steps
 (`And` and `But` repeat the step before). A test file registers a Python function for each step,
 with a pattern in which `{name}` matches one value (quoted, or a single word or number), and calls
 `load`, which makes one unittest test per scenario. A scenario passes when every step runs without

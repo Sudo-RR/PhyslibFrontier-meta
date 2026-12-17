@@ -1,4 +1,4 @@
-"""The reviewer's behaviour.feature, checked against the reviewer's real code (testing/gherkin.py runs it).
+"""Behaviour/Reviewer.feature, checked against the reviewer's real code (Behaviour/gherkin.py runs it).
 
 Gerrit, the Arena and the AI are replaced: changes are built here with the messages the reviewer and
 the writers post, and the key process is a stand-in. Needs the reviewer's packages
@@ -15,7 +15,7 @@ from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "testing"))
+sys.path.insert(0, str(ROOT / "Behaviour"))
 sys.path.insert(0, str(ROOT / "Reviewer" / "app"))
 from gherkin import Steps, load  # noqa: E402
 
@@ -493,7 +493,7 @@ def names_model(world):
 if LOADED:
     CFG = tomllib.loads((ROOT / "Reviewer" / "reviewer.toml").read_text())
     TASKS = tomllib.loads((ROOT / "Writer" / "tasks.toml").read_text())["writer-task"]
-    load_tests = load(ROOT / "Reviewer" / "behaviour.feature", steps, setup)
+    load_tests = load(ROOT / "Behaviour" / "Reviewer.feature", steps, setup)
 else:
     @unittest.skip("needs the reviewer's packages (app/requirements.txt)")
     class ReviewerBehaviour(unittest.TestCase):

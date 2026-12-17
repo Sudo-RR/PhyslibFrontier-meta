@@ -1,5 +1,5 @@
-"""The Core's behaviour.feature, checked against project.config and the status page's code
-(testing/gherkin.py runs it).
+"""Behaviour/Core.feature, checked against project.config and the status page's code
+(Behaviour/gherkin.py runs it).
 
 project.config is read as Gerrit reads it (git-config format), and its submit requirements are
 evaluated against votes, so a change to who may do what, or to what a change needs to merge, shows
@@ -16,7 +16,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "testing"))
+sys.path.insert(0, str(ROOT / "Behaviour"))
 sys.path.insert(0, str(ROOT / "Core" / "status"))
 from gherkin import Steps, load  # noqa: E402
 import metrics  # noqa: E402
@@ -244,7 +244,7 @@ def private(world, words, account):
     assert words not in world.figures and account not in world.figures, world.figures
 
 
-load_tests = load(ROOT / "Core" / "behaviour.feature", steps)
+load_tests = load(ROOT / "Behaviour" / "Core.feature", steps)
 
 if __name__ == "__main__":
     unittest.main()

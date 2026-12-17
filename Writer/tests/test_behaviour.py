@@ -1,4 +1,4 @@
-"""The writer's behaviour.feature, checked against the writer's real code (testing/gherkin.py runs it).
+"""Behaviour/Writer.feature, checked against the writer's real code (Behaviour/gherkin.py runs it).
 
 Gerrit is replaced by changes built here, with the messages the reviewer and the writer post; git is
 real, in a temporary folder. No agent runs.
@@ -17,7 +17,7 @@ from unittest import mock
 
 WRITER = Path(__file__).resolve().parents[1]
 ROOT = WRITER.parent
-sys.path.insert(0, str(ROOT / "testing"))
+sys.path.insert(0, str(ROOT / "Behaviour"))
 sys.path.insert(0, str(WRITER / "writer"))
 from gherkin import Steps, load  # noqa: E402
 
@@ -405,7 +405,7 @@ if LOADED:
     CONFIG = tomllib.loads((ROOT / "Reviewer" / "reviewer.toml").read_text())
     TASKS = tomllib.loads((WRITER / "tasks.toml").read_text())["writer-task"]
     ORIGINAL = (main.GIVEN_UP, main.STOPPED)
-    load_tests = load(WRITER / "behaviour.feature", steps, setup)
+    load_tests = load(ROOT / "Behaviour" / "Writer.feature", steps, setup)
 
     def tearDownModule():
         main.GIVEN_UP, main.STOPPED = ORIGINAL

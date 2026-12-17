@@ -1,5 +1,5 @@
 # What the writer does, situation by situation. Every step here is checked by
-# tests/test_behaviour.py (run from Writer/: python3 -m unittest discover -s tests),
+# Writer/tests/test_behaviour.py (run from Writer/: python3 -m unittest discover -s tests),
 # against the writer's real code, with Gerrit and the agent replaced. When the
 # writer's behaviour changes, change this file in the same pull request.
 

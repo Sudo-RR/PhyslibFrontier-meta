@@ -1,5 +1,5 @@
 # What the Core does, situation by situation. Every step here is checked by
-# tests/test_behaviour.py (run from the repository root: python3 -m unittest discover -s Core/tests),
+# Core/tests/test_behaviour.py (run from the repository root: python3 -m unittest discover -s Core/tests),
 # against project.config (the rules Gerrit applies) and the status page's real code. When the Core's
 # behaviour changes, change this file in the same pull request.
 

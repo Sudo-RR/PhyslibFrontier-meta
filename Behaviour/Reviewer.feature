@@ -1,5 +1,5 @@
 # What the reviewer does, situation by situation. Every step here is checked by
-# tests/test_behaviour.py (run from the repository root: python3 -m unittest discover -s Reviewer/tests),
+# Reviewer/tests/test_behaviour.py (run from the repository root: python3 -m unittest discover -s Reviewer/tests),
 # against the reviewer's real code, with Gerrit, the Arena and the AI replaced. When the reviewer's
 # behaviour changes, change this file in the same pull request.
 

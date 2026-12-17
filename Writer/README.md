@@ -41,7 +41,7 @@ A clone doesn't update itself; `git pull` it yourself.
 
 | File | What it is |
 | --- | --- |
-| [`behaviour.feature`](behaviour.feature) | What the writer does, situation by situation, in plain language: which change it picks, claims, coming back after a lapse, limits, keeping up with `main`, giving up, taking over someone else's change. Every line is checked by [`tests/test_behaviour.py`](tests/test_behaviour.py). |
+| [`../Behaviour/Writer.feature`](../Behaviour/Writer.feature) | What the writer does, situation by situation, in plain language: which change it picks, claims, coming back after a lapse, limits, keeping up with `main`, giving up, taking over someone else's change. Every line is checked by [`tests/test_behaviour.py`](tests/test_behaviour.py). |
 | [`tasks.toml`](tasks.toml) | The tasks, and the files each may change. |
 | [`writer.toml`](writer.toml) | Settings: the Core server, the model, who runs the agent, sandbox limits. |
 | [`setup`](setup) | Asks for your account (and an API key with `--api`), checks it, and builds the sandbox. |

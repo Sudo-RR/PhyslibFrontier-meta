@@ -29,6 +29,7 @@ from urllib.parse import parse_qs, urlsplit
 import arxiv
 from activity import Activity
 from reviewing import Reviewing
+from behaviour import Behaviour
 from core import ITEM_ID, Core, CoreError, slug, title_of
 from reviewer_keys import ReviewerKeys
 from github_auth import AuthError, GithubAuth, GithubUser
@@ -70,7 +71,7 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
                  maintainers: set[str], public_origin: str | None, dev_login: str | None,
                  mirror_url: str = "https://github.com/physlib-community/PhyslibFrontier_mirror",
                  reviewer_dir: Path | None = None, data_dir: Path = ROOT / "backend" / ".local",
-                 reviewer_keys: ReviewerKeys | None = None):
+                 reviewer_keys: ReviewerKeys | None = None, behaviour_dir: Path | None = None):
     signing_in = auth is not None or dev_login is not None
     # Third-party libraries kept in the repository (KaTeX, for the maths in goals and papers),
     # served from the Arena itself so the page loads no scripts from elsewhere.
@@ -81,6 +82,8 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
             static_files[f"/{relative}"] = relative
     activity = Activity(core.public_url, core.api_url, core.project, reviewer_dir=reviewer_dir)
     reviewing = Reviewing(reviewer_dir, data_dir)
+    # The behaviour files sit next to the Reviewer folder in the checkout (and in the container).
+    behaviour = Behaviour(behaviour_dir or (reviewer_dir.parent / "Behaviour" if reviewer_dir else None))
     # Reviewer keys, kept as ciphertext in their own database (reviewer_keys.py).
     reviewer_keys = reviewer_keys or ReviewerKeys(data_dir / "reviewer-keys.sqlite3", reviewer_dir)
 
@@ -202,6 +205,8 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
                                                  "error": core.error})
             if path == "/api/reviewing":
                 return self.json(HTTPStatus.OK, reviewing.info())
+            if path == "/api/behaviour":
+                return self.json(HTTPStatus.OK, behaviour.info())
             if path == "/api/activity":
                 viewer = user.login if user else None
                 return self.json(HTTPStatus.OK, {
@@ -467,6 +472,9 @@ def main():
     parser.add_argument("--frontend-dir", type=Path, default=ROOT / "public")
     parser.add_argument("--reviewer-dir", type=Path, default=None,
                         help="The PhyslibFrontier-meta Reviewer folder, shown on the Review process page.")
+    parser.add_argument("--behaviour-dir", type=Path, default=None,
+                        help="The PhyslibFrontier-meta Behaviour folder, shown on the How it behaves page "
+                             "(default: Behaviour next to --reviewer-dir).")
     parser.add_argument("--data-dir", type=Path, default=ROOT / "backend" / ".local")
     parser.add_argument("--public-origin", help="The Arena's public address, e.g. https://arena.physlib.io")
     parser.add_argument("--public-read-only", action="store_true", help="Show goals, directions and papers; no sign-in.")
@@ -515,7 +523,8 @@ def main():
                            votes=Votes(args.data_dir / "submissions.sqlite3"),
                            core=core, auth=auth, maintainers=maintainers, public_origin=args.public_origin,
                            dev_login=args.dev_login, mirror_url=args.mirror_url,
-                           reviewer_dir=args.reviewer_dir, data_dir=args.data_dir)
+                           reviewer_dir=args.reviewer_dir, data_dir=args.data_dir,
+                           behaviour_dir=args.behaviour_dir)
     if args.dev_login:
         print(f"LOCAL TRIAL: everyone who can reach this server acts as {args.dev_login}.", flush=True)
     with ThreadingHTTPServer((args.host, args.port), handler) as server:
