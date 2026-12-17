@@ -9,10 +9,13 @@ fails on anything but Lean's three standard ones. That catches `sorryAx`, a
 declared `axiom`, and `Lean.ofReduceBool` from `native_decide`.
 
 - The changed library files are checked together, in one Lean process
-  (lib/axioms.lean), from the build: the whole library is loaded once, every
-  declaration of it is checked again by the kernel (the build ran the change's
-  code, which could have written to its output), and then the axioms are read.
-  The packages come read-only from the downloaded dependencies.
+  (lib/axioms.lean), from the build: the whole library is read once, every
+  declaration of it is checked again by the kernel (the build, and compiling a
+  goal's files, ran the change's code, which could have written to the build's
+  output), and then the axioms are read. This runs whenever any Lean file
+  changed, goal files included, and after them, since a goal file's axioms are
+  read through the library. The packages come read-only from the downloaded
+  dependencies.
 - Each changed Lean file under `Goals/` is compiled, on top of that library,
   and fails on an error or on any output at all, so a `sorry` or a leftover
   `#check` fails here as it does in the build. It is checked as a temporary
@@ -96,9 +99,10 @@ if __name__ == "__main__":
     changed = changed_lean_files()
     library = [path for path in changed if not path.startswith("Goals/")]
     problems = [problem for path in changed if path.startswith("Goals/") for problem in check(path)]
-    # The library last: compiling a goal's file runs its code too, so the kernel checks the library's
-    # compiled files as they are after that.
-    problems += check_library(library) if library else []
+    # The library last, whenever any Lean file changed: compiling a goal's file runs its code too, and a goal
+    # file's axioms are read through the library's compiled files, so the kernel checks those as they are
+    # after everything has run. Then no check here rests on the security check having caught such code.
+    problems += check_library(library) if changed else []
     sys.exit(finish("Goal evidence and axioms", problems,
                     "A goal's Lean files must compile with no error, warning or other output, and no changed file "
                     "may rest on an axiom beyond Lean's three standard ones."))
