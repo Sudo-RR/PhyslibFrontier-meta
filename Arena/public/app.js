@@ -825,8 +825,10 @@ function statusText(submission) {
   return `Approved by @${submission.decided_by}`;
 }
 
-async function showMine() {
+async function showMine(argument) {
   closeDeleteAccount();
+  // #mine/reviewer-keys (the home page's "Add a reviewer key"): straight to the reviewer keys.
+  if (argument === "reviewer-keys") setTimeout(() => $("#reviewer-keys-title").scrollIntoView({ block: "start" }), 50);
   const list = $("#mine-list");
   // What the reader upvoted, by title.
   const [votes, goals, directions, papers] = await Promise.all(
@@ -1998,6 +2000,7 @@ async function start() {
   const start = `/auth/github/start?return=${encodeURIComponent(location.hash || "#goals")}`;
   for (const a of document.querySelectorAll("#sign-in, #github-sign-in, [data-sign-in]")) a.href = start;
   $("#account").hidden = !user;
+  $("#add-reviewer-key").hidden = !user && !state.sign_in;   // a read-only Arena has no Profile page
   $("#sign-out").hidden = !state.sign_in;
   $("#profile-login").textContent = user ? `@${user.login}` : "";
   for (const node of document.querySelectorAll("[data-signed-in]")) node.hidden = !user;
@@ -2017,6 +2020,17 @@ for (const opener of document.querySelectorAll("#sign-in, [data-sign-in]")) {
   });
 }
 $("[data-close-access]").addEventListener("click", () => $("#access-dialog").close());
+
+// Home page: "Add a reviewer key" goes to the reviewer keys on the Profile page, which needs signing in
+// first; signing in then comes back there.
+$("#add-reviewer-key").addEventListener("click", (event) => {
+  if (state.user) return;
+  event.preventDefault();
+  const button = $("#github-sign-in"), usual = button.href;
+  button.href = `/auth/github/start?return=${encodeURIComponent("#mine/reviewer-keys")}`;
+  $("#access-dialog").addEventListener("close", () => { button.href = usual; }, { once: true });
+  $("#access-dialog").showModal();
+});
 
 // About: mark the section the reader chose in the list beside the text.
 for (const item of document.querySelectorAll(".about-layout .site-sidebar-link")) {

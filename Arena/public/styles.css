@@ -390,6 +390,8 @@ dialog .sign-in-note { margin: 0 auto 0 0; color: var(--muted); font-size: .75re
 .run-writer-steps li > code { display: inline-block; max-width: calc(100% - 4.5rem); padding: 6px 10px; border-radius: var(--radius);
   background: var(--surface-secondary); font-family: var(--mono); font-size: .85rem; overflow-wrap: anywhere; vertical-align: middle; }
 .run-writer .copy { margin-left: 8px; font-size: .85rem; vertical-align: middle; }
+.run-reviewer { margin-top: 16px; padding-top: 16px; border-top: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); }
+.run-reviewer-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 
 /* ---- Papers ---------------------------------------------------------- */
 .paper-title { margin: 0 0 8px; font: 650 clamp(1.35rem, 2.6vw, 1.9rem)/1.2 var(--font-sans); letter-spacing: -.02em; }

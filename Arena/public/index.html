@@ -123,6 +123,11 @@
           </ol>
           <p class="muted small">You need <a href="https://docs.astral.sh/uv/getting-started/installation/" target="_blank" rel="noopener">uv</a>, git, Docker, an <a href="https://console.anthropic.com" target="_blank" rel="noopener">Anthropic API key</a> (the first run asks for it with your account; the agent's usage is billed to it, so give it a spend limit), and an account on <a data-link="core" href="https://frontier.physlib.io/" target="_blank" rel="noopener">frontier.physlib.io</a> (sign in with GitHub, then make an HTTP password under Settings). The first run asks for it. <a href="https://github.com/physlib-community/PhyslibFrontier-meta/blob/main/Writer/README.md#using-another-model" target="_blank" rel="noopener">More models and providers ↗</a></p>
         </div>
+        <div class="run-reviewer" aria-labelledby="run-reviewer-title">
+          <h2 id="run-reviewer-title" class="run-writer-title">Or review changes with your Claude or OpenAI API key</h2>
+          <p>Every change is reviewed by AI before it can merge. Give the reviewer an Anthropic or OpenAI API key, for your own changes or for anyone's, with a limit on reviews a day. It is encrypted in your browser before it leaves it, and only the reviewer servers can decrypt it. Reviews are billed to your account with that provider, up to the spend limit you set there.</p>
+          <p class="run-reviewer-actions"><a class="button button--blue-dark" id="add-reviewer-key" href="#mine/reviewer-keys">Add a reviewer key</a> <a href="#reviewing">How changes are reviewed</a></p>
+        </div>
       </aside>
     </section>
 
@@ -440,7 +445,7 @@
 
       <section class="reviewer-keys" aria-labelledby="reviewer-keys-title">
         <h2 class="section-title" id="reviewer-keys-title">My reviewer keys</h2>
-        <p class="reviewer-keys-lead">Every change to PhyslibFrontier is reviewed by AI: Claude, on an Anthropic API key, or GPT, on an OpenAI one. You can give the reviewer a key to use: on your own changes only, or on anyone's, up to a number of reviews a day you choose, billed to your account with that provider. A review is about a dozen calls to the model and usually costs well under a dollar. A change is reviewed by one provider's model throughout: the one whose key reviewed it first.</p>
+        <p class="reviewer-keys-lead">Every change to PhyslibFrontier is reviewed by AI: Claude, on an Anthropic API key, or GPT, on an OpenAI one. You can give the reviewer a key to use: on your own changes only, or on anyone's, up to a number of reviews a day you choose, billed to your account with that provider. What a review costs depends on the change and on the provider's prices; the spend limit you set with the provider is the most the key can ever cost you. A change is reviewed by one provider's model throughout: the one whose key reviewed it first.</p>
         <ul class="key-list" id="reviewer-key-list"></ul>
         <p class="notice" id="reviewer-keys-closed" hidden>Reviewer keys aren't open yet: no reviewer server is set up to receive them.</p>
         <details class="key-add" id="reviewer-key-add">
