@@ -969,6 +969,30 @@ function reviewerKeyRow(key) {
   row.append(head, element("p", facts.filter(Boolean).join(" · "), "activity-meta"));
   if (key.message) row.append(element("p", key.message, "key-message"));
 
+  // Whether the reviews it does name its owner, which they choose; and what it reviewed.
+  const named = element("label", undefined, "key-named");
+  const tick = element("input");
+  Object.assign(tick, { type: "checkbox", checked: key.named });
+  tick.onchange = () => changeReviewerKey("update", { id: key.id, named: tick.checked });
+  named.append(tick, ` Name me (@${state.user?.login || "you"}) on the reviews it does`);
+  row.append(named);
+  if (key.uses?.length) {
+    const uses = element("details", undefined, "key-uses");
+    uses.append(element("summary", `What it reviewed (the latest ${key.uses.length})`));
+    const list = element("ul");
+    for (const use of key.uses) {
+      const item = element("li");
+      const where = link(`Change ${use.change}${use.patch_set ? `, patch set ${use.patch_set}` : ""}`,
+                         `${(state.core_url || "").replace(/\/?$/, "/")}${use.change}`);
+      where.target = "_blank";
+      where.rel = "noopener";
+      item.append(where, element("span", ` · ${date(use.at)}`, "muted"));
+      list.append(item);
+    }
+    uses.append(list);
+    row.append(uses);
+  }
+
   const controls = element("div", undefined, "key-controls");
   const limit = element("input");
   Object.assign(limit, { type: "number", min: 1, max: reviewerKeySetup?.max_daily || 500, step: 1, value: key.daily_limit });
@@ -1036,9 +1060,11 @@ $("#reviewer-key-form").addEventListener("submit", async (event) => {
     await api("/api/reviewer-keys", {
       id, scope, provider, ciphertexts, hint: apiKey.slice(-4), daily_limit: Number(form.elements.daily_limit.value),
       consent: form.elements.consent.checked, consent_version: reviewerKeySetup.consent_version,
+      named: form.elements.named.checked,
     });
     say("Added. The reviewer checks it the first time it uses it.");
     form.elements.consent.checked = false;
+    form.elements.named.checked = false;
     await showReviewerKeys();
   } catch (error) {
     say(error.message, true);
@@ -2003,6 +2029,7 @@ async function start() {
   $("#add-reviewer-key").hidden = !user && !state.sign_in;   // a read-only Arena has no Profile page
   $("#sign-out").hidden = !state.sign_in;
   $("#profile-login").textContent = user ? `@${user.login}` : "";
+  for (const node of document.querySelectorAll("[data-my-login]")) node.textContent = user ? user.login : "you";
   for (const node of document.querySelectorAll("[data-signed-in]")) node.hidden = !user;
   for (const node of document.querySelectorAll("[data-maintainer]")) node.hidden = !user?.maintainer;
   window.addEventListener("hashchange", route);

@@ -5,14 +5,17 @@ Someone signed in adds an API key on their Profile page, says whose it is (Anthr
 chooses what it reviews (only their own changes, or anyone's) and how many reviews a day at most. Their browser encrypts it to every reviewer
 server's public encryption key (public/reviewer-key-encrypt.js), so the Arena never sees the key and
 can't decrypt what it stores. They can pause it, change its daily limit, or delete it at any time,
-and see what it has done: its state, its reviews today and in all.
+and see what it has done: its state, its reviews today and in all, and the changes it reviewed. They
+choose whether the reviews it does name them (`named`): the reviewer then ends each review it did
+with "on a key from @<login>", shown on the change and on the Arena's Activity page.
 
 For each review, a reviewer server asks for one key (`lease`) of the providers it names (a change
 already reviewed by one provider's model gets only that provider's keys): the change's author's own
 key if they have one free today, else one at random among those open to anyone. The Arena counts
 the review against that key's daily limit and sends the server that key's ciphertext. The server
 then reports how it went (`report`): working, refused by the provider, out of credit, rate limited,
-or unreadable;
+or unreadable. Each lease is recorded as a use of the key, with the change and patch set it was for
+(`reviewer_key_uses`), and dropped again if the report says the key wasn't used after all;
 a key that failed is left out until a while has passed, or (refused, unreadable) until its owner
 asks to try it again.
 
@@ -78,7 +81,8 @@ CREATE TABLE IF NOT EXISTS reviewer_keys (
     message TEXT NOT NULL DEFAULT '',
     state_at REAL,
     last_used REAL,
-    total_reviews INTEGER NOT NULL DEFAULT 0
+    total_reviews INTEGER NOT NULL DEFAULT 0,
+    named INTEGER NOT NULL DEFAULT 0   -- whether the reviews it does name its owner, as they chose
 );
 CREATE INDEX IF NOT EXISTS reviewer_keys_owner ON reviewer_keys (owner);
 CREATE TABLE IF NOT EXISTS reviewer_key_days (
@@ -87,7 +91,16 @@ CREATE TABLE IF NOT EXISTS reviewer_key_days (
     reviews INTEGER NOT NULL,
     PRIMARY KEY (key, day)
 );
+CREATE TABLE IF NOT EXISTS reviewer_key_uses (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    key TEXT NOT NULL,
+    at REAL NOT NULL,
+    change INTEGER NOT NULL,          -- the change and patch set it was leased to review
+    patch_set INTEGER
+);
+CREATE INDEX IF NOT EXISTS reviewer_key_uses_key ON reviewer_key_uses (key, at);
 """
+USES_SHOWN = 100   # the latest uses of a key its owner sees (and the Arena keeps)
 
 
 def today(now: float) -> str:
@@ -104,6 +117,9 @@ class ReviewerKeys:
             if "provider" not in {row[1] for row in conn.execute("PRAGMA table_info(reviewer_keys)")}:
                 # Keys added before OpenAI keys were taken are all Anthropic keys.
                 conn.execute("ALTER TABLE reviewer_keys ADD COLUMN provider TEXT NOT NULL DEFAULT 'anthropic'")
+            if "named" not in {row[1] for row in conn.execute("PRAGMA table_info(reviewer_keys)")}:
+                # Keys added before naming was a choice: their owners didn't agree to be named.
+                conn.execute("ALTER TABLE reviewer_keys ADD COLUMN named INTEGER NOT NULL DEFAULT 0")
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.database, timeout=10)
@@ -159,6 +175,9 @@ class ReviewerKeys:
                 or not HINT.fullmatch(hint):
             raise ValueError("Invalid key.")
         limit = self._limit(payload.get("daily_limit"))
+        named = payload.get("named", False)
+        if type(named) is not bool:
+            raise ValueError("Invalid key.")
         ciphertexts = payload.get("ciphertexts")
         if not isinstance(ciphertexts, dict) or set(ciphertexts) != servers:
             raise ValueError("The key must be encrypted for every reviewer server; reload the page and try again.")
@@ -176,9 +195,9 @@ class ReviewerKeys:
                 raise ValueError(f"You can have at most {MAX_PER_PERSON} reviewer keys; delete one first.")
             try:
                 conn.execute("INSERT INTO reviewer_keys (id, owner, created_at, scope, provider, daily_limit, hint, "
-                             "consent_version, ciphertexts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                             "consent_version, ciphertexts, named) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                              (key_id, owner, self.clock(), scope, provider, limit, hint, CONSENT_VERSION,
-                              json.dumps(ciphertexts)))
+                              json.dumps(ciphertexts), int(named)))
             except sqlite3.IntegrityError:
                 raise ValueError("Invalid key.") from None
         return next(k for k in self.mine(owner) if k["id"] == key_id)
@@ -196,11 +215,15 @@ class ReviewerKeys:
             rows = conn.execute(
                 "SELECT k.*, COALESCE(d.reviews, 0) AS reviews_today FROM reviewer_keys k LEFT JOIN reviewer_key_days d "
                 "ON d.key = k.id AND d.day = ? WHERE k.owner = ? ORDER BY k.created_at DESC", (day, owner)).fetchall()
+            uses = {r["id"]: [{"change": u["change"], "patch_set": u["patch_set"], "at": u["at"]} for u in conn.execute(
+                "SELECT change, patch_set, at FROM reviewer_key_uses WHERE key = ? ORDER BY at DESC, id DESC LIMIT ?",
+                (r["id"], USES_SHOWN))] for r in rows}
         return [{"id": r["id"], "created_at": r["created_at"], "scope": r["scope"], "provider": r["provider"],
-                 "daily_limit": r["daily_limit"],
+                 "daily_limit": r["daily_limit"], "named": bool(r["named"]),
                  "paused": bool(r["paused"]), "hint": r["hint"], "state": r["state"], "message": r["message"],
                  "state_at": r["state_at"], "last_used": r["last_used"], "reviews_today": r["reviews_today"],
-                 "total_reviews": r["total_reviews"], "resting_until": self._resting_until(r)} for r in rows]
+                 "total_reviews": r["total_reviews"], "resting_until": self._resting_until(r),
+                 "uses": uses[r["id"]]} for r in rows]
 
     def update(self, owner: str, payload: dict) -> None:
         """Change a key's daily limit, pause or resume it, or try a failed key again."""
@@ -212,6 +235,10 @@ class ReviewerKeys:
             if not isinstance(payload["paused"], bool):
                 raise ValueError("Invalid change.")
             changes.append("paused = ?"); values.append(int(payload["paused"]))
+        if "named" in payload:
+            if type(payload["named"]) is not bool:
+                raise ValueError("Invalid change.")
+            changes.append("named = ?"); values.append(int(payload["named"]))
         if payload.get("retry") is True:
             changes.append("state = 'new', message = '', state_at = NULL")
         if not changes:
@@ -226,12 +253,14 @@ class ReviewerKeys:
             if conn.execute("DELETE FROM reviewer_keys WHERE id = ? AND owner = ?", (key_id, owner)).rowcount != 1:
                 raise KeyError(key_id)
             conn.execute("DELETE FROM reviewer_key_days WHERE key = ?", (key_id,))
+            conn.execute("DELETE FROM reviewer_key_uses WHERE key = ?", (key_id,))
 
     def forget(self, owner: str) -> dict:
         """Delete all of someone's reviewer keys (deleting their account): no server can lease them again."""
         with closing(self._connect()) as conn, conn:
             ids = [row[0] for row in conn.execute("SELECT id FROM reviewer_keys WHERE owner = ?", (owner,))]
             conn.executemany("DELETE FROM reviewer_key_days WHERE key = ?", [(i,) for i in ids])
+            conn.executemany("DELETE FROM reviewer_key_uses WHERE key = ?", [(i,) for i in ids])
             conn.execute("DELETE FROM reviewer_keys WHERE owner = ?", (owner,))
         return {"reviewer_keys": len(ids)}
 
@@ -252,12 +281,16 @@ class ReviewerKeys:
             return False   # refused or unreadable: until its owner tries again
         return self._resting_until(row) is None
 
-    def lease(self, server_id: str, change_owner: object, providers: object = None) -> dict | None:
-        """A key of one of `providers` for reviewing a change by `change_owner` (their Gerrit username,
-        which is their GitHub login): their own first, else one open to anyone, at random. Counts the
-        review against it. A server that names no providers predates OpenAI keys: Anthropic only."""
+    def lease(self, server_id: str, change_owner: object, providers: object = None, change: object = None,
+              patch_set: object = None) -> dict | None:
+        """A key of one of `providers` for reviewing `change` (its patch set `patch_set`), by `change_owner`
+        (their Gerrit username, which is their GitHub login): their own first, else one open to anyone, at
+        random. Counts the review against it, and records the use for its owner to see (`use`, which the
+        server's report names). A server that names no providers predates OpenAI keys: Anthropic only."""
         if not isinstance(change_owner, str):
             change_owner = ""
+        change = change if type(change) is int and change > 0 else None
+        patch_set = patch_set if type(patch_set) is int and patch_set > 0 else None
         if providers is None:
             providers = ["anthropic"]
         if not isinstance(providers, list) or not all(p in PROVIDERS for p in providers):
@@ -280,8 +313,14 @@ class ReviewerKeys:
                          "reviews = reviews + 1", (chosen["id"], day))
             conn.execute("UPDATE reviewer_keys SET last_used = ?, total_reviews = total_reviews + 1 WHERE id = ?",
                          (now, chosen["id"]))
+            use = None
+            if change is not None:
+                use = conn.execute("INSERT INTO reviewer_key_uses (key, at, change, patch_set) VALUES (?, ?, ?, ?)",
+                                   (chosen["id"], now, change, patch_set)).lastrowid
+                conn.execute("DELETE FROM reviewer_key_uses WHERE key = ? AND id NOT IN (SELECT id FROM reviewer_key_uses "
+                             "WHERE key = ? ORDER BY at DESC, id DESC LIMIT ?)", (chosen["id"], chosen["id"], USES_SHOWN))
         return {"id": chosen["id"], "owner": chosen["owner"], "scope": chosen["scope"], "provider": chosen["provider"],
-                "ciphertext": json.loads(chosen["ciphertexts"])[server_id]}
+                "named": bool(chosen["named"]), "use": use, "ciphertext": json.loads(chosen["ciphertexts"])[server_id]}
 
     def report(self, server_id: str, payload: object) -> bool:
         """How a key did: its new state (or "" to keep it), a message for its owner, and whether the review
@@ -302,4 +341,6 @@ class ReviewerKeys:
                 conn.execute("UPDATE reviewer_key_days SET reviews = MAX(0, reviews - 1) WHERE key = ? AND day = ?",
                              (key_id, today(self.clock())))
                 conn.execute("UPDATE reviewer_keys SET total_reviews = MAX(0, total_reviews - 1) WHERE id = ?", (key_id,))
+                if type(payload.get("use")) is int:   # not a use after all: off its owner's list
+                    conn.execute("DELETE FROM reviewer_key_uses WHERE id = ? AND key = ?", (payload["use"], key_id))
         return True

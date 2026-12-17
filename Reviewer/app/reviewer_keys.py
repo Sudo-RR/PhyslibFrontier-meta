@@ -15,7 +15,8 @@ reviewer key for a change, the change waits. This process, the reviewer's main o
 decrypts it: each stage of the review runs in a short-lived process of its own (keyholder.py),
 which locks its memory, decrypts the one key, checks it works, makes the calls and exits. Then
 this server tells the Arena how it went (working, refused by its provider, out of credit...), which
-the key's owner sees.
+the key's owner sees, with the changes the key reviewed. A key's owner may choose to be named: a
+review then ends "on a key from @<login>" (credit), and otherwise "on a contributed key".
 
 The server proves who it is to the Arena with a token. Its public encryption key and the token's
 SHA-256 are listed in Reviewer/reviewer-keys/servers.json in this repository, where the Arena reads
@@ -27,6 +28,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import secrets
 import subprocess
 import sys
@@ -49,6 +51,35 @@ class Lease:
     scope: str
     ciphertext: str
     provider: str = "anthropic"
+    named: bool = False       # whether its owner chose to be named on the reviews it does
+    use: int | None = None    # the Arena's record of this use, named back in the report
+
+
+LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")   # a GitHub login
+
+
+def credit(leases: list[Lease]) -> str:
+    """Who contributed the keys a review used, for the end of its message: "on a key from @alice", "on keys
+    from @alice and 1 other contributor", or "on a contributed key" when no owner chose to be named."""
+    names, unnamed, seen = [], 0, set()
+    for lease in leases:
+        if lease.id in seen:
+            continue
+        seen.add(lease.id)
+        if lease.named and LOGIN.fullmatch(lease.owner):
+            if f"@{lease.owner}" not in names:
+                names.append(f"@{lease.owner}")
+        else:
+            unnamed += 1
+    total = len(seen)
+    if not total:
+        return ""
+    if not names:
+        return "on a contributed key" if total == 1 else f"on {total} contributed keys"
+    if unnamed:
+        names.append(f"{unnamed} other contributor{'s' if unnamed > 1 else ''}")
+    who = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+    return f"on {'a key' if total == 1 else 'keys'} from {who}"
 
 
 class KeyProblem(Exception):
@@ -122,21 +153,23 @@ class ReviewerKeys:
         with urllib.request.urlopen(request, timeout=30) as response:
             return json.loads(response.read(1_000_000) or b"null")
 
-    def lease(self, change: int, owner: str, providers: list[str]) -> Lease | None:
-        """A reviewer key of one of `providers` for reviewing `change`, whose author's Gerrit username
-        (their GitHub login) is `owner`, or None. The Arena counts it against the key's daily limit."""
+    def lease(self, change: int, owner: str, providers: list[str], patch_set: int | None = None) -> Lease | None:
+        """A reviewer key of one of `providers` for reviewing `change` (patch set `patch_set`), whose author's
+        Gerrit username (their GitHub login) is `owner`, or None. The Arena counts it against the key's daily
+        limit, and records the use for the key's owner to see."""
         if not self.enabled or not providers:
             return None
         try:
-            found = (self._request("/api/reviewer-keys/lease", {"change": change, "owner": owner,
-                                                                "providers": providers}) or {}).get("key")
+            found = (self._request("/api/reviewer-keys/lease", {"change": change, "patch_set": patch_set,
+                                                                "owner": owner, "providers": providers}) or {}).get("key")
         except (OSError, ValueError) as error:
             self.log(f"Reviewer keys: couldn't ask the Arena for one ({error}).")
             return None
         if not isinstance(found, dict):
             return None
         lease = Lease(str(found.get("id", "")), str(found.get("owner", "")), str(found.get("scope", "")),
-                      str(found.get("ciphertext", "")), str(found.get("provider") or "anthropic"))
+                      str(found.get("ciphertext", "")), str(found.get("provider") or "anthropic"),
+                      found.get("named") is True, found.get("use") if type(found.get("use")) is int else None)
         # Checked here too, not only on the Arena: a key for its owner's changes only is used only on
         # them. (Its owner and scope are also bound into its encryption, so the Arena can't change them.)
         if lease.provider not in providers or lease.provider not in PROVIDERS:
@@ -155,7 +188,7 @@ class ReviewerKeys:
         """Tell the Arena how a key did, for its owner to see. `used=False` gives back the review it counted."""
         try:
             self._request("/api/reviewer-keys/report", {"id": lease.id, "state": state, "message": message[:300],
-                                                        "used": used})
+                                                        "used": used, "use": lease.use})
         except (OSError, ValueError) as error:
             self.log(f"Reviewer keys: couldn't report on key {lease.id[:8]}… to the Arena ({error}).")
 
@@ -207,22 +240,32 @@ class KeyedAI:
     aren't lost and the whole review is by one model. With no key left, the review waits (NoKey):
     the reviewer has no key of its own to fall back on."""
 
-    def __init__(self, keys: ReviewerKeys, change: int, owner: str, lease: Lease, log):
+    def __init__(self, keys: ReviewerKeys, change: int, owner: str, lease: Lease, log, patch_set: int | None = None):
         self.keys, self.change, self.owner, self.lease, self.log = keys, change, owner, lease, log
+        self.patch_set = patch_set
         self.provider = lease.provider   # the provider of every key this review uses
         self.calls = 0          # calls made on the current key
         self.answered = False   # whether the model answered any call of this review
+        self.used: list[Lease] = []   # the keys the model answered on, credited at the end of the review
+
+    def _answered(self) -> None:
+        self.calls += 1
+        self.answered = True
+        if self.lease not in self.used:
+            self.used.append(self.lease)
+
+    def credit(self) -> str:
+        """Who contributed the keys this review used (see credit)."""
+        return credit(self.used)
 
     def _call(self, op: str, args: dict):
         for _ in range(SWITCHES):
             try:
                 result = self.keys.run(self.lease, op, args)
-                self.calls += 1
-                self.answered = True
+                self._answered()
                 return result
             except ReviewUnavailable:
-                self.calls += 1          # the model was asked and answered, or declined: the key was used
-                self.answered = True
+                self._answered()         # the model was asked and answered, or declined: the key was used
                 raise
             except KeyProblem as problem:
                 self.log(f"Reviewer keys: key {self.lease.id[:8]}… {problem.state}: {problem.message}")
@@ -238,7 +281,7 @@ class KeyedAI:
 
     def _switch(self) -> None:
         self.calls = 0
-        self.lease = self.keys.lease(self.change, self.owner, [self.provider])
+        self.lease = self.keys.lease(self.change, self.owner, [self.provider], patch_set=self.patch_set)
         if self.lease is None:
             raise NoKey("no other reviewer key the Arena may give for it")
 

@@ -196,7 +196,7 @@ class OneProviderPerChange(unittest.TestCase):
         reviewer = self.reviewer([])
         reviewer._post = lambda change, rev, labels, message, comments: posted.append(message)
         reviewer._mark_reviewed = lambda rev, result: None
-        reviewer.ai = mock.Mock(answered=True, provider="openai")
+        reviewer.ai = mock.Mock(answered=True, provider="openai", **{"credit.return_value": ""})
         reviewer._finish({"_number": 7}, "abc", {"Security-Check": 1}, "Security check: passed.", {})
         reviewer.ai = mock.Mock(answered=False, provider="openai")
         reviewer._finish({"_number": 7}, "abc", {}, "CI: failed.", {})

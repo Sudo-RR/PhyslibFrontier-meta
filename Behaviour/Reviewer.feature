@@ -118,11 +118,37 @@ Feature: What the reviewer does
       When the reviewer asks for a key
       Then it doesn't use the key, and tells the Arena
 
+    Scenario: The Arena is told which change and patch set a key is for, so its owner can see it
+      Given the Arena has a key for anyone's changes
+      When the reviewer asks for a key for change 79, patch set 3
+      Then the request names change 79 and patch set 3
+      And its report on the key names the same use
+
+    Scenario: A review credits the owner of the key it used, if they chose to be named
+      Given a review in which the model answered on alice's key, which names her
+      When the reviewer posts its verdict
+      Then the verdict ends by naming the model, then "on a key from @alice"
+
+    Scenario: A key whose owner didn't choose to be named is credited without a name
+      Given a review in which the model answered on alice's key, which doesn't name her
+      When the reviewer posts its verdict
+      Then the verdict ends by naming the model, then "on a contributed key"
+
+    Scenario: A key that failed before the model answered isn't credited
+      Given a review running on an OpenAI key that OpenAI refuses
+      And another OpenAI key is free
+      When the security check is run
+      Then only the other key is credited
+
   Rule: One model reviews a change from start to finish
 
     Scenario: The first review that used a key decides the provider
       Given the reviewer's first review of a change was by "gpt-6.2-sol (OpenAI)"
       And a later one was by "claude-opus-5-5 (Anthropic)"
+      Then the change is reviewed by OpenAI's model
+
+    Scenario: A line that credits a key still names the model
+      Given the reviewer's first review of a change was by "gpt-6.2-sol (OpenAI), on a key from @alice"
       Then the change is reviewed by OpenAI's model
 
     Scenario: Someone else's message can't choose the model
