@@ -3,6 +3,9 @@
     ./Writer/write work                    choose a useful task, do it, check it, upload it, and see it
                                            through review (revising it) until it merges or is abandoned
     ./Writer/write work --loop             keep making changes until Ctrl-C, revising each sent back
+    ./Writer/write work --loop --goal ID   keep working on one question: see each change through to merging,
+                                           then make the next, until the question is solved (likewise
+                                           --direction ID or --paper ID, until Ctrl-C)
     ./Writer/write work --task revise      improve a change the reviewers didn't accept, using their feedback
     ./Writer/write work --change N         revise change N
     ./Writer/write doctor                  check that everything the writer needs is in place
@@ -39,7 +42,12 @@ claim lasts an hour, and the writer asks for more time (up to three times)
 while the agent works. With --loop, while the change is in review the writer
 goes on with other work, holding at most two claims at once; without --loop, `work`
 looks after its one change, revising it after each review until it merges or is
-abandoned. If the reviewers send it back, its
+abandoned. With --loop and --goal (or --direction, or --paper), the writer works on
+that one question, direction or paper: it sees each change through like that, then
+makes the next; it starts afresh if a change is abandoned, stops if a change needs a
+person (the security check blocked it, or the reviewer couldn't vote), and stops once
+the question is solved. A direction or a paper is never finished, so that goes on
+until Ctrl-C. If the reviewers send it back, its
 writer has an hour to start revising it, and asks for more time while it
 finishes what it is doing; a sent-back change comes before new work. After
 seven revisions that don't pass, it is abandoned. If its claim lapsed while it
@@ -113,6 +121,16 @@ def log(message: str) -> None:
 
 
 ITEM_ID = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?")
+
+
+class Solved(SystemExit):
+    """The question asked for with --goal is already solved."""
+
+
+def refuse_solved(goal_id: str | None, goals: dict[str, tuple[str, bool]]) -> None:
+    """Raise Solved if the question asked for is solved: its Evidence/Solution.lean is on main."""
+    if goal_id and goals.get(goal_id, ("", False))[1]:
+        raise Solved(f"Question `{goal_id}` is solved: its Evidence/Solution.lean is on main.")
 
 
 def goals_in(workspace: Workspace, rev: str) -> dict[str, tuple[str, bool]]:
@@ -751,7 +769,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("task")
     parser.add_argument("--task", dest="work_task", help="with work: the task to do (default: chosen for you)")
-    parser.add_argument("--loop", action="store_true", help="with work: keep going until Ctrl-C")
+    parser.add_argument("--loop", action="store_true",
+                        help="with work: keep going until Ctrl-C (with --goal, until the question is solved)")
     parser.add_argument("--agent", choices=list(agents.NAMES),
                         help="who runs the agent: claude (your Claude subscription, the default), api (Anthropic "
                              "API key), codex (your ChatGPT subscription), ollama (a local model), openai (an "
@@ -961,6 +980,8 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
 
     if works_on == "goal":
         found = goals_in(workspace, main_rev)
+        if not revision:
+            refuse_solved(given, found)
         goal_id = take(found, [g for g, (_, solved) in found.items() if not solved], "open, unclaimed question",
                        "There is no question `{0}` (no Goals/{0}/Goal.md). See ./Writer/write goals.",
                        lambda i: found[i][0])
@@ -1313,8 +1334,29 @@ def wait_for_verdict(cfg: dict, env: dict, number: int) -> dict:
 
 
 def look_after(args, cfg: dict, reviewer_cfg: dict, tasks: dict, project_url: str, number: int) -> int:
-    """`work` without --loop: after uploading, see the change through. Wait for each review, revise it
-    when it's sent back, until it merges or is abandoned (or needs a person)."""
+    """`work` without --loop: after uploading, see the change through (see_through). 0 once it merges."""
+    return 0 if see_through(args, cfg, reviewer_cfg, tasks, project_url, number) == "merged" else 1
+
+
+def wait_until_closed(cfg: dict, number: int) -> dict:
+    """The change once it is no longer open (the reviewer abandons a change that is out of revisions or updates)."""
+    core = cfg["core"]
+    path = f"changes/{urllib.parse.quote(core['project'], safe='')}~{number}?{CHANGE_OPTIONS}"
+    while True:
+        try:
+            change = gerrit_get(cfg, read_settings(), path)
+            if change.get("status") != "NEW":
+                return change
+        except (OSError, ValueError):
+            pass
+        time.sleep(60)
+
+
+def see_through(args, cfg: dict, reviewer_cfg: dict, tasks: dict, project_url: str, number: int) -> str:
+    """See an uploaded change through: wait for each review, revise it when it's sent back, and bring it
+    up to date when it passed but can't merge. Returns how it ended: "merged", "abandoned", "needs_person"
+    (the security check blocked it, or the reviewer couldn't vote), or "unfinished" (a revision didn't
+    get uploaded; the change is still open)."""
     core = cfg["core"]
     url = f"{core['url'].rstrip('/')}/c/{core['project']}/+/{number}"
     while True:
@@ -1323,10 +1365,10 @@ def look_after(args, cfg: dict, reviewer_cfg: dict, tasks: dict, project_url: st
         change = wait_for_verdict(cfg, read_settings(), number)
         if change.get("status") == "MERGED":
             log(f"Change {number} is merged.")
-            return 0
+            return "merged"
         if change.get("status") == "ABANDONED":
             log(f"Change {number} was abandoned.")
-            return 1
+            return "abandoned"
         latest = [v for v in changelog.verdicts(change) if v["patch_set"] == changelog.current_patch_set(change)][-1]
         if latest["passed"]:
             log(f"Change {number} passed review; waiting for it to merge.")
@@ -1340,16 +1382,17 @@ def look_after(args, cfg: dict, reviewer_cfg: dict, tasks: dict, project_url: st
                     pass
             if change["status"] != "NEW":
                 log(f"Change {number} is {'merged' if change['status'] == 'MERGED' else change['status'].lower()}.")
-                return 0 if change["status"] == "MERGED" else 1
+                return "merged" if change["status"] == "MERGED" else "abandoned"
             if changelog.out_of_updates(change, reviewer_cfg):
-                log(f"Change {number} can't merge and has had all its updates; the reviewer abandons it.")
-                return 1
+                log(f"Change {number} can't merge and has had all its updates; waiting for the reviewer to abandon it.")
+                closed = wait_until_closed(cfg, number)
+                return "merged" if closed.get("status") == "MERGED" else "abandoned"
             log(f"Change {number} passed review, but can't merge since `{core['branch']}` moved on; bringing it "
                 "up to date.")
         elif latest["blocked"] or not latest["failed"]:
             log(f"Change {number} needs a person to look at it (the reviewer "
                 + ("blocked it at the security check)." if latest["blocked"] else "couldn't vote on it)."))
-            return 1
+            return "needs_person"
         else:
             log(f"The reviewers sent change {number} back; revising it.")
         revise = copy.copy(args)
@@ -1358,21 +1401,77 @@ def look_after(args, cfg: dict, reviewer_cfg: dict, tasks: dict, project_url: st
             code = run_round(revise, "auto", True, cfg, reviewer_cfg, tasks, project_url)
         except SystemExit as stop:   # for example, out of revisions
             log(str(stop))
-            return 1
+            return "unfinished"
         if code != 0:
-            return code
+            return "unfinished"
+
+
+class StopLoop(Exception):
+    """`work --loop` on one question, direction or paper is done: exit with `code`."""
+
+    def __init__(self, code: int):
+        super().__init__(code)
+        self.code = code
+
+
+def focus(args) -> tuple[str, str] | None:
+    """The one question, direction or paper `work --loop` keeps working on (--goal, --direction or --paper),
+    or None. Not with --no-upload, where nothing is seen through review."""
+    if not getattr(args, "loop", False) or getattr(args, "no_upload", False) or getattr(args, "change", None):
+        return None
+    return next(((kind, getattr(args, kind)) for kind in ("goal", "direction", "paper") if getattr(args, kind, None)),
+                None)
+
+
+def focused_round(args, item: tuple[str, str], cfg: dict, reviewer_cfg: dict, tasks: dict,
+                  project_url: str) -> int:
+    """One pass of `work --loop` on one question, direction or paper (`item`): see the writer's open change
+    for it through (see_through) until it merges or is abandoned; with none open, make a new change for it
+    first. Returns 0 to go on (a new change next, starting afresh after an abandoned one), or 1 to try again
+    after a wait. Raises StopLoop when the question is solved, or when a change needs a person."""
+    env = load_env(choose_agent(args.agent, cfg))
+    me = my_account(cfg, env)
+    mine = sorted(c["_number"] for c in open_changes(cfg, env)
+                  if changelog.item_of(c) == tuple(item) and (c.get("owner") or {}).get("_account_id") == me)
+    what = changelog.describe(tuple(item))
+    if mine:
+        number = mine[0]
+        log(f"Carrying on with change {number} on {what}.")
+    else:
+        UPLOADED["number"] = None
+        try:
+            code = run_round(args, getattr(args, "work_task", None) or "auto", True, cfg, reviewer_cfg, tasks,
+                             project_url)
+        except Solved as solved:
+            log(f"{solved} Stopping.")
+            raise StopLoop(0) from None
+        if code != 0 or not UPLOADED.get("number"):
+            return 1
+        number = UPLOADED["number"]
+    outcome = see_through(args, cfg, reviewer_cfg, tasks, project_url, number)
+    if outcome == "needs_person":
+        log(f"Stopping: change {number} on {what} needs a person.")
+        raise StopLoop(1)
+    if outcome == "abandoned":
+        log(f"Starting afresh on {what}.")
+    return 0 if outcome in ("merged", "abandoned") else 1
 
 
 def work(args, cfg: dict, reviewer_cfg: dict, tasks: dict, project_url: str) -> int:
     """Choose a useful task, make the change, check it and upload it. Without --loop, then look after
-    that change until it merges or is abandoned; with --loop, go on to the next task meanwhile."""
+    that change until it merges or is abandoned; with --loop, go on to the next task meanwhile, or, on one
+    question, direction or paper (--goal, --direction, --paper), see each change through, then make the next."""
     task_id = args.work_task or "auto"
     if task_id != "auto":
         resolve_task(tasks, task_id, args)
+    item = focus(args)
     try:
         while True:
             try:
-                code = run_round(args, task_id, True, cfg, reviewer_cfg, tasks, project_url)
+                code = (focused_round(args, item, cfg, reviewer_cfg, tasks, project_url) if item else
+                        run_round(args, task_id, True, cfg, reviewer_cfg, tasks, project_url))
+            except StopLoop as stop:
+                return stop.code
             except UsageLimit as limit:
                 if not args.loop:
                     log(f"\nYour Claude usage limit is reached ({limit}). Try again later.")
