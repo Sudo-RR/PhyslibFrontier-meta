@@ -3,21 +3,25 @@
 
 The build only compiles the library, `PhyslibFrontier/`. The files under
 `Goals/<goal>/Evidence/` state and prove what a goal asked for, so they are
-the ones a person relies on, and nothing else compiles them. This script:
+the ones a person relies on, and nothing else compiles them. For every changed
+Lean file this script lists the axioms each of its declarations depends on and
+fails on anything but Lean's three standard ones. That catches `sorryAx`, a
+declared `axiom`, and `Lean.ofReduceBool` from `native_decide`.
 
-- compiles each changed Lean file under `Goals/` and fails on an error or on
-  any output at all, so a `sorry` or a leftover `#check` fails here as it
-  does in the build;
-- for every changed Lean file, in `Goals/` or the library, lists the axioms
-  each of its declarations depends on and fails on anything but Lean's three
-  standard ones. That catches `sorryAx`, a declared `axiom`, and
-  `Lean.ofReduceBool` from `native_decide`, wherever in the file's own
-  declarations they enter.
-
-Each file is checked as a temporary copy with one command added at its end.
-That command prints a random token when it finishes; if the token is missing
-(say the file ends in `#exit`, or redefines `run_cmd`), the check didn't run
-and the file fails.
+- The changed library files are checked together, in one Lean process
+  (lib/axioms.lean), from the build: the whole library is read once, every
+  declaration of it is checked again by the kernel (the build, and compiling a
+  goal's files, ran the change's code, which could have written to the build's
+  output), and then the axioms are read. This runs whenever any Lean file
+  changed, goal files included, and after them, since a goal file's axioms are
+  read through the library. The packages come read-only from the downloaded
+  dependencies.
+- Each changed Lean file under `Goals/` is compiled, on top of that library,
+  and fails on an error or on any output at all, so a `sorry` or a leftover
+  `#check` fails here as it does in the build. It is checked as a temporary
+  copy with one command added at its end, which lists its axioms and prints a
+  random token when it finishes; if the token is missing (say the file ends in
+  `#exit`, or redefines `run_cmd`), the check didn't run and the file fails.
 """
 
 import secrets
@@ -71,8 +75,34 @@ def check(path: str) -> list[tuple[str, int, str]]:
     return []
 
 
+def check_library(paths: list[str]) -> list[tuple[str, int, str]]:
+    """The changed library files, in one Lean process that first has the kernel check the whole library again."""
+    script = Path(__file__).resolve().parent / "lib" / "axioms.lean"
+    done = subprocess.run(["lake", "env", "lean", "--run", str(script)], capture_output=True, text=True)
+    output = (done.stdout + done.stderr).strip()
+    lines = output.splitlines()
+    if done.returncode == 0 and any(line.startswith("AXIOMS-OK ") for line in lines):
+        return []
+    axioms = [line.removeprefix("AXIOM ").split(" ", 1) for line in lines if line.startswith("AXIOM ")]
+    if axioms:
+        return [(file, 1, f"`{what}`. Only propext, Classical.choice and Quot.sound are allowed.")
+                for file, what in dict.fromkeys(tuple(a) for a in axioms if len(a) == 2)]
+    kernel = [line.removeprefix("KERNEL ") for line in lines if line.startswith("KERNEL ")]
+    if kernel:
+        return [("PhyslibFrontier", 1, "the library as built doesn't pass the kernel's check, so its axioms can't be "
+                                       f"trusted: {kernel[0][:500]}")]
+    return [("PhyslibFrontier", 1, "the axiom check of the library didn't finish:\n"
+             + "\n".join("      " + line for line in lines[-20:]))]
+
+
 if __name__ == "__main__":
-    problems = [problem for path in changed_lean_files() for problem in check(path)]
+    changed = changed_lean_files()
+    library = [path for path in changed if not path.startswith("Goals/")]
+    problems = [problem for path in changed if path.startswith("Goals/") for problem in check(path)]
+    # The library last, whenever any Lean file changed: compiling a goal's file runs its code too, and a goal
+    # file's axioms are read through the library's compiled files, so the kernel checks those as they are
+    # after everything has run. Then no check here rests on the security check having caught such code.
+    problems += check_library(library) if changed else []
     sys.exit(finish("Goal evidence and axioms", problems,
                     "A goal's Lean files must compile with no error, warning or other output, and no changed file "
                     "may rest on an axiom beyond Lean's three standard ones."))

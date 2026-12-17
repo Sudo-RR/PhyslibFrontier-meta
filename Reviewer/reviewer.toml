@@ -100,6 +100,7 @@ keep = 3                    # how many dependency sets to keep on disk
 build_command = ["env", "LEAN_ABORT_ON_PANIC=1", "lake", "build", "--iofail"]
 build_timeout_minutes = 60
 script_timeout_minutes = 30
+script_parallel = 4         # CI scripts run at once, each in its own container (they only read the checkout)
 cpus = 16                   # of the reviewer server's 172: Lean compiles independent modules in parallel
 memory = "64g"
 pids = 512
