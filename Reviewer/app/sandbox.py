@@ -27,6 +27,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -422,7 +423,8 @@ class Sandbox:
 
     def ci(self, deps_volume: str, log_dir: Path, main_build: bool = False) -> list[Step]:
         """Build the checkout (with `main_build`, starting from the target branch's build output), then run
-        every CI script, even after one fails."""
+        every CI script, even after one fails: up to `script_parallel` at once, each in its own container,
+        since they only read the checkout. The steps come back in name order."""
         ci = self.cfg["ci"]
         work = f"type=volume,src={self.prefix}_checkout,dst=/work"
         elan = f"type=volume,src={self.elan},dst=/elan,readonly"
@@ -431,18 +433,21 @@ class Sandbox:
             return steps
 
         scripts = sorted(p.name for p in CI_SCRIPTS.iterdir() if p.is_file() and os.access(p, os.X_OK))
-        for script in scripts:
-            steps.append(self._step(script, [f"/ci-scripts/{script}"], network="none", workdir="/work",
-                                    timeout_minutes=ci["script_timeout_minutes"],
-                                    log=log_dir / f"{script}.log", mounts=[
-                                        work, elan,
-                                        # The packages as downloaded, read-only, over the build's copy: the
-                                        # build ran the change's code, which could have written to that copy,
-                                        # and the scripts (the axiom check above all) trust the packages.
-                                        f"type=volume,src={deps_volume},dst=/work/.lake/packages,readonly",
-                                        f"type=bind,src={self.host_ci_scripts},dst=/ci-scripts,readonly",
-                                        f"type=volume,src={self.prefix}_ci-input,dst=/ci-input,readonly",
-                                    ]))
+
+        def script_step(script: str) -> Step:
+            return self._step(script, [f"/ci-scripts/{script}"], network="none", workdir="/work",
+                              timeout_minutes=ci["script_timeout_minutes"], log=log_dir / f"{script}.log", mounts=[
+                                  work, elan,
+                                  # The packages as downloaded, read-only, over the build's copy: the build ran
+                                  # the change's code, which could have written to that copy, and the scripts
+                                  # (the axiom check above all) trust the packages.
+                                  f"type=volume,src={deps_volume},dst=/work/.lake/packages,readonly",
+                                  f"type=bind,src={self.host_ci_scripts},dst=/ci-scripts,readonly",
+                                  f"type=volume,src={self.prefix}_ci-input,dst=/ci-input,readonly",
+                              ])
+
+        with ThreadPoolExecutor(max_workers=max(1, int(ci.get("script_parallel", 1)))) as pool:
+            steps += list(pool.map(script_step, scripts))
         return steps
 
 

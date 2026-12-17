@@ -60,6 +60,30 @@ class CiSteps(unittest.TestCase):
         self.ci()
         self.assertEqual((self.option(self.runs[1], "--cpus"), self.option(self.runs[1], "--memory")), ("16", "64g"))
 
+    def test_the_scripts_run_at_once_and_come_back_in_order(self):
+        import threading
+        import time
+        running, most, lock = [0], [0], threading.Lock()
+
+        def run(args, **kwargs):
+            with lock:
+                self.runs.append(args)
+                running[0] += 1
+                most[0] = max(most[0], running[0])
+            time.sleep(0.2 if "/ci-scripts/" in args[-1] else 0)
+            with lock:
+                running[0] -= 1
+            return mock.Mock(returncode=1 if args[-1].endswith("20-style") else 0)
+        scripts = Path(tempfile.mkdtemp())
+        names = ["10-copyright", "20-style", "30-module-docs", "60-lean-linters", "80-goal-evidence"]
+        for script in names:
+            (scripts / script).write_text("#!/bin/sh\n"); (scripts / script).chmod(0o755)
+        with mock.patch.object(sandbox.subprocess, "run", run), mock.patch.object(sandbox, "CI_SCRIPTS", scripts):
+            steps = self.box.ci("physlib-reviewer-deps-abc", self.logs)
+        self.assertEqual([s.name for s in steps], ["packages", "build", *names])   # in name order
+        self.assertEqual([s.passed for s in steps[2:]], [True, False, True, True, True])   # all run, even after one fails
+        self.assertEqual(most[0], self.box.cfg["ci"]["script_parallel"])
+
     def test_a_failed_copy_stops_before_the_build(self):
         steps = self.ci(failing=("cp -a",))
         self.assertEqual([s.name for s in steps], ["packages"])
