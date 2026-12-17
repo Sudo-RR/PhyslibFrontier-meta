@@ -11,6 +11,7 @@ The Core server is a [Gerrit](https://www.gerritcodereview.com/) server. It host
 | [`server/`](server) | Runs the Core on a server and keeps it updated from `main`. [`server/README.md`](server/README.md) has the instructions. |
 | [`initial-setup`](initial-setup) | A local trial of the Core on your own machine. |
 | [`status/`](status) | The public status page. |
+| [`behaviour.feature`](behaviour.feature) | What the Core does, situation by situation, in plain language: who may do what, when a change can merge, and the status page. Every line is checked by [`tests/test_behaviour.py`](tests/test_behaviour.py). |
 
 ## How it works
 
