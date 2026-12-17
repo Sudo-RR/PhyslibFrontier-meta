@@ -39,6 +39,11 @@ Feature: What the writer does
       When the writer chooses a task
       Then it may choose a question, a direction, a paper, a clean-up or an attribution
 
+    Scenario: A solved question is never chosen at random
+      Given the only question is solved
+      When the writer chooses a task
+      Then it never chooses a question
+
     Scenario: Work someone else has claimed is left out
       Given every question is claimed by another writer
       When the writer chooses a task
@@ -154,3 +159,52 @@ Feature: What the writer does
       Given another writer's change was sent back, after passing the security check
       When the writer looks for a change to work on
       Then it picks that change
+
+  Rule: Working on one question with --loop
+
+    `work --loop --goal ID` keeps working on that one question (likewise `--direction ID` or
+    `--paper ID`): it sees each change through review, then makes the next.
+
+    Scenario: With no change open for it, the writer makes one and sees it through
+      Given I run the writer with --loop on the question "q1"
+      And I have no open change for "q1"
+      When the writer starts its next round
+      Then it makes a new change for "q1"
+      And it waits for the review of that change, instead of stopping
+
+    Scenario: My open change for it is seen through before anything new
+      Given I run the writer with --loop on the question "q1"
+      And my change for "q1" is in review
+      When the writer starts its next round
+      Then it makes no new change
+      And it waits for the review of that change, instead of stopping
+
+    Scenario: A change sent back is revised, then seen through again
+      Given I run the writer with --loop on the question "q1"
+      And my change for "q1" is in review
+      And the reviewers will send it back, then pass it, and it will merge
+      When the writer starts its next round
+      Then it revises that change
+      And the loop goes on to make the next change
+
+    Scenario: After an abandoned change, the writer starts afresh
+      Given I run the writer with --loop on the question "q1"
+      And my change for "q1" is in review
+      And it will be abandoned
+      When the writer starts its next round
+      Then the loop goes on to make the next change
+
+    Scenario: A change that needs a person stops the loop
+      Given I run the writer with --loop on the question "q1"
+      And my change for "q1" is in review
+      And the security check will block it
+      When the writer starts its next round
+      Then the loop stops, saying the change needs a person
+
+    Scenario: A solved question is still worked on, to improve its answer
+      Given I run the writer with --loop on the question "q1"
+      And I have no open change for "q1"
+      And "q1" has its Solution.lean on main
+      When the writer starts its next round
+      Then it makes a new change for "q1"
+      And the loop goes on to make the next change

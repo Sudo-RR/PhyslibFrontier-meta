@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import tomllib
+import types
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -134,6 +135,12 @@ def free_work(world, goal_taken=False, full=False):
 @steps.step("there is an open question, a direction and a paper, none of them claimed")
 def all_free(world):
     free_work(world)
+
+
+@steps.step("the only question is solved")
+def only_solved(world):
+    free_work(world)
+    world.goals = {"q": ("A question", True)}
 
 
 @steps.step("every question is claimed by another writer")
@@ -399,6 +406,114 @@ def others_unchecked(world):
 @steps.step("another writer's change was sent back, after passing the security check")
 def others_checked(world):
     world.changes.append(change([verdict(1, SENT_BACK)], 1, owner=OTHER))
+
+
+# ------------------------------------------------------------ working on one question with --loop
+
+CORE = {"core": {"url": "https://frontier.example", "project": "PhyslibFrontier", "branch": "main"}}
+GOAL = 'Task: goal\nGoal: {}'
+
+
+def goal_change(goal: str, messages: list[dict], status: str = "NEW") -> dict:
+    found = change(messages, 1, task=GOAL.format(goal), status=status)
+    found["_number"] = 12
+    return found
+
+
+@steps.step('I run the writer with --loop on the question "{goal}"')
+def loop_on(world, goal):
+    world.args = types.SimpleNamespace(loop=True, goal=goal, direction=None, paper=None, no_upload=False,
+                                       change=None, agent=None, work_task=None)
+    world.goal, world.open, world.reviews, world.solved, world.rounds = goal, [], [], set(), []
+
+
+@steps.step('I have no open change for "{goal}"')
+def no_open_change(world, goal):
+    world.open = [c for c in world.open if changelog.item_of(c) != ("goal", goal)]
+    # The change the round makes, once uploaded: it then waits for its review, which passes and merges.
+    world.reviews = [goal_change(goal, [verdict(1, PASSED)], status="MERGED")]
+
+
+@steps.step('my change for "{goal}" is in review')
+def open_change(world, goal):
+    world.open.append(goal_change(goal, []))
+    world.reviews = [goal_change(goal, [verdict(1, PASSED)], status="MERGED")]
+
+
+@steps.step("the reviewers will send it back, then pass it, and it will merge")
+def back_then_merged(world):
+    world.reviews = [goal_change(world.goal, [verdict(1, SENT_BACK)]),
+                     goal_change(world.goal, [verdict(1, SENT_BACK), verdict(2, PASSED)], status="MERGED")]
+
+
+@steps.step("it will be abandoned")
+def will_be_abandoned(world):
+    world.reviews = [goal_change(world.goal, [], status="ABANDONED")]
+
+
+@steps.step("the security check will block it")
+def will_be_blocked(world):
+    world.reviews = [goal_change(world.goal, [verdict(1, "Security-Check-1")])]
+
+
+@steps.step('"{goal}" has its Solution.lean on main')
+def solved_on_main(world, goal):
+    world.solved = getattr(world, "solved", set()) | {goal}
+
+
+@steps.step("the writer starts its next round")
+def next_round(world):
+    world.waited, world.logged = 0, []
+
+    def run_round(args, task_id, yes, *rest):
+        if args.change is None:   # a new change, for an open or a solved question alike
+            main.UPLOADED["number"] = 12
+        world.rounds.append(args.change)
+        return 0
+
+    def wait_for_verdict(cfg, env, number):
+        world.waited += 1
+        return world.reviews.pop(0)
+
+    with mock.patch.multiple(main, load_env=mock.DEFAULT, choose_agent=mock.DEFAULT, read_settings=mock.DEFAULT,
+                             my_account=lambda cfg, env: ME, open_changes=lambda cfg, env: world.open,
+                             run_round=run_round, wait_for_verdict=wait_for_verdict,
+                             log=lambda text: world.logged.append(str(text))):
+        try:
+            world.result, world.stopped = main.focused_round(world.args, ("goal", world.goal), CORE, CONFIG, TASKS,
+                                                             "https://frontier.example/PhyslibFrontier"), None
+        except main.StopLoop as stop:
+            world.result, world.stopped = None, stop.code
+
+
+@steps.step('it makes a new change for "{goal}"')
+def makes_new(world, goal):
+    assert world.rounds[:1] == [None], world.rounds
+
+
+@steps.step("it makes no new change")
+def makes_none(world):
+    assert None not in world.rounds, world.rounds
+
+
+@steps.step("it waits for the review of that change, instead of stopping")
+def waits_for_review(world):
+    assert world.waited >= 1 and world.stopped is None, (world.waited, world.stopped)
+
+
+@steps.step("it revises that change")
+def revises_it(world):
+    assert 12 in world.rounds, world.rounds
+
+
+@steps.step("the loop goes on to make the next change")
+def goes_on(world):
+    assert world.stopped is None and world.result == 0, (world.result, world.stopped)
+
+
+@steps.step("the loop stops, saying the change needs a person")
+def stops_needs_person(world):
+    assert world.stopped == 1 and any("needs a person" in line for line in world.logged), world.logged
 
 
 if LOADED:
