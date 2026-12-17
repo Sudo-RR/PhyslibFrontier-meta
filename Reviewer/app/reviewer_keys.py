@@ -1,19 +1,21 @@
-"""Reviewer keys: Anthropic API keys people add on PhyslibArena for reviewing changes.
+"""Reviewer keys: Anthropic or OpenAI API keys people add on PhyslibArena for reviewing changes.
 
 Someone signed in on the Arena adds an API key and chooses what it reviews: only their own changes,
 or anyone's; how many reviews a day at most; and they can pause or delete it at any time. Their
 browser encrypts the key to this server's public encryption key (Arena/public/reviewer-key-encrypt.js:
-X25519 + ML-KEM-768, then AES-256-GCM, bound to the key's id, owner and scope), so the Arena stores
-only ciphertext it can't read.
+X25519 + ML-KEM-768, then AES-256-GCM, bound to the key's id, owner, scope and provider), so the
+Arena stores only ciphertext it can't read.
 
 For each review, this server asks the Arena for one key it may use on the change (the change's
 author's own key first, else one at random from those open to anyone, within each key's daily
-limit). The Arena answers with that key's ciphertext. The reviewer has no API key of its own: with no
+limit), of a provider it has a model for. A change is reviewed by one provider throughout: once a
+review of it has used a key, later patch sets get keys of that provider only (main.py records the
+model in each review it posts), so the bar it is held to doesn't move as it is revised. The Arena answers with that key's ciphertext. The reviewer has no API key of its own: with no
 reviewer key for a change, the change waits. This process, the reviewer's main one, never
 decrypts it: each stage of the review runs in a short-lived process of its own (keyholder.py),
 which locks its memory, decrypts the one key, checks it works, makes the calls and exits. Then
-this server tells the Arena how it went (working, refused by Anthropic, out of credit...), which the
-key's owner sees.
+this server tells the Arena how it went (working, refused by its provider, out of credit...), which
+the key's owner sees.
 
 The server proves who it is to the Arena with a token. Its public encryption key and the token's
 SHA-256 are listed in Reviewer/reviewer-keys/servers.json in this repository, where the Arena reads
@@ -33,7 +35,7 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
-from ai import ReviewUnavailable
+from ai import PROVIDERS, ReviewUnavailable
 
 KEYHOLDER = Path(__file__).with_name("keyholder.py")
 SCOPES = ("own", "anyone")
@@ -46,6 +48,7 @@ class Lease:
     owner: str
     scope: str
     ciphertext: str
+    provider: str = "anthropic"
 
 
 class KeyProblem(Exception):
@@ -119,22 +122,28 @@ class ReviewerKeys:
         with urllib.request.urlopen(request, timeout=30) as response:
             return json.loads(response.read(1_000_000) or b"null")
 
-    def lease(self, change: int, owner: str) -> Lease | None:
-        """A reviewer key for reviewing `change`, whose author's Gerrit username (their GitHub login) is
-        `owner`, or None. The Arena counts it against the key's daily limit."""
-        if not self.enabled:
+    def lease(self, change: int, owner: str, providers: list[str]) -> Lease | None:
+        """A reviewer key of one of `providers` for reviewing `change`, whose author's Gerrit username
+        (their GitHub login) is `owner`, or None. The Arena counts it against the key's daily limit."""
+        if not self.enabled or not providers:
             return None
         try:
-            found = (self._request("/api/reviewer-keys/lease", {"change": change, "owner": owner}) or {}).get("key")
+            found = (self._request("/api/reviewer-keys/lease", {"change": change, "owner": owner,
+                                                                "providers": providers}) or {}).get("key")
         except (OSError, ValueError) as error:
             self.log(f"Reviewer keys: couldn't ask the Arena for one ({error}).")
             return None
         if not isinstance(found, dict):
             return None
         lease = Lease(str(found.get("id", "")), str(found.get("owner", "")), str(found.get("scope", "")),
-                      str(found.get("ciphertext", "")))
+                      str(found.get("ciphertext", "")), str(found.get("provider") or "anthropic"))
         # Checked here too, not only on the Arena: a key for its owner's changes only is used only on
         # them. (Its owner and scope are also bound into its encryption, so the Arena can't change them.)
+        if lease.provider not in providers or lease.provider not in PROVIDERS:
+            self.log(f"Reviewer keys: the Arena offered key {lease.id[:8]}… of {lease.provider!r}, not one of "
+                     f"{', '.join(providers)}; not using it.")
+            self.report(lease, "", used=False)
+            return None
         if lease.scope not in SCOPES or (lease.scope == "own" and lease.owner.lower() != owner.lower()):
             self.log(f"Reviewer keys: the Arena offered key {lease.id[:8]}… for change {change}, which it may not "
                      "review; not using it.")
@@ -162,7 +171,8 @@ class ReviewerKeys:
     def run(self, lease: Lease, op: str, args: dict | None = None):
         """One use of a reviewer key in its own process (keyholder.py). Returns the result; raises
         KeyProblem, KeyRefused, ReviewUnavailable or RuntimeError."""
-        key = {"id": lease.id, "owner": lease.owner, "scope": lease.scope, "ciphertext": lease.ciphertext}
+        key = {"id": lease.id, "owner": lease.owner, "scope": lease.scope, "ciphertext": lease.ciphertext,
+               "provider": lease.provider}
         request = json.dumps({"key": key, "op": op, "args": args or {}, "cfg": self.cfg})
         result = subprocess.run([sys.executable, str(KEYHOLDER)], input=request, capture_output=True, text=True,
                                 timeout=self.cfg.get("ai", {}).get("key_process_timeout", 3600), env=self._child_env(),
@@ -192,20 +202,28 @@ SWITCHES = 4   # keys tried for one call before the review waits
 class KeyedAI:
     """The AI reviewer as one review sees it (ai.AIReviewer's methods), each call made in the key
     process on a reviewer key, starting with `lease`. If a key fails for a reason that is the key's
-    (refused by Anthropic, out of credit, rate limited), it reports that to the Arena, takes another
-    key and makes the same call again, so the review's earlier stages aren't lost. With no key left,
-    the review waits (NoKey): the reviewer has no key of its own to fall back on."""
+    (refused by its provider, out of credit, rate limited), it reports that to the Arena, takes
+    another key of the same provider and makes the same call again, so the review's earlier stages
+    aren't lost and the whole review is by one model. With no key left, the review waits (NoKey):
+    the reviewer has no key of its own to fall back on."""
 
     def __init__(self, keys: ReviewerKeys, change: int, owner: str, lease: Lease, log):
         self.keys, self.change, self.owner, self.lease, self.log = keys, change, owner, lease, log
+        self.provider = lease.provider   # the provider of every key this review uses
         self.calls = 0          # calls made on the current key
+        self.answered = False   # whether the model answered any call of this review
 
     def _call(self, op: str, args: dict):
         for _ in range(SWITCHES):
             try:
                 result = self.keys.run(self.lease, op, args)
                 self.calls += 1
+                self.answered = True
                 return result
+            except ReviewUnavailable:
+                self.calls += 1          # the model was asked and answered, or declined: the key was used
+                self.answered = True
+                raise
             except KeyProblem as problem:
                 self.log(f"Reviewer keys: key {self.lease.id[:8]}… {problem.state}: {problem.message}")
                 self.keys.report(self.lease, problem.state, problem.message, used=self.calls > 0)
@@ -220,7 +238,7 @@ class KeyedAI:
 
     def _switch(self) -> None:
         self.calls = 0
-        self.lease = self.keys.lease(self.change, self.owner)
+        self.lease = self.keys.lease(self.change, self.owner, [self.provider])
         if self.lease is None:
             raise NoKey("no other reviewer key the Arena may give for it")
 

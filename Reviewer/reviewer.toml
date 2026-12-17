@@ -32,12 +32,12 @@ more_time = 3
 revisions = 7
 per_writer = 2
 
-# Reviewer keys: Anthropic API keys people add on PhyslibArena for reviewing
-# (Reviewer/app/reviewer_keys.py). The reviewer has no API key of its own: for
-# each review it asks the Arena for one, and uses it in a short-lived process
-# (app/keyholder.py); with none available, changes wait. This server must be
-# listed in Reviewer/reviewer-keys/servers.json (it prints its entry when it
-# starts). Each key's owner sets how many reviews a day it may do.
+# Reviewer keys: Anthropic or OpenAI API keys people add on PhyslibArena for
+# reviewing (Reviewer/app/reviewer_keys.py). The reviewer has no API key of its
+# own: for each review it asks the Arena for one, and uses it in a short-lived
+# process (app/keyholder.py); with none available, changes wait. This server
+# must be listed in Reviewer/reviewer-keys/servers.json (it prints its entry
+# when it starts). Each key's owner sets how many reviews a day it may do.
 [reviewer_keys]
 arena_url = "https://arena.physlib.io/"
 
@@ -101,12 +101,22 @@ pids = 512
 log_lines = 60              # lines of a failing step's output posted as feedback
 
 # The AI reviews run only once CI passes. The model reads the change as
-# text and has no tools.
+# text and has no tools. `model` is the one for Anthropic keys.
 [ai]
 model = "claude-opus-5-5"
 max_tokens = 32000
 max_diff_characters = 300000    # larger changes get no AI vote; a person must review them
 diff_context_lines = 20
+
+# The model for OpenAI keys: the one in the same tier as the Claude model
+# above (OpenAI's everyday model, as Opus is Anthropic's; not its flagship,
+# which matches Claude Fable). The same prompts, efforts and scoring apply.
+# A change is reviewed by one provider throughout: the one whose key reviewed
+# it first. Remove this table to take no OpenAI keys.
+[ai.openai]
+model = "gpt-6.2-sol"
+max_tokens = 32000          # includes its reasoning
+timeout_seconds = 1200      # for one call
 
 # The code review scores the change out of 5 against each page of the
 # review handbooks below, with one AI reviewer per page. The change passes

@@ -12,7 +12,7 @@ ciphertext, what to do, and what that needs. This process:
    these fails, and the reviewer turns reviewer keys off (and waits) until that is fixed;
 2. reads this server's private key, decrypts the one key it was given (keys are encrypted in the
    browser: Arena/public/reviewer-key-encrypt.js has the format), and checks it still works with a
-   free call (counting tokens);
+   free call (counting tokens) to its provider, Anthropic or OpenAI (ai.py);
 3. makes the calls, and writes only their results to stdout: scores, points, the security verdict.
 
 When it exits, the operating system takes back its memory, which Linux clears before giving to
@@ -34,20 +34,23 @@ import sys
 from pathlib import Path
 
 PRIVATE_KEY = Path(os.environ.get("REVIEWER_KEY_PRIVATE", "/data/reviewer-keys/private-key"))
-VERSION = 1
+# Ciphertext formats: 1, Anthropic keys only (the first format); 2, with the key's provider sealed in.
+VERSIONS = (1, 2)
 X25519_LENGTH, MLKEM_CIPHERTEXT_LENGTH, NONCE_LENGTH = 32, 1088, 12
 XWING_LABEL = b"\\.//^\\"
 HKDF_INFO = b"physlib reviewer-key v1"
 PR_SET_DUMPABLE, MCL_CURRENT, MCL_FUTURE = 4, 1, 2
-# Locked memory this process needs room for: Python, the Anthropic SDK, and the code review's
+# Locked memory this process needs room for: Python, the API clients, and the code review's
 # threads (with small stacks, and few malloc arenas: MALLOC_ARENA_MAX, set by reviewer_keys.py).
 MIN_LOCKED = 1 << 30
 THREAD_STACK = 2 << 20
 
 
-def associated_data(key_id: str, owner: str, scope: str) -> bytes:
+def associated_data(key_id: str, owner: str, scope: str, provider: str = "anthropic", version: int = 2) -> bytes:
     """What a key is encrypted with besides itself (reviewer-key-encrypt.js's associatedData)."""
-    return f"physlib reviewer-key v1\n{key_id}\n{owner.lower()}\n{scope}".encode()
+    if version == 1:
+        return f"physlib reviewer-key v1\n{key_id}\n{owner.lower()}\n{scope}".encode()
+    return f"physlib reviewer-key v2\n{key_id}\n{owner.lower()}\n{scope}\n{provider}".encode()
 
 
 def harden() -> list[str]:
@@ -103,9 +106,10 @@ def _private(path: Path):
     return x25519.X25519PrivateKey.from_private_bytes(secret[:32]), mlkem.MLKEM768PrivateKey.from_seed_bytes(secret[32:])
 
 
-def decrypt(ciphertext: str, key_id: str, owner: str, scope: str, path: Path | None = None) -> str:
+def decrypt(ciphertext: str, key_id: str, owner: str, scope: str, provider: str = "anthropic",
+            path: Path | None = None) -> str:
     """The API key in a ciphertext from reviewer-key-encrypt.js. Raises ValueError if it isn't one
-    this server can read, or if its id, owner or scope were changed since it was encrypted."""
+    this server can read, or if its id, owner, scope or provider were changed since it was encrypted."""
     import hashlib
     from cryptography.exceptions import InvalidTag
     from cryptography.hazmat.primitives import hashes
@@ -114,8 +118,11 @@ def decrypt(ciphertext: str, key_id: str, owner: str, scope: str, path: Path | N
     from cryptography.hazmat.primitives.kdf.hkdf import HKDF
     data = base64.b64decode(ciphertext, validate=True)
     head = 1 + X25519_LENGTH + MLKEM_CIPHERTEXT_LENGTH + NONCE_LENGTH
-    if len(data) <= head + 16 or data[0] != VERSION:
+    if len(data) <= head + 16 or data[0] not in VERSIONS:
         raise ValueError("not a reviewer key ciphertext")
+    version = data[0]
+    if version == 1 and provider != "anthropic":
+        raise ValueError("a key in the first format can only be an Anthropic key")
     ct_x = data[1:1 + X25519_LENGTH]
     ct_m = data[1 + X25519_LENGTH:1 + X25519_LENGTH + MLKEM_CIPHERTEXT_LENGTH]
     nonce, sealed = data[head - NONCE_LENGTH:head], data[head:]
@@ -128,24 +135,12 @@ def decrypt(ciphertext: str, key_id: str, owner: str, scope: str, path: Path | N
     shared = hashlib.sha3_256(ss_m + ss_x + ct_x + x_private.public_key().public_bytes_raw() + XWING_LABEL).digest()
     key = HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=HKDF_INFO).derive(shared)
     try:
-        return AESGCM(key).decrypt(nonce, sealed, associated_data(key_id, owner, scope)).decode()
+        return AESGCM(key).decrypt(nonce, sealed, associated_data(key_id, owner, scope, provider, version)).decode()
     except (InvalidTag, UnicodeDecodeError) as error:
-        raise ValueError("the key can't be decrypted here, or its owner or scope were changed") from error
+        raise ValueError("the key can't be decrypted here, or its owner, scope or provider were changed") from error
 
 
 # ------------------------------------------------------------ using it
-
-def classify(error: Exception) -> tuple[str, str] | None:
-    """Whether an API error is the key's fault: (state, message for its owner), or None."""
-    import anthropic
-    if isinstance(error, (anthropic.AuthenticationError, anthropic.PermissionDeniedError)):
-        return "invalid", "Anthropic refused the key: it was revoked, is wrong, or can't use the model."
-    if isinstance(error, anthropic.RateLimitError):
-        return "rate_limited", "The key reached its rate limit at Anthropic; it rests for an hour."
-    if isinstance(error, anthropic.BadRequestError) and "credit balance" in str(error).lower():
-        return "out_of_credit", "The key's account is out of credit, or reached its spend limit; it is tried again later."
-    return None
-
 
 def run(request: dict) -> dict:
     """One use of one key: {"result": ...}, or {"key_problem": [state, message]}, {"unavailable": why},
@@ -154,21 +149,20 @@ def run(request: dict) -> dict:
     problems = harden()
     if problems:
         return {"refused": "; ".join(problems)}
+    provider = key.get("provider") or "anthropic"
     try:
-        api_key = decrypt(key["ciphertext"], key["id"], key["owner"], key["scope"])
+        api_key = decrypt(key["ciphertext"], key["id"], key["owner"], key["scope"], provider)
     except (ValueError, OSError, KeyError) as error:
         return {"key_problem": ["unreadable", f"This reviewer couldn't decrypt the key ({error}); add it again."]}
     import threading
     threading.stack_size(THREAD_STACK)   # the code review's threads, in locked memory
-    import anthropic
-    from ai import AIReviewer, ReviewUnavailable
+    import ai
+    from ai import ReviewUnavailable
     cfg = request["cfg"]
-    reviewer = AIReviewer(api_key, cfg)
+    reviewer = ai.reviewer_for(provider, api_key, cfg)
     del api_key
     try:
-        # A free call first: is the key still good?
-        reviewer.client.messages.count_tokens(model=cfg["ai"]["model"],
-                                              messages=[{"role": "user", "content": "PhyslibFrontier key check"}])
+        reviewer.check_key()   # a free call first: is the key still good?
         args = request.get("args") or {}
         if request["op"] == "check":
             return {"result": True}
@@ -181,11 +175,11 @@ def run(request: dict) -> dict:
         return {"error": f"unknown operation {request['op']!r}"}
     except ReviewUnavailable as error:
         return {"unavailable": str(error)}
-    except anthropic.APIError as error:
-        problem = classify(error)
+    except reviewer.api_error as error:
+        problem = reviewer.key_problem(error)
         if problem:
             return {"key_problem": list(problem)}
-        return {"error": f"{type(error).__name__} from the Anthropic API"}
+        return {"error": f"{reviewer.error_name(error)} from the {ai.PROVIDERS[provider]} API"}
 
 
 def main() -> int:

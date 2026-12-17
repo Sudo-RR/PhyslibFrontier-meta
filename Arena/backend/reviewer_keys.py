@@ -1,15 +1,18 @@
-"""Reviewer keys: Anthropic API keys people add here for reviewing changes, stored as ciphertext only.
+"""Reviewer keys: Anthropic or OpenAI API keys people add here for reviewing changes, stored as
+ciphertext only.
 
-Someone signed in adds an API key on their Profile page and chooses what it reviews (only their own
-changes, or anyone's) and how many reviews a day at most. Their browser encrypts it to every reviewer
+Someone signed in adds an API key on their Profile page, says whose it is (Anthropic or OpenAI), and
+chooses what it reviews (only their own changes, or anyone's) and how many reviews a day at most. Their browser encrypts it to every reviewer
 server's public encryption key (public/reviewer-key-encrypt.js), so the Arena never sees the key and
 can't decrypt what it stores. They can pause it, change its daily limit, or delete it at any time,
 and see what it has done: its state, its reviews today and in all.
 
-For each review, a reviewer server asks for one key (`lease`): the change's author's own key if they
-have one free today, else one at random among those open to anyone. The Arena counts the review
-against that key's daily limit and sends the server that key's ciphertext. The server then reports
-how it went (`report`): working, refused by Anthropic, out of credit, rate limited, or unreadable;
+For each review, a reviewer server asks for one key (`lease`) of the providers it names (a change
+already reviewed by one provider's model gets only that provider's keys): the change's author's own
+key if they have one free today, else one at random among those open to anyone. The Arena counts
+the review against that key's daily limit and sends the server that key's ciphertext. The server
+then reports how it went (`report`): working, refused by the provider, out of credit, rate limited,
+or unreadable;
 a key that failed is left out until a while has passed, or (refused, unreadable) until its owner
 asks to try it again.
 
@@ -31,16 +34,23 @@ import time
 from contextlib import closing
 from pathlib import Path
 
+# The providers a key can be for: their name, and where their owner can revoke a key.
+PROVIDERS = {"anthropic": ("Anthropic", "the Anthropic Console"), "openai": ("OpenAI", "the OpenAI dashboard")}
 # The wording someone agrees to. Its version is stored with each key; change it when the wording changes.
-CONSENT_VERSION = 1
+CONSENT_VERSION = 2
 CONSENT = {
-    "own": ("I agree that PhyslibFrontier's reviewer may use this Anthropic API key to review my own changes, "
-            "billed to my Anthropic account, up to the number of reviews a day I set here."),
-    "anyone": ("I agree that PhyslibFrontier's reviewer may use this Anthropic API key to review anyone's changes, "
-               "mine included, billed to my Anthropic account, up to the number of reviews a day I set here."),
+    "own": ("I agree that PhyslibFrontier's reviewer may use this {name} API key to review my own changes, "
+            "billed to my {name} account, up to the number of reviews a day I set here."),
+    "anyone": ("I agree that PhyslibFrontier's reviewer may use this {name} API key to review anyone's changes, "
+               "mine included, billed to my {name} account, up to the number of reviews a day I set here."),
 }
-CONSENT_AFTER = (" I can pause or delete it here, or revoke it in the Anthropic Console, at any time. I am responsible "
-                 "for the key under Anthropic's terms.")
+CONSENT_AFTER = (" I can pause or delete it here, or revoke it in {console}, at any time. I am responsible "
+                 "for the key under {name}'s terms.")
+
+
+def consent(provider: str, scope: str) -> str:
+    name, console = PROVIDERS[provider]
+    return (CONSENT[scope] + CONSENT_AFTER).format(name=name, console=console)
 KEY_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
 HINT = re.compile(r"[A-Za-z0-9_-]{4}")
 SCOPES = ("own", "anyone")
@@ -58,6 +68,7 @@ CREATE TABLE IF NOT EXISTS reviewer_keys (
     owner TEXT NOT NULL,              -- the GitHub login of who added it (the same as their Gerrit username)
     created_at REAL NOT NULL,
     scope TEXT NOT NULL,              -- "own": only their changes; "anyone": anyone's
+    provider TEXT NOT NULL DEFAULT 'anthropic',   -- whose API key it is: "anthropic" or "openai"
     daily_limit INTEGER NOT NULL,
     paused INTEGER NOT NULL DEFAULT 0,
     hint TEXT NOT NULL,               -- the key's last four characters, to tell keys apart
@@ -90,6 +101,9 @@ class ReviewerKeys:
         self.clock = clock
         with closing(self._connect()) as conn, conn:
             conn.executescript(SCHEMA)
+            if "provider" not in {row[1] for row in conn.execute("PRAGMA table_info(reviewer_keys)")}:
+                # Keys added before OpenAI keys were taken are all Anthropic keys.
+                conn.execute("ALTER TABLE reviewer_keys ADD COLUMN provider TEXT NOT NULL DEFAULT 'anthropic'")
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.database, timeout=10)
@@ -122,7 +136,8 @@ class ReviewerKeys:
     def setup(self) -> dict:
         """What the form needs: each server's public key, the wording to agree to, the limits."""
         return {"servers": [{"id": s["id"], "encryption_key": s["encryption_key"]} for s in self.servers()],
-                "consent": {scope: CONSENT[scope] + CONSENT_AFTER for scope in SCOPES},
+                "providers": [{"id": p, "name": name} for p, (name, _) in PROVIDERS.items()],
+                "consent": {p: {scope: consent(p, scope) for scope in SCOPES} for p in PROVIDERS},
                 "consent_version": CONSENT_VERSION, "max_daily": MAX_DAILY, "max_keys": MAX_PER_PERSON}
 
     # ------------------------------------------------------------ people's own keys
@@ -134,6 +149,9 @@ class ReviewerKeys:
         scope = payload.get("scope")
         if scope not in SCOPES:
             raise ValueError("Choose whose changes the key reviews.")
+        provider = payload.get("provider", "anthropic")
+        if provider not in PROVIDERS:
+            raise ValueError("Choose whose API key it is: Anthropic or OpenAI.")
         if payload.get("consent") is not True or payload.get("consent_version") != CONSENT_VERSION:
             raise ValueError("Tick the box to agree to how the key is used.")
         key_id, hint = payload.get("id"), payload.get("hint")
@@ -146,8 +164,10 @@ class ReviewerKeys:
             raise ValueError("The key must be encrypted for every reviewer server; reload the page and try again.")
         for value in ciphertexts.values():
             try:
-                if not isinstance(value, str) or not CIPHERTEXT_BYTES[0] <= len(base64.b64decode(value, validate=True)) \
-                        <= CIPHERTEXT_BYTES[1]:
+                data = base64.b64decode(value, validate=True) if isinstance(value, str) else b""
+                # Only the second format seals in the provider; the first is for Anthropic keys only.
+                if not CIPHERTEXT_BYTES[0] <= len(data) <= CIPHERTEXT_BYTES[1] or \
+                        data[0] not in ((1, 2) if provider == "anthropic" else (2,)):
                     raise ValueError
             except (ValueError, TypeError):
                 raise ValueError("Invalid key.") from None
@@ -155,9 +175,10 @@ class ReviewerKeys:
             if conn.execute("SELECT COUNT(*) FROM reviewer_keys WHERE owner = ?", (owner,)).fetchone()[0] >= MAX_PER_PERSON:
                 raise ValueError(f"You can have at most {MAX_PER_PERSON} reviewer keys; delete one first.")
             try:
-                conn.execute("INSERT INTO reviewer_keys (id, owner, created_at, scope, daily_limit, hint, consent_version, "
-                             "ciphertexts) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                             (key_id, owner, self.clock(), scope, limit, hint, CONSENT_VERSION, json.dumps(ciphertexts)))
+                conn.execute("INSERT INTO reviewer_keys (id, owner, created_at, scope, provider, daily_limit, hint, "
+                             "consent_version, ciphertexts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                             (key_id, owner, self.clock(), scope, provider, limit, hint, CONSENT_VERSION,
+                              json.dumps(ciphertexts)))
             except sqlite3.IntegrityError:
                 raise ValueError("Invalid key.") from None
         return next(k for k in self.mine(owner) if k["id"] == key_id)
@@ -175,7 +196,8 @@ class ReviewerKeys:
             rows = conn.execute(
                 "SELECT k.*, COALESCE(d.reviews, 0) AS reviews_today FROM reviewer_keys k LEFT JOIN reviewer_key_days d "
                 "ON d.key = k.id AND d.day = ? WHERE k.owner = ? ORDER BY k.created_at DESC", (day, owner)).fetchall()
-        return [{"id": r["id"], "created_at": r["created_at"], "scope": r["scope"], "daily_limit": r["daily_limit"],
+        return [{"id": r["id"], "created_at": r["created_at"], "scope": r["scope"], "provider": r["provider"],
+                 "daily_limit": r["daily_limit"],
                  "paused": bool(r["paused"]), "hint": r["hint"], "state": r["state"], "message": r["message"],
                  "state_at": r["state_at"], "last_used": r["last_used"], "reviews_today": r["reviews_today"],
                  "total_reviews": r["total_reviews"], "resting_until": self._resting_until(r)} for r in rows]
@@ -230,11 +252,16 @@ class ReviewerKeys:
             return False   # refused or unreadable: until its owner tries again
         return self._resting_until(row) is None
 
-    def lease(self, server_id: str, change_owner: object) -> dict | None:
-        """A key for reviewing a change by `change_owner` (their Gerrit username, which is their GitHub
-        login): their own first, else one open to anyone, at random. Counts the review against it."""
+    def lease(self, server_id: str, change_owner: object, providers: object = None) -> dict | None:
+        """A key of one of `providers` for reviewing a change by `change_owner` (their Gerrit username,
+        which is their GitHub login): their own first, else one open to anyone, at random. Counts the
+        review against it. A server that names no providers predates OpenAI keys: Anthropic only."""
         if not isinstance(change_owner, str):
             change_owner = ""
+        if providers is None:
+            providers = ["anthropic"]
+        if not isinstance(providers, list) or not all(p in PROVIDERS for p in providers):
+            raise ValueError("Invalid providers.")
         now = self.clock()
         day = today(now)
         with closing(self._connect()) as conn, conn:
@@ -242,7 +269,8 @@ class ReviewerKeys:
             rows = conn.execute(
                 "SELECT k.*, COALESCE(d.reviews, 0) AS reviews_today FROM reviewer_keys k LEFT JOIN reviewer_key_days d "
                 "ON d.key = k.id AND d.day = ?", (day,)).fetchall()
-            usable = [r for r in rows if self._usable(r) and json.loads(r["ciphertexts"]).get(server_id)]
+            usable = [r for r in rows if r["provider"] in providers and self._usable(r)
+                      and json.loads(r["ciphertexts"]).get(server_id)]
             own = [r for r in usable if change_owner and r["owner"].lower() == change_owner.lower()]
             pool = own or [r for r in usable if r["scope"] == "anyone"]
             if not pool:
@@ -252,7 +280,7 @@ class ReviewerKeys:
                          "reviews = reviews + 1", (chosen["id"], day))
             conn.execute("UPDATE reviewer_keys SET last_used = ?, total_reviews = total_reviews + 1 WHERE id = ?",
                          (now, chosen["id"]))
-        return {"id": chosen["id"], "owner": chosen["owner"], "scope": chosen["scope"],
+        return {"id": chosen["id"], "owner": chosen["owner"], "scope": chosen["scope"], "provider": chosen["provider"],
                 "ciphertext": json.loads(chosen["ciphertexts"])[server_id]}
 
     def report(self, server_id: str, payload: object) -> bool:
