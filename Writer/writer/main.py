@@ -366,7 +366,7 @@ def find_revision(cfg: dict, env: dict, tasks: dict, number: int | None = None, 
         return found
 
     return (first_revisable(query("owner:self"), tasks, me) or (come_back and return_to_lapsed(cfg, env))
-            or first_revisable(query(f"-owner:self age:{OTHERS_IDLE_DAYS}d"), tasks, me))
+            or first_revisable(query(f"-owner:self age:{OTHERS_IDLE_DAYS}d label:Security-Check>0"), tasks, me))
 
 
 def first_revisable(candidates: list[dict], tasks: dict, me: int, number: int | None = None) -> dict | None:
@@ -380,6 +380,13 @@ def first_revisable(candidates: list[dict], tasks: dict, me: int, number: int | 
             continue
         if change.get("current_revision") in skipped and number is None:
             continue   # someone else's change this writer gave up on: left to its owner
+        # Someone else's change is taken over only once its latest patch set passed the security check:
+        # the writer builds and runs the change it revises, on this computer.
+        if (change.get("owner") or {}).get("_account_id") != me and not passed_security(change):
+            if number is not None:
+                raise SystemExit(f"Change {number} is someone else's, and its latest patch set hasn't passed the "
+                                 "security check, so a writer doesn't take it over.")
+            continue
         # A change for a question, direction or paper is only ever revised by the writer holding it,
         # and a claimed one only while its claim stands (the reviewer abandons it once the claim lapses).
         if changelog.item_of(change) and (change.get("owner") or {}).get("_account_id") != me:
@@ -414,6 +421,13 @@ def first_revisable(candidates: list[dict], tasks: dict, me: int, number: int | 
             continue
         return change
     return None
+
+
+def passed_security(change: dict) -> bool:
+    """Whether the reviewer's security check passed the change's latest patch set."""
+    patch_set = changelog.current_patch_set(change)
+    latest = next((v for v in reversed(changelog.verdicts(change)) if v["patch_set"] == patch_set), None)
+    return bool(latest) and latest["votes"].get("Security-Check", 0) > 0
 
 
 LAPSED_DAYS = 14   # how far back a writer looks for its own changes lost to a deadline

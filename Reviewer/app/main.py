@@ -216,14 +216,63 @@ class Reviewer:
                 self.abandon_stale()
                 self.keep_claims()
                 self.submit_approved()
+                reviewed = False
                 for change in self.gerrit.open_changes(gerrit_cfg["project"], gerrit_cfg["branch"]):
                     if change["current_revision"] not in self.state.data["reviewed"]:
                         if not self.choose_key(change):
                             continue   # another change may have its author's own key
                         self.review_with_retries(change)
+                        reviewed = True
+                if not reviewed:
+                    self.refresh_main_build()   # while there is nothing to review
             except GerritError as error:
                 log(f"Couldn't reach Gerrit: {error}")
             time.sleep(gerrit_cfg["poll_seconds"])
+
+    def refresh_main_build(self) -> None:
+        """Build the target branch when it has moved on, and keep its build output, so changes' builds start
+        from it and recompile only what they change (and what imports it) instead of every module. Run
+        only while there is nothing to review, and only with a dependency set already downloaded for a
+        change it reviewed (a new one is checked against GitHub then). A change's build output is never
+        kept: only merged code's."""
+        kept = self.state.data.get("main_build") or {}
+        try:
+            main_rev = self.repo.fetch_branch()
+        except (subprocess.CalledProcessError, OSError) as error:
+            log(f"Couldn't fetch `{self.cfg['gerrit']['branch']}` to build it: {error}")
+            return
+        if kept.get("commit") == main_rev or self.state.data.get("main_build_failed") == main_rev:
+            return
+        try:
+            files = dependency_files(self.repo, main_rev, self.cfg["dependencies"])
+        except DependencyError:
+            return
+        key = dependency_key(files, self.cfg["dependencies"]["command"])
+        if key not in self.state.data["dependencies"]:
+            return   # downloaded once a change with these dependencies is reviewed
+        log(f"Building `{self.cfg['gerrit']['branch']}` at {main_rev[:12]}, for changes' builds to start from.")
+        deps_volume, failed = self.sandbox.dependencies(key, files, self.state.data["dependencies"],
+                                                        LOGS / "main-build" / "dependencies.log")
+        if failed:
+            return
+        try:
+            self.repo.export(main_rev, CHECKOUT)
+        except tarfile.FilterError:
+            self.state.data["main_build_failed"] = main_rev
+            self.state.save()
+            return
+        started = time.time()
+        # From the last kept output, if it is for the same dependencies: it's merged code's too.
+        if self.sandbox.build_main(deps_volume, LOGS / "main-build", main_build=kept.get("key") == key):
+            self.state.data["main_build"] = {"commit": main_rev, "key": key}
+            log(f"Built `{self.cfg['gerrit']['branch']}` in {round((time.time() - started) / 60, 1)} min; changes' "
+                "builds start from it.")
+        else:
+            # Changes keep starting from the last output kept, if any: Lake rebuilds whatever differs.
+            self.state.data["main_build_failed"] = main_rev
+            log(f"Building `{self.cfg['gerrit']['branch']}` at {main_rev[:12]} failed (see {LOGS / 'main-build'}); "
+                "it is tried again when it next moves on.")
+        self.state.save()
 
     def abandon_stale(self) -> None:
         """Once a day: abandon changes left open with no activity for abandon_after_days.
@@ -531,7 +580,9 @@ class Reviewer:
             self._finish(change, rev, labels, "\n\n".join(
                 [*parts, f"CI: failed. The change has a file the reviewer won't unpack: {error}"]), {})
             return
-        steps = self.sandbox.ci(deps_volume, log_dir)
+        # From the target branch's last build, if it has the same dependencies (refresh_main_build).
+        steps = self.sandbox.ci(deps_volume, log_dir,
+                                main_build=(self.state.data.get("main_build") or {}).get("key") == key)
         failed_steps = [step for step in steps if not step.passed]
         if failed_steps:
             names = ", ".join(f"`{step.name}`" for step in failed_steps)

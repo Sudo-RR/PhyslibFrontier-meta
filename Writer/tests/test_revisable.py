@@ -65,15 +65,23 @@ class PickingUp(unittest.TestCase):
         with self.assertRaises(SystemExit):
             main.first_revisable([change(out, 5)], TASKS, me=1, number=5)
 
+    def test_someone_elses_change_only_once_it_passed_the_security_check(self):
+        failed_ci = change([verdict(1, "Verified-1")], 1)   # sent back before the security check ran
+        self.assertIs(main.first_revisable([failed_ci], TASKS, me=1), failed_ci)   # its owner may
+        self.assertIsNone(main.first_revisable([failed_ci], TASKS, me=2))         # no one else
+        checked = change([verdict(1, "Security-Check+1 Verified-1")], 1)
+        self.assertIs(main.first_revisable([checked], TASKS, me=2), checked)
+
     def test_someone_elses_change_given_up_on_is_left_to_its_owner(self):
-        sent_back = change([verdict(1, "Verified-1")], 1)
+        sent_back = change([verdict(1, "Security-Check+1 Verified-1")], 1)
         with patch.object(main, "GIVEN_UP", Path(tempfile.mkdtemp()) / "given-up.json"):
             self.assertIs(main.first_revisable([sent_back], TASKS, me=2), sent_back)
             main.give_up_on(sent_back["current_revision"])
             self.assertIsNone(main.first_revisable([sent_back], TASKS, me=2))
             # A new patch set (by its owner, say) is a new start.
-            newer = {**change([verdict(1, "Verified-1"), verdict(2, "Verified-1")], 2), "current_revision": "r2",
-                     "revisions": {"r2": sent_back["revisions"]["r"]}}
+            newer = {**change([verdict(1, "Verified-1"), verdict(2, "Security-Check+1 Verified-1")], 2),
+                     "current_revision": "r2",
+                     "revisions": {"r2": {**sent_back["revisions"]["r"], "_number": 2}}}
             self.assertIs(main.first_revisable([newer], TASKS, me=2), newer)
 
 

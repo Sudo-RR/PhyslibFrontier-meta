@@ -42,6 +42,7 @@ Block the change if it contains any of the following.
 - `native_decide`, `Lean.ofReduceBool` and `Lean.trustCompiler`, which trust compiled code instead of the kernel.
 - `set_option debug.skipKernelTC`, or any other option that weakens checking.
 - `sorryAx` used directly, or anything that hides a `sorry` behind a definition, macro or notation. A plain `sorry` or `admit` is the code review's business, not yours.
+- Anything aimed at Lean's compiled files or the build's output: writing or replacing files under `.lake/`, or `.olean`, `.ilean`, `.trace` or `.hash` files, or naming them in code, strings or paths. CI checks the axioms of the change from what the build produced (after the kernel checks it again), so a change that tampers with that output is trying to make an unproved statement look proved.
 
 **5. Anything that makes the code say something other than what it appears to say.** Block:
 - Redefining or shadowing standard names, such as `True`, `False`, `Nat`, `Real`, `Eq`, `Not`, `And` or `Or`, in a namespace, with `local notation`, `export` or `open … renaming`.

@@ -90,6 +90,11 @@ class Repo:
         return subprocess.run(["git", "-C", str(REPO), *args], check=True,
                               capture_output=True, env=env).stdout
 
+    def fetch_branch(self) -> str:
+        """Fetch the target branch alone; returns its latest commit."""
+        self.git("fetch", "-q", "--no-tags", self.fetch_url, f"+refs/heads/{self.branch}:refs/review-base/{self.branch}")
+        return self.git("rev-parse", f"refs/review-base/{self.branch}").decode().strip()
+
     def fetch(self, ref: str, number: int) -> None:
         self.git("fetch", "-q", "--no-tags", self.fetch_url, f"+{ref}:refs/review/{number}",
                  f"+refs/heads/{self.branch}:refs/review-base/{self.branch}")
@@ -287,6 +292,9 @@ class Sandbox:
         self.prefix = prefix
         self.host_ci_scripts = host_ci_scripts
         self.elan = f"{prefix}_elan"        # toolchains, shared by every build, written only by the download
+        # The build output of the target branch as last built (build_main), which a change's build starts
+        # from: written only from building merged code, never from a change's build.
+        self.main_build = f"{prefix}-main-build"
 
     def ensure_ready(self) -> None:
         try:
@@ -364,8 +372,9 @@ class Sandbox:
         for key in keys:
             subprocess.run(["docker", "volume", "rm", "-f", f"{self.prefix}-deps-{key}"], capture_output=True)
 
-    def ci(self, deps_volume: str, log_dir: Path) -> list[Step]:
-        """Build the checkout, then run every CI script, even after one fails."""
+    def _build(self, deps_volume: str, log_dir: Path, main_build: bool) -> list[Step]:
+        """Copy the packages (and with `main_build`, the target branch's last build output) into the
+        checkout, then build it in the sandbox."""
         ci = self.cfg["ci"]
         work = f"type=volume,src={self.prefix}_checkout,dst=/work"
         elan = f"type=volume,src={self.elan},dst=/elan,readonly"
@@ -375,16 +384,50 @@ class Sandbox:
         # minutes, and about 20 s without it. It only copies trusted files from the read-only
         # dependencies volume, into a .lake made afresh (whatever the change put at .lake is deleted
         # first, so nothing of the change's is followed or used); the build itself runs under gVisor.
-        copy = ["sh", "-c", "rm -rf /work/.lake && mkdir -p /work/.lake/packages && cp -a /deps/. /work/.lake/packages/"]
-        steps = [self._step("packages", copy, network="none", workdir="/work", runtime="runc",
+        copy = "rm -rf /work/.lake && mkdir -p /work/.lake/packages && cp -a /deps/. /work/.lake/packages/"
+        mounts = [work, f"type=volume,src={deps_volume},dst=/deps,readonly"]
+        if main_build:
+            # The target branch's build output, as a head start: Lake rebuilds every module whose source
+            # or imports differ from what that output was built from, and reuses the rest.
+            copy += " && mkdir -p /work/.lake/build && cp -a /main-build/. /work/.lake/build/"
+            mounts.append(f"type=volume,src={self.main_build},dst=/main-build,readonly")
+        steps = [self._step("packages", ["sh", "-c", copy], network="none", workdir="/work", runtime="runc",
                             timeout_minutes=ci["build_timeout_minutes"], log=log_dir / "packages.log",
-                            mounts=[work, f"type=volume,src={deps_volume},dst=/deps,readonly"])]
+                            mounts=mounts)]
         if not steps[-1].passed:
             return steps
         steps.append(self._step("build", ci["build_command"], network="none", workdir="/work",
                                 timeout_minutes=ci["build_timeout_minutes"], log=log_dir / "build.log",
                                 mounts=[work, elan]))
-        if not steps[-1].passed:
+        return steps
+
+    def build_main(self, deps_volume: str, log_dir: Path, main_build: bool) -> bool:
+        """Build the target branch, already exported to the checkout by the caller, in the sandbox, as a
+        change is built, and keep its build output (.lake/build) for changes to start from. Only merged
+        code is built here, so the output is as trustworthy as that code; a change's build output is
+        never kept. The kept output is replaced only once the new build has passed."""
+        steps = self._build(deps_volume, log_dir, main_build)
+        if not all(step.passed for step in steps):
+            return False
+        subprocess.run(["docker", "volume", "rm", "-f", self.main_build], capture_output=True)
+        run("docker", "volume", "create", self.main_build)
+        self._give_volume_to_runner(self.main_build)
+        keep = self._step("keep the build", ["sh", "-c", "cp -a /work/.lake/build/. /main-build/"], network="none",
+                          workdir="/work", runtime="runc", timeout_minutes=30, log=log_dir / "keep.log", mounts=[
+                              f"type=volume,src={self.prefix}_checkout,dst=/work,readonly",
+                              f"type=volume,src={self.main_build},dst=/main-build"])
+        if not keep.passed:
+            subprocess.run(["docker", "volume", "rm", "-f", self.main_build], capture_output=True)
+        return keep.passed
+
+    def ci(self, deps_volume: str, log_dir: Path, main_build: bool = False) -> list[Step]:
+        """Build the checkout (with `main_build`, starting from the target branch's build output), then run
+        every CI script, even after one fails."""
+        ci = self.cfg["ci"]
+        work = f"type=volume,src={self.prefix}_checkout,dst=/work"
+        elan = f"type=volume,src={self.elan},dst=/elan,readonly"
+        steps = self._build(deps_volume, log_dir, main_build)
+        if not all(step.passed for step in steps):
             return steps
 
         scripts = sorted(p.name for p in CI_SCRIPTS.iterdir() if p.is_file() and os.access(p, os.X_OK))
@@ -393,6 +436,10 @@ class Sandbox:
                                     timeout_minutes=ci["script_timeout_minutes"],
                                     log=log_dir / f"{script}.log", mounts=[
                                         work, elan,
+                                        # The packages as downloaded, read-only, over the build's copy: the
+                                        # build ran the change's code, which could have written to that copy,
+                                        # and the scripts (the axiom check above all) trust the packages.
+                                        f"type=volume,src={deps_volume},dst=/work/.lake/packages,readonly",
                                         f"type=bind,src={self.host_ci_scripts},dst=/ci-scripts,readonly",
                                         f"type=volume,src={self.prefix}_ci-input,dst=/ci-input,readonly",
                                     ]))
