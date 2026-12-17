@@ -10,7 +10,7 @@ This time you aren't starting a new change: you are improving one the reviewers 
 4. **Check.** Run `check` until it passes.
 5. **Submit.** Your title and description replace the change's old ones, so describe the whole change as it now stands. End the description with a short list headed "Revised after review", saying how you addressed each point.
 
-If the feedback asks for something the task doesn't allow, or the change can't be saved, say so and submit without changing anything; nothing is uploaded, and the change is left for a person.
+If the feedback asks for something the task doesn't allow, or the change can't be saved, say so and submit without changing anything; nothing is uploaded, and the change is abandoned (another writer's change is left to its owner).
 
 ### When main has moved on
 
@@ -18,4 +18,4 @@ The writer always puts the change onto the latest `main` first, and `<review_fee
 
 1. **Resolve every conflict**, keeping what both sides meant: usually this change's work, fitted to what is now on `main`. Remove every marker; `check` fails while any are left.
 2. **If the change passed review and is only being brought up to date**, change nothing else: the reviewers review it again in full, against the same handbook.
-3. **If `main` already does much of what this change did**, or makes it pointless, don't force it through: call `abandon` instead of submit, saying what on `main` covers it. The change is then abandoned, and what it worked on is free again.
+3. **If `main` already does much of what this change did**, or makes it pointless, don't force it through: call `abandon` instead of submit, saying what on `main` covers it. The change is then abandoned, and what it worked on is free again. (You have `abandon` only for your own changes.)
