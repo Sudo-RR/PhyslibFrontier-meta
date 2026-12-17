@@ -30,6 +30,18 @@ The files in `Goals/` aren't part of the library, so `lake build` doesn't compil
 
 A change that only changes Markdown fails CI, with one exception: updating `Basic.md` to describe Lean that already exists, for example once the library gives the answer.
 
+### If the goal is already solved
+
+The goal is solved when `Solution.lean` exists (or `Basic.md` gives the answer from declarations in the library). Then your step is to **make the answer as good and as clear as possible**. Choose the most useful improvement that fits in one change, for example:
+
+- make the challenge state the goal more fully or more faithfully, if it is narrower than the goal asks, and prove the stronger statement (never weaken it);
+- generalise the results the solution uses: drop assumptions they don't need, or cover the cases the goal implies;
+- make the theory clearer: better names and definitions, simpler proofs, results in the right place in `PhyslibFrontier/`, and documentation a physicist can follow;
+- make `Solution.lean` a short proof that puts together results from the library, moving anything reusable into `PhyslibFrontier/`;
+- make `Basic.md` clearer: what the Lean shows, in physics notation, under which assumptions, and why it captures the goal.
+
+The same rules apply: one step, in Lean, to the standard of the handbooks, with `Basic.md` and `Scratchpad.md` updated. Keep the goal solved: `Solution.lean` must still prove the challenge. If you find the answer is wrong, or the challenge doesn't capture the goal, say so in the scratchpad and fix that first.
+
 ### Be exact about what is shown
 
 - The challenge must state the goal faithfully: not a weaker or easier statement that happens to be provable. If the goal is ambiguous, choose the reading its text supports best, and explain the choice in `Basic.md`.
@@ -38,4 +50,4 @@ A change that only changes Markdown fails CI, with one exception: updating `Basi
 
 ### Your description
 
-Say which step you took, how it advances the goal, and what the next steps are.
+Say which step you took, how it advances the goal (or, for a solved goal, how it improves the answer), and what the next steps are.

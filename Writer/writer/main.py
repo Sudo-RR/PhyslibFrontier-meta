@@ -3,9 +3,9 @@
     ./Writer/write work                    choose a useful task, do it, check it, upload it, and see it
                                            through review (revising it) until it merges or is abandoned
     ./Writer/write work --loop             keep making changes until Ctrl-C, revising each sent back
-    ./Writer/write work --loop --goal ID   keep working on one question: see each change through to merging,
-                                           then make the next, until the question is solved (likewise
-                                           --direction ID or --paper ID, until Ctrl-C)
+    ./Writer/write work --loop --goal ID   keep working on one question until Ctrl-C: see each change through
+                                           to merging, then make the next; once it's solved, each change
+                                           improves the answer (likewise --direction ID or --paper ID)
     ./Writer/write work --task revise      improve a change the reviewers didn't accept, using their feedback
     ./Writer/write work --change N         revise change N
     ./Writer/write doctor                  check that everything the writer needs is in place
@@ -44,10 +44,10 @@ goes on with other work, holding at most two claims at once; without --loop, `wo
 looks after its one change, revising it after each review until it merges or is
 abandoned. With --loop and --goal (or --direction, or --paper), the writer works on
 that one question, direction or paper: it sees each change through like that, then
-makes the next; it starts afresh if a change is abandoned, stops if a change needs a
-person (the security check blocked it, or the reviewer couldn't vote), and stops once
-the question is solved. A direction or a paper is never finished, so that goes on
-until Ctrl-C. If the reviewers send it back, its
+makes the next, until Ctrl-C; it starts afresh if a change is abandoned, and stops if a
+change needs a person (the security check blocked it, or the reviewer couldn't vote).
+A solved question is still worked on: each change then improves its answer, to make
+it as good and as clear as possible. If the reviewers send it back, its
 writer has an hour to start revising it, and asks for more time while it
 finishes what it is doing; a sent-back change comes before new work. After
 seven revisions that don't pass, it is abandoned. If its claim lapsed while it
@@ -121,16 +121,6 @@ def log(message: str) -> None:
 
 
 ITEM_ID = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?")
-
-
-class Solved(SystemExit):
-    """The question asked for with --goal is already solved."""
-
-
-def refuse_solved(goal_id: str | None, goals: dict[str, tuple[str, bool]]) -> None:
-    """Raise Solved if the question asked for is solved: its Evidence/Solution.lean is on main."""
-    if goal_id and goals.get(goal_id, ("", False))[1]:
-        raise Solved(f"Question `{goal_id}` is solved: its Evidence/Solution.lean is on main.")
 
 
 def goals_in(workspace: Workspace, rev: str) -> dict[str, tuple[str, bool]]:
@@ -770,7 +760,7 @@ def main() -> int:
     parser.add_argument("task")
     parser.add_argument("--task", dest="work_task", help="with work: the task to do (default: chosen for you)")
     parser.add_argument("--loop", action="store_true",
-                        help="with work: keep going until Ctrl-C (with --goal, until the question is solved)")
+                        help="with work: keep going until Ctrl-C")
     parser.add_argument("--agent", choices=list(agents.NAMES),
                         help="who runs the agent: claude (your Claude subscription, the default), api (Anthropic "
                              "API key), codex (your ChatGPT subscription), ollama (a local model), openai (an "
@@ -980,8 +970,8 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
 
     if works_on == "goal":
         found = goals_in(workspace, main_rev)
-        if not revision:
-            refuse_solved(given, found)
+        # A question chosen at random is an open one; one asked for (--goal) may be solved, and is then
+        # worked on all the same: the goal task improves a solved answer (Tasks/Goal/Prompt.md).
         goal_id = take(found, [g for g, (_, solved) in found.items() if not solved], "open, unclaimed question",
                        "There is no question `{0}` (no Goals/{0}/Goal.md). See ./Writer/write goals.",
                        lambda i: found[i][0])
@@ -1428,7 +1418,8 @@ def focused_round(args, item: tuple[str, str], cfg: dict, reviewer_cfg: dict, ta
     """One pass of `work --loop` on one question, direction or paper (`item`): see the writer's open change
     for it through (see_through) until it merges or is abandoned; with none open, make a new change for it
     first. Returns 0 to go on (a new change next, starting afresh after an abandoned one), or 1 to try again
-    after a wait. Raises StopLoop when the question is solved, or when a change needs a person."""
+    after a wait. Raises StopLoop when a change needs a person. Being solved never stops it: once a question
+    is solved, each change improves its answer."""
     env = load_env(choose_agent(args.agent, cfg))
     me = my_account(cfg, env)
     mine = sorted(c["_number"] for c in open_changes(cfg, env)
@@ -1439,12 +1430,7 @@ def focused_round(args, item: tuple[str, str], cfg: dict, reviewer_cfg: dict, ta
         log(f"Carrying on with change {number} on {what}.")
     else:
         UPLOADED["number"] = None
-        try:
-            code = run_round(args, getattr(args, "work_task", None) or "auto", True, cfg, reviewer_cfg, tasks,
-                             project_url)
-        except Solved as solved:
-            log(f"{solved} Stopping.")
-            raise StopLoop(0) from None
+        code = run_round(args, getattr(args, "work_task", None) or "auto", True, cfg, reviewer_cfg, tasks, project_url)
         if code != 0 or not UPLOADED.get("number"):
             return 1
         number = UPLOADED["number"]

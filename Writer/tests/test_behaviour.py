@@ -137,6 +137,12 @@ def all_free(world):
     free_work(world)
 
 
+@steps.step("the only question is solved")
+def only_solved(world):
+    free_work(world)
+    world.goals = {"q": ("A question", True)}
+
+
 @steps.step("every question is claimed by another writer")
 def questions_taken(world):
     free_work(world, goal_taken=True)
@@ -460,8 +466,7 @@ def next_round(world):
     world.waited, world.logged = 0, []
 
     def run_round(args, task_id, yes, *rest):
-        if args.change is None:   # a new change, which the real round refuses for a solved question
-            main.refuse_solved(args.goal, {args.goal: ("", args.goal in world.solved)})
+        if args.change is None:   # a new change, for an open or a solved question alike
             main.UPLOADED["number"] = 12
         world.rounds.append(args.change)
         return 0
@@ -509,25 +514,6 @@ def goes_on(world):
 @steps.step("the loop stops, saying the change needs a person")
 def stops_needs_person(world):
     assert world.stopped == 1 and any("needs a person" in line for line in world.logged), world.logged
-
-
-@steps.step("the loop stops, saying the question is solved")
-def stops_solved(world):
-    assert world.stopped == 0 and any("is solved" in line for line in world.logged), world.logged
-
-
-@steps.step('I ask the writer to work on the question "{goal}"')
-def ask_for_goal(world, goal):
-    try:
-        main.refuse_solved(goal, {goal: ("", goal in getattr(world, "solved", set()))})
-        world.refusal = None
-    except main.Solved as refusal:
-        world.refusal = str(refusal)
-
-
-@steps.step("it refuses, saying the question is solved")
-def refuses_solved(world):
-    assert world.refusal and "is solved" in world.refusal, world.refusal
 
 
 if LOADED:

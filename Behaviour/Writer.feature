@@ -39,6 +39,11 @@ Feature: What the writer does
       When the writer chooses a task
       Then it may choose a question, a direction, a paper, a clean-up or an attribution
 
+    Scenario: A solved question is never chosen at random
+      Given the only question is solved
+      When the writer chooses a task
+      Then it never chooses a question
+
     Scenario: Work someone else has claimed is left out
       Given every question is claimed by another writer
       When the writer chooses a task
@@ -196,15 +201,10 @@ Feature: What the writer does
       When the writer starts its next round
       Then the loop stops, saying the change needs a person
 
-    Scenario: The loop stops once the question is solved
+    Scenario: A solved question is still worked on, to improve its answer
       Given I run the writer with --loop on the question "q1"
       And I have no open change for "q1"
       And "q1" has its Solution.lean on main
       When the writer starts its next round
-      Then it makes no new change
-      And the loop stops, saying the question is solved
-
-    Scenario: A solved question isn't worked on, with or without --loop
-      Given "q1" has its Solution.lean on main
-      When I ask the writer to work on the question "q1"
-      Then it refuses, saying the question is solved
+      Then it makes a new change for "q1"
+      And the loop goes on to make the next change
