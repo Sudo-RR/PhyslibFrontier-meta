@@ -910,11 +910,16 @@ $("#delete-account-form").addEventListener("submit", async (event) => {
 const KEY_STATES = {
   new: ["dot", "Not used yet"],
   working: ["check", "Working"],
-  invalid: ["x", "Refused by Anthropic"],
+  invalid: ["x", "Refused by its provider"],
   unreadable: ["x", "The reviewer couldn't decrypt it"],
   out_of_credit: ["hourglass", "Out of credit or at its spend limit"],
   rate_limited: ["hourglass", "Rate limited"],
   error: ["hourglass", "Failed once; resting"],
+};
+// What each provider's API keys look like, to catch a key pasted under the wrong one.
+const KEY_FORMATS = {
+  anthropic: { name: "Anthropic", pattern: /^sk-ant-[A-Za-z0-9_-]{20,}$/, placeholder: "sk-ant-…" },
+  openai: { name: "OpenAI", pattern: /^sk-(?!ant-)[A-Za-z0-9_-]{20,}$/, placeholder: "sk-proj-…" },
 };
 let reviewerKeySetup = null;
 
@@ -931,9 +936,14 @@ async function showReviewerKeys() {
   $("#reviewer-key-add").hidden = !open || reviewerKeyList.length >= reviewerKeySetup.max_keys;
   const form = $("#reviewer-key-form");
   form.elements.daily_limit.max = reviewerKeySetup.max_daily;
-  const consent = () => { $("#reviewer-key-consent").textContent = reviewerKeySetup.consent[form.elements.scope.value]; };
-  form.elements.scope.forEach((radio) => { radio.onchange = consent; });
-  consent();
+  const chosen = () => {
+    const provider = form.elements.provider.value;
+    $("#reviewer-key-consent").textContent = reviewerKeySetup.consent[provider]?.[form.elements.scope.value] || "";
+    form.querySelectorAll(".key-step[data-provider]").forEach((step) => { step.hidden = step.dataset.provider !== provider; });
+    form.elements.key.placeholder = KEY_FORMATS[provider].placeholder;
+  };
+  [...form.elements.scope, ...form.elements.provider].forEach((radio) => { radio.onchange = chosen; });
+  chosen();
   renderReviewerKeys();
 }
 let reviewerKeyList = [];
@@ -948,7 +958,7 @@ function reviewerKeyRow(key) {
   const row = element("li", undefined, `key-row key-${key.state}${key.paused ? " key-paused" : ""}`);
   const [symbol, words] = key.paused ? ["pause", "Paused"] : (KEY_STATES[key.state] || ["dot", key.state]);
   const head = element("p", undefined, "key-head");
-  head.append(icon(symbol, words), element("strong", `Key …${key.hint}`),
+  head.append(icon(symbol, words), element("strong", `${KEY_FORMATS[key.provider]?.name || key.provider} key …${key.hint}`),
               element("span", key.scope === "own" ? "only my changes" : "anyone's changes", "key-scope-label"),
               element("span", words, "key-state"));
   const facts = [`${key.reviews_today} of ${key.daily_limit} reviews today`, `${key.total_reviews} in all`,
@@ -1003,7 +1013,9 @@ $("#reviewer-key-form").addEventListener("submit", async (event) => {
   const status = $("#reviewer-key-status");
   const say = (text, bad) => { status.textContent = text; status.hidden = false; status.classList.toggle("key-status--bad", Boolean(bad)); };
   const apiKey = form.elements.key.value.trim();
-  if (!/^sk-ant-[A-Za-z0-9_-]{20,}$/.test(apiKey)) return say("That doesn't look like an Anthropic API key (sk-ant-…).", true);
+  const provider = form.elements.provider.value;
+  const format = KEY_FORMATS[provider];
+  if (!format.pattern.test(apiKey)) return say(`That doesn't look like an ${format.name} API key (${format.placeholder}).`, true);
   if (!state.user) return say("Sign in first.", true);
   const button = form.querySelector("[type=submit]");
   button.disabled = true;
@@ -1016,11 +1028,11 @@ $("#reviewer-key-form").addEventListener("submit", async (event) => {
     const scope = form.elements.scope.value;
     const ciphertexts = {};
     for (const server of reviewerKeySetup.servers) {
-      ciphertexts[server.id] = await encryption.encryptKey(server.encryption_key, apiKey, { id, owner: state.user.login, scope });
+      ciphertexts[server.id] = await encryption.encryptKey(server.encryption_key, apiKey, { id, owner: state.user.login, scope, provider });
     }
     form.elements.key.value = "";   // the key itself never goes further than this page
     await api("/api/reviewer-keys", {
-      id, scope, ciphertexts, hint: apiKey.slice(-4), daily_limit: Number(form.elements.daily_limit.value),
+      id, scope, provider, ciphertexts, hint: apiKey.slice(-4), daily_limit: Number(form.elements.daily_limit.value),
       consent: form.elements.consent.checked, consent_version: reviewerKeySetup.consent_version,
     });
     say("Added. The reviewer checks it the first time it uses it.");

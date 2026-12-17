@@ -16,7 +16,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import reviewer_keys as rk  # noqa: E402
 
 TOKEN = "server-token"
-CIPHERTEXT = base64.b64encode(b"\x01" + b"x" * 1200).decode()
+CIPHERTEXT = base64.b64encode(b"\x01" + b"x" * 1200).decode()      # the first format: Anthropic keys only
+CIPHERTEXT_V2 = base64.b64encode(b"\x02" + b"x" * 1200).decode()   # with the provider sealed in
 
 
 class Clock:
@@ -122,6 +123,45 @@ class ReviewerKeysTest(unittest.TestCase):
         self.keys.delete("alice", key["id"])
         self.assertEqual(self.keys.mine("alice"), [])
         self.assertIsNone(self.keys.lease("reviewer-1", "x"))
+
+    def test_keys_say_whose_they_are_and_servers_lease_only_what_they_can_use(self):
+        claude = self.add(owner="alice")
+        gpt = self.add(owner="bob", provider="openai", ciphertexts={"reviewer-1": CIPHERTEXT_V2})
+        self.assertEqual(self.keys.mine("bob")[0]["provider"], "openai")
+        self.assertEqual(self.keys.lease("reviewer-1", "x", ["openai"])["id"], gpt["id"])
+        self.assertEqual(self.keys.lease("reviewer-1", "x", ["openai"])["provider"], "openai")
+        self.assertEqual(self.keys.lease("reviewer-1", "x", ["anthropic"])["id"], claude["id"])
+        self.assertIsNone(self.keys.lease("reviewer-1", "x", ["openai"]))   # 2 a day, both used
+        # A server that names no providers predates OpenAI keys: it gets Anthropic keys only.
+        other = self.add(owner="carol", provider="openai", ciphertexts={"reviewer-1": CIPHERTEXT_V2})
+        self.assertNotEqual(self.keys.lease("reviewer-1", "x")["id"], other["id"])
+        with self.assertRaises(ValueError):
+            self.keys.lease("reviewer-1", "x", ["made-up"])
+
+    def test_an_openai_key_must_have_its_provider_sealed_in(self):
+        with self.assertRaises(ValueError):   # the first format has no provider in it: Anthropic keys only
+            self.add(provider="openai")
+        with self.assertRaises(ValueError):
+            self.add(provider="google", ciphertexts={"reviewer-1": CIPHERTEXT_V2})
+        self.assertEqual(self.add(ciphertexts={"reviewer-1": CIPHERTEXT_V2})["provider"], "anthropic")
+        self.assertIn("OpenAI API key", self.keys.setup()["consent"]["openai"]["anyone"])
+        self.assertIn("the OpenAI dashboard", self.keys.setup()["consent"]["openai"]["own"])
+
+    def test_keys_added_before_providers_are_anthropic_keys(self):
+        import sqlite3
+        old = self.dir / "old.sqlite3"
+        conn = sqlite3.connect(old)
+        conn.executescript(rk.SCHEMA.replace("    provider TEXT NOT NULL DEFAULT 'anthropic',   -- whose API key it is: "
+                                             "\"anthropic\" or \"openai\"\n", ""))
+        self.assertNotIn("provider", {row[1] for row in conn.execute("PRAGMA table_info(reviewer_keys)")})
+        conn.execute("INSERT INTO reviewer_keys (id, owner, created_at, scope, daily_limit, hint, consent_version, "
+                     "ciphertexts) VALUES ('k', 'alice', 0, 'anyone', 5, 'abcd', 1, ?)",
+                     (json.dumps({"reviewer-1": CIPHERTEXT}),))
+        conn.commit()
+        conn.close()
+        keys = rk.ReviewerKeys(old, self.dir, self.clock)
+        self.assertEqual(keys.mine("alice")[0]["provider"], "anthropic")
+        self.assertEqual(keys.lease("reviewer-1", "x")["provider"], "anthropic")
 
     def test_closed_without_servers(self):
         (self.dir / "reviewer-keys" / "servers.json").write_text('{"servers": []}')
