@@ -78,7 +78,9 @@ class Sandbox:
         self.state.mkdir(parents=True, exist_ok=True)
         self.user = f"{os.getuid()}:{os.getgid()}"
         self.elan = f"{PREFIX}_elan"
-        self.runtime = "runsc" if '"runsc"' in docker("info", "--format", "{{json .Runtimes}}") else None
+        # gVisor when Docker has it (Linux), on KVM when that is registered too (as the reviewer server does).
+        runtimes = docker("info", "--format", "{{json .Runtimes}}")
+        self.runtime = next((name for name in ("runsc-kvm", "runsc") if f'"{name}"' in runtimes), None)
         self.deps_volume: str | None = None
         # What the CI scripts read (/ci-input), in a volume of this writer's own rather than shared from
         # this computer's folder: Docker Desktop's file sharing can show a container a file as it was a
