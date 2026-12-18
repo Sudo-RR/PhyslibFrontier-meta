@@ -36,20 +36,25 @@
     <header class="arena-header">
     <div class="site-frame arena-header-inner">
       <a class="arena-wordmark" href="#home" aria-label="Physlib Arena home"><span aria-hidden="true">Phys<span class="arena-wordmark-lib">lib</span></span><span class="arena-wordmark-suffix" aria-hidden="true">ARENA</span></a>
-      <nav class="arena-header-links" aria-label="Arena">
+      <nav class="arena-header-links" id="arena-nav" aria-label="Arena">
         <a class="site-nav-type" href="#goals">Goals</a>
         <a class="site-nav-type" href="#activity">Activity</a>
-        <details class="nav-menu nav-menu-end">
-          <summary class="site-nav-type">Explore</summary>
-          <div class="nav-menu-list">
-            <a class="site-nav-type" href="#reviewing">Review process <span>the handbooks and checks every change passes</span></a>
-            <a class="site-nav-type" href="#behaviour">How it behaves <span>what the writers, reviewer and Core do, situation by situation</span></a>
-            <a class="site-nav-type" data-link="core" href="https://frontier.physlib.io/" target="_blank" rel="noopener">PhyslibFrontier on Gerrit ↗ <span>the repository, every change and its review</span></a>
-            <a class="site-nav-type" data-link="mirror" href="https://github.com/physlib-community/PhyslibFrontier_mirror" target="_blank" rel="noopener">PhyslibFrontier on GitHub ↗ <span>a read-only copy, updated after every merge</span></a>
-            <a class="site-nav-type" href="https://github.com/physlib-community/PhyslibFrontier-meta" target="_blank" rel="noopener">Arena, writers and reviewers ↗ <span>their code and handbooks, on GitHub</span></a>
-          </div>
+        <details class="nav-menu">
+          <summary class="site-nav-type">View the code</summary>
+          <div class="nav-menu-list"><div class="site-frame nav-menu-links">
+            <a data-link="core" href="https://frontier.physlib.io/" target="_blank" rel="noopener">PhyslibFrontier on Gerrit<svg class="nav-out" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+            <a data-link="mirror" href="https://github.com/physlib-community/PhyslibFrontier_mirror" target="_blank" rel="noopener">PhyslibFrontier on GitHub<svg class="nav-out" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+            <a href="https://github.com/physlib-community/PhyslibFrontier-meta" target="_blank" rel="noopener">Arena, writers and reviewers<svg class="nav-out" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+          </div></div>
         </details>
-        <a class="site-nav-type" href="#about">About</a>
+        <details class="nav-menu">
+          <summary class="site-nav-type">About</summary>
+          <div class="nav-menu-list"><div class="site-frame nav-menu-links">
+            <a href="#about">Overview</a>
+            <a href="#reviewing">Review process</a>
+            <a href="#behaviour">How it behaves</a>
+          </div></div>
+        </details>
       </nav>
       <div class="arena-header-auth">
         <a class="button button--blue-dark site-nav-type" id="sign-in" href="/auth/github/start" hidden>Sign in</a>
@@ -64,8 +69,20 @@
           <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" stroke-linecap="round"></path>
         </svg>
       </button>
+      <button class="nav-burger" type="button" aria-label="Open the menu" aria-expanded="false" aria-controls="phone-nav">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
     </div>
   </header>
+  <div class="nav-scrim" hidden></div>
+  <!-- The phone menu: built from the header's menus by app.js, so the links are kept in one place. -->
+  <div class="phone-nav" id="phone-nav" hidden>
+    <div class="site-frame phone-nav-head">
+      <a class="arena-wordmark" href="#home" aria-label="Physlib Arena home"><span aria-hidden="true">Phys<span class="arena-wordmark-lib">lib</span></span><span class="arena-wordmark-suffix" aria-hidden="true">ARENA</span></a>
+      <button class="phone-nav-close" type="button" aria-label="Close the menu"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+    </div>
+    <nav class="site-frame phone-nav-body" aria-label="Arena"></nav>
+  </div>
 
   <main class="site-frame arena-main">
     <p id="notice" class="notice" role="status" hidden></p>

@@ -1945,6 +1945,7 @@ async function route() {
     menu.classList.toggle("current", Boolean(menu.querySelector("a[aria-current]")));
     menu.open = false;
   }
+  closePhoneNav();
   clearInterval(activityTimer);
   if (view === "activity") {
     activityTimer = setInterval(() => {
@@ -1960,13 +1961,89 @@ async function route() {
 
 // ------------------------------------------------------------ start
 
-// Header menus: one open at a time; they close on Escape or a click elsewhere.
+// Header menus, as on physlib.io: pointing at a tab (or clicking it) opens its links in a panel across the
+// page, over a blurred backdrop. One is open at a time; Escape, a click elsewhere or leaving the header closes it.
 const menus = [...document.querySelectorAll(".nav-menu")];
+const scrim = $(".nav-scrim");
+const pointer = matchMedia("(hover: hover) and (pointer: fine)");
+let menuTimer = null;
+function openMenu(menu) {
+  clearTimeout(menuTimer);
+  for (const other of menus) other.open = other === menu;
+}
+function closeMenus() {
+  clearTimeout(menuTimer);
+  for (const menu of menus) menu.open = false;
+}
 for (const menu of menus) {
   menu.addEventListener("toggle", () => {
     if (menu.open) for (const other of menus) if (other !== menu) other.open = false;
+    scrim.hidden = !menus.some((m) => m.open);
   });
+  const summary = menu.querySelector("summary");
+  summary.addEventListener("mouseenter", () => { if (pointer.matches) openMenu(menu); });
+  // With a mouse, the tab opened on pointing at it, so a click keeps it open rather than closing it.
+  summary.addEventListener("click", (event) => {
+    if (pointer.matches && menu.open) event.preventDefault();
+  });
+  for (const a of menu.querySelectorAll(".nav-menu-links a")) a.addEventListener("click", closeMenus);
 }
+for (const a of document.querySelectorAll("#arena-nav > a")) {
+  a.addEventListener("mouseenter", () => { if (pointer.matches) closeMenus(); });
+}
+$(".arena-header").addEventListener("mouseleave", () => { if (pointer.matches) menuTimer = setTimeout(closeMenus, 200); });
+$(".arena-header").addEventListener("mouseenter", () => clearTimeout(menuTimer));
+scrim.addEventListener("click", closeMenus);
+
+// The phone menu: the header's tabs as a full-screen list, a menu opening in place (built from #arena-nav, so
+// the links are kept in one place).
+const phoneNav = $("#phone-nav");
+const burger = $(".nav-burger");
+const CHEVRON = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+function phoneLink(a) {
+  const copy = a.cloneNode(true);
+  copy.className = "phone-nav-item";
+  return copy;
+}
+function showPhoneNav(menu) {
+  const items = [];
+  if (!menu) {
+    for (const node of $("#arena-nav").children) {
+      if (node.matches("a")) items.push(phoneLink(node));
+      else {
+        const open = element("button", node.querySelector("summary").textContent, "phone-nav-item");
+        open.type = "button";
+        open.insertAdjacentHTML("beforeend", CHEVRON);
+        open.addEventListener("click", () => showPhoneNav(node));
+        items.push(open);
+      }
+    }
+  } else {
+    const back = element("button", undefined, "phone-nav-back");
+    back.type = "button";
+    back.setAttribute("aria-label", "Back");
+    back.innerHTML = CHEVRON.replace('d="m9 6 6 6-6 6"', 'd="m15 6-6 6 6 6"');
+    back.addEventListener("click", () => showPhoneNav());
+    items.push(back, element("p", menu.querySelector("summary").textContent, "phone-nav-label"));
+    for (const a of menu.querySelectorAll(".nav-menu-links a")) if (!a.hidden) items.push(phoneLink(a));
+  }
+  phoneNav.querySelector(".phone-nav-body").replaceChildren(...items);
+  phoneNav.querySelector(".phone-nav-body").querySelector("a, button")?.focus();
+}
+function closePhoneNav() {
+  if (phoneNav.hidden) return;
+  phoneNav.hidden = true;
+  burger.setAttribute("aria-expanded", "false");
+  document.body.style.overflow = "";
+}
+burger.addEventListener("click", () => {
+  phoneNav.hidden = false;
+  burger.setAttribute("aria-expanded", "true");
+  document.body.style.overflow = "hidden";
+  showPhoneNav();
+});
+phoneNav.querySelector(".phone-nav-close").addEventListener("click", () => { closePhoneNav(); burger.focus(); });
+phoneNav.addEventListener("click", (event) => { if (event.target.closest("a")) closePhoneNav(); });
 document.addEventListener("click", (event) => {
   for (const menu of menus) if (!menu.contains(event.target)) menu.open = false;
   const anchor = event.target.closest("[data-anchor]");
@@ -1975,7 +2052,9 @@ document.addEventListener("click", (event) => {
   if (anchor) setTimeout(() => document.getElementById(anchor.dataset.anchor)?.scrollIntoView({ block: "start" }), 50);
 });
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") for (const menu of menus) menu.open = false;
+  if (event.key !== "Escape") return;
+  closeMenus();
+  if (!phoneNav.hidden) { closePhoneNav(); burger.focus(); }
 });
 
 // The chips on the Goals page: "all", or only one kind. Pressing a kind's chip again also shows all.
