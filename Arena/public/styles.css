@@ -2,13 +2,12 @@
 
 html { scroll-padding-top: 66px; }
 /* Shown on every page while the project is experimental. */
-.experimental-banner { border-bottom: 1px solid color-mix(in oklch, var(--warning) 35%, transparent); background: color-mix(in oklch, var(--warning) 12%, var(--background)); color: var(--foreground); }
+.experimental-banner { position: relative; z-index: 16; border-bottom: 1px solid color-mix(in oklch, var(--warning) 35%, transparent); background: color-mix(in oklch, var(--warning) 12%, var(--background)); color: var(--foreground); }
 .experimental-banner p { margin-block: 0; padding-block: 7px; font-size: 0.875rem; line-height: 1.4; text-align: center; }
 .experimental-banner strong { color: var(--warning); }
 .arena-header { position: sticky; top: 0; z-index: 20; border-bottom: 1px solid var(--border); background: var(--background); }
 .arena-header-inner { display: flex; align-items: center; gap: clamp(8px, 2.2vw, 23px); min-height: 55px; }
 .arena-wordmark {
-  margin-inline-end: auto;
   color: var(--foreground);
   font: 550 22px/1 var(--font-sans);
   letter-spacing: -.04em;
@@ -34,7 +33,8 @@ html { scroll-padding-top: 66px; }
   min-height: 32px;
   padding-inline: 12px;
 }
-.arena-header-links { display: flex; align-items: stretch; gap: clamp(9px, 2vw, 20px); align-self: stretch; }
+/* The tabs sit beside the wordmark, as on physlib.io; the account and theme buttons at the right. */
+.arena-header-links { display: flex; align-items: stretch; gap: clamp(9px, 2vw, 22px); align-self: stretch; margin-inline: clamp(8px, 2vw, 18px) auto; }
 .arena-header-links a {
   display: inline-flex;
   align-items: center;
@@ -46,26 +46,48 @@ html { scroll-padding-top: 66px; }
 }
 .arena-header-links a:is(:hover, [aria-current]) { color: var(--accent); }
 .arena-header-links a[aria-current] { border-bottom-color: var(--accent); }
-/* Header menus (details/summary, so they work without the script too). */
-.nav-menu { position: relative; display: flex; align-items: stretch; }
-.nav-menu > summary { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding-inline: 2px;
+/* Header menus, as on physlib.io: a tab opens its links in a panel across the page, under the header,
+   over a blurred backdrop (details/summary, so they work without the script too). */
+.nav-menu { display: flex; align-items: stretch; }
+.nav-menu > summary { display: inline-flex; align-items: center; min-height: 44px; padding-inline: 2px;
   border-block: 2px solid transparent; color: var(--muted); cursor: pointer; list-style: none; user-select: none; }
 .nav-menu > summary::-webkit-details-marker { display: none; }
-.nav-menu > summary::after { content: ""; width: 6px; height: 6px; margin-inline-start: 2px; border: solid currentColor;
-  border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); }
-.nav-menu[open] > summary::after { transform: translateY(1px) rotate(-135deg); }
-.nav-menu > summary:hover, .nav-menu[open] > summary { color: var(--accent); }
+.nav-menu > summary:hover, .nav-menu[open] > summary { color: var(--foreground); }
 .nav-menu.current > summary { color: var(--accent); border-bottom-color: var(--accent); }
-.nav-menu-list { position: absolute; top: calc(100% + 2px); left: -10px; z-index: 30; display: grid; min-width: 15rem;
-  padding: 6px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface);
-  box-shadow: 0 10px 30px rgb(0 0 0 / 0.10); }
-.nav-menu-end .nav-menu-list { left: auto; right: -10px; }
-.arena-header-links .nav-menu-list a { display: grid; gap: 1px; min-height: 0; padding: 8px 10px; border: 0;
-  border-radius: calc(var(--radius) * 0.75); color: var(--foreground); }
-.arena-header-links .nav-menu-list a span { color: var(--muted); font-size: .78rem; }
-.arena-header-links .nav-menu-list a:hover { background: var(--surface-secondary); color: var(--accent); }
-.arena-header-links .nav-menu-list a[aria-current] { color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
-.arena-header-links .nav-menu-list a[hidden] { display: none; }
+.nav-menu-list { position: absolute; top: 100%; left: 0; right: 0; z-index: 30; padding: 36px 0 52px;
+  border-bottom: 1px solid var(--border); background: color-mix(in oklch, var(--background) 94%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6);
+  box-shadow: 0 30px 60px -30px rgb(0 0 0 / .35); animation: nav-menu-in .28s cubic-bezier(.32, .72, 0, 1); }
+@keyframes nav-menu-in { from { opacity: 0; transform: translateY(-6px); } }
+.nav-menu-links { display: grid; grid-auto-flow: column; grid-template-rows: repeat(3, auto); justify-content: start; gap: 2px 56px; }
+.arena-header-links .nav-menu-links a { display: inline-flex; align-items: center; gap: 8px; min-height: 38px; padding: 0;
+  border: 0; color: var(--foreground); font-size: 22px; font-weight: 500; letter-spacing: -.015em; }
+.arena-header-links .nav-menu-links a:hover, .arena-header-links .nav-menu-links a[aria-current] { color: var(--accent); }
+.arena-header-links .nav-menu-links a[hidden] { display: none; }
+.nav-out { flex: none; color: var(--muted); }
+.nav-scrim { position: fixed; inset: 0; z-index: 15; background: color-mix(in oklch, var(--background) 22%, transparent);
+  -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
+.nav-scrim[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { .nav-menu-list { animation: none; } }
+
+/* The phone menu: a full-screen list, each menu opening in place, as on physlib.io. */
+.nav-burger { display: none; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; background: none; color: var(--foreground); cursor: pointer; }
+.phone-nav { position: fixed; inset: 0; z-index: 50; overflow-y: auto; background: var(--background); }
+.phone-nav[hidden] { display: none; }
+.phone-nav-head { display: flex; align-items: center; justify-content: space-between; min-height: 55px; }
+.phone-nav-close { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; background: none; color: var(--foreground); cursor: pointer; }
+.phone-nav-body { display: grid; padding-block: 20px 40px; }
+.phone-nav-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 50px; padding: 0;
+  border: 0; background: none; color: var(--foreground); font: 600 26px/1.2 var(--font-sans); letter-spacing: -.02em; text-align: left; text-decoration: none; cursor: pointer; }
+.phone-nav-item[aria-current] { color: var(--accent); }
+.phone-nav-item svg { flex: none; color: var(--muted); }
+.phone-nav-back { justify-self: start; display: grid; place-items: center; width: 36px; height: 36px; margin-left: -8px; padding: 0; border: 0; background: none; color: var(--foreground); cursor: pointer; }
+.phone-nav-label { margin: 8px 0 14px; color: var(--muted); font-size: 1rem; }
+@media (max-width: 640px) {
+  .arena-header-links { display: none; }
+  .arena-header-inner > .arena-wordmark { margin-inline-end: auto; }
+  .nav-burger { display: grid; }
+}
 .arena-theme {
   display: grid;
   width: 36px;
@@ -102,6 +124,9 @@ html { scroll-padding-top: 66px; }
 .goal-status-line [hidden] { display: none; }
 .goal-row { display: grid; grid-template-columns: 3rem minmax(0, 1fr); align-items: start; gap: 1.25rem; min-width: 0; padding: 1.375rem .5rem 1.25rem 0; border-bottom: 1px solid var(--border); }
 .goal-main { min-width: 0; }
+/* A long title or a wide formula in a row's summary stays inside the row (on a phone too). */
+.goal-main > * { min-width: 0; }
+.goal-title { overflow-wrap: anywhere; }
 .goal-vote { display: grid; justify-items: center; gap: .1875rem; }
 .vote-button { display: grid; place-items: center; width: 2.5rem; min-height: 2.5rem; padding: 0; border: 0; border-radius: var(--radius); background: none; color: var(--muted); cursor: pointer; }
 .vote-button:hover, .vote-button[aria-pressed="true"] { color: var(--accent); }
@@ -121,7 +146,7 @@ html { scroll-padding-top: 66px; }
 .goal-row h3 { margin: 0; font-size: 1.0625rem; font-weight: 550; line-height: 1.45; letter-spacing: -.012em; overflow-wrap: anywhere; }
 .goal-title { padding: 0; border: 0; background: transparent; color: var(--accent); font: inherit; text-align: start; text-decoration: none; cursor: pointer; }
 .goal-title:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 3px; }
-.goal-summary { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin: .5rem 0 0; font-size: .875rem; line-height: 1.65; overflow-wrap: anywhere; }
+.goal-summary { position: relative; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin: .5rem 0 0; font-size: .875rem; line-height: 1.65; overflow-wrap: anywhere; }
 .goal-summary[hidden] { display: none; }
 .goal-open .goal-summary { display: block; overflow: visible; white-space: pre-wrap; }
 @media (min-width: 48rem) { .goal-summary { text-align: justify; hyphens: auto; } }
@@ -428,13 +453,6 @@ dialog .sign-in-note { margin: 0 auto 0 0; color: var(--muted); font-size: .75re
   .relation::after { content: " ↓"; }
 }
 
-@media (max-width: 640px) {
-  .arena-header-inner { flex-wrap: wrap; padding-block: 6px; }
-  .arena-header-links { order: 3; width: 100%; flex-wrap: wrap; }
-  /* On a phone the menus sit at the left of the header, so they open to the right. */
-  .nav-menu-list, .nav-menu-end .nav-menu-list { left: 0; right: auto; min-width: min(15rem, calc(100vw - 32px)); }
-}
-
 /* ---- About: the editorial page, as on physlib-arena.com -------------- */
 .about-layout:not([hidden]) { display: flex; }
 .about-layout .page-editorial-sidebar nav { padding-left: 0; }
@@ -720,7 +738,7 @@ details[open] > .site-disclosure > .site-chevron { transform: rotate(90deg); }
 .when, .goal-side-count, .activity-meta time { font-family: var(--mono); font-size: .6875rem; letter-spacing: 0; font-variant-numeric: tabular-nums; }
 /* Who proposed a goal, and when, beside its title. */
 .goal-row h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: .125rem .75rem; }
-.goal-byline { color: var(--muted); font: 400 .75rem/1.45 var(--font-sans); letter-spacing: 0; white-space: nowrap; }
+.goal-byline { min-width: 0; color: var(--muted); font: 400 .75rem/1.45 var(--font-sans); letter-spacing: 0; overflow-wrap: anywhere; }
 .goal-footer { flex-wrap: nowrap; }
 .goal-activity { flex: none; flex-wrap: nowrap; }
 

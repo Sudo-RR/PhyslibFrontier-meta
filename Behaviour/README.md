@@ -10,7 +10,7 @@ test, and each part's `tests/test_behaviour.py` (`Writer/`, `Reviewer/`, `Core/`
 function behind every step, which runs that part's real code. A step with no function behind it fails,
 so nothing in a feature file is unchecked prose. They run in CI with the other tests.
 
-The Arena shows these files on its *How it behaves* page (Explore menu), read from this folder of the
+The Arena shows these files on its *How it behaves* page (About menu), read from this folder of the
 checkout it runs from, so the page changes when `main` does.
 
 When a part's behaviour changes, change its feature file in the same pull request: add or change the
