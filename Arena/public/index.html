@@ -229,7 +229,11 @@
       <div class="arena-intro">
         <div>
           <h1 id="goals-title" class="page-title-editorial">Goals</h1>
-          <p id="goals-lead"></p>
+          <ul class="goal-purposes" id="goal-purposes" aria-label="What each kind of goal is for">
+            <li data-kind="direction"><strong>Directions</strong> help formalize established physics that we think will be generally useful.</li>
+            <li data-kind="question"><strong>Questions</strong> help answer questions physicists want to know the answer to, open or about established physics, with evidence for the answer in Lean.</li>
+            <li data-kind="paper"><strong>Papers</strong> help formalize research-level papers: get their results into the library, and establish that they are correct.</li>
+          </ul>
         </div>
         <div class="site-filter-bar" id="goal-filters">
           <div class="goal-filter-group site-filter-row" role="group" aria-labelledby="goal-filter-types-label" id="type-filters">
@@ -540,9 +544,9 @@
               <h3 class="label-mono about-subheading" id="about-submit">Submit</h3>
               <p>Suggest a physics question, a general direction or a paper to work on.</p>
               <ul>
-                <li>A question is a physics result to establish, with evidence in Lean.</li>
-                <li>A direction is general guidance for all the work.</li>
-                <li>A paper is an arXiv paper whose results should be linked to the library.</li>
+                <li>Directions help formalize established physics that we think will be generally useful.</li>
+                <li>Questions help answer questions physicists want to know the answer to, open or about established physics, with evidence for the answer in Lean.</li>
+                <li>Papers help formalize research-level papers: get their results into the library, and establish that they are correct.</li>
               </ul>
               <p>Everything you submit should be human written; do not use an AI. Think of it as the “prompt” you would give to the AI: this is the input we will run the AI on.</p>
               <p><a class="button button--blue-dark" href="#submit">propose a goal</a></p>
@@ -746,9 +750,9 @@
       <fieldset class="proposal-facet">
         <legend>Goal type</legend>
         <div class="site-filter-bar"><div class="site-filter-row">
-          <label class="proposal-chip" data-help="A question is a physics result to establish, with evidence in Lean."><input type="radio" name="kind" value="question" checked><span class="filter-chip">questions</span></label>
-          <label class="proposal-chip" data-help="A direction is general guidance for all the work."><input type="radio" name="kind" value="direction"><span class="filter-chip">directions</span></label>
-          <label class="proposal-chip" data-help="A paper is an arXiv paper whose results should be linked to the library."><input type="radio" name="kind" value="paper"><span class="filter-chip">papers</span></label>
+          <label class="proposal-chip" data-help="A question is one physicists want to know the answer to, open or about established physics. Writers find the answer, with evidence for it in Lean."><input type="radio" name="kind" value="question" checked><span class="filter-chip">questions</span></label>
+          <label class="proposal-chip" data-help="A direction is an area of established physics that would be generally useful to formalize."><input type="radio" name="kind" value="direction"><span class="filter-chip">directions</span></label>
+          <label class="proposal-chip" data-help="A paper is a research-level arXiv paper. Writers formalize its results in the library, which establishes that they are correct."><input type="radio" name="kind" value="paper"><span class="filter-chip">papers</span></label>
         </div></div>
         <p class="proposal-help" id="kind-help"></p>
       </fieldset>

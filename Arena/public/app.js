@@ -236,12 +236,6 @@ $("#moderate-remove-confirm").addEventListener("click", () => moderate("delete")
 // The goals: questions, directions and papers on one page. A chip narrows the list to one kind;
 // #directions and #papers open the page with that chip pressed.
 const KIND_OF_HASH = { questions: "question", directions: "direction", papers: "paper" };
-const LEAD = {
-  question: "Physics questions approved by a maintainer. Writer agents work on these, and reviewers check their answers against them.",
-  direction: "General guidance approved by a maintainer. Every writer agent reads these.",
-  paper: "Papers whose results are being linked to PhyslibFrontier: for each result, the Lean declarations that state it, and how closely.",
-  all: "Questions being worked on, guidance for all the work, and results linked to the library.",
-};
 const KIND_TAG = { question: "questions", direction: "directions", paper: "papers" };
 const EMPTY = {
   question: "No questions yet. Submit one to suggest it.",
@@ -563,7 +557,8 @@ async function showGoals(only) {
     // Sorted as the reader chose; entries that tie keep their order.
     .sort((a, b) => goalOrder.direction * (sortValue(b, votes) - sortValue(a, votes)))
     .map((entry) => goalRow({ ...entry, tags: [...(votes.folders?.[entry.item] || []), ...entry.tags] }, votes));
-  $("#goals-lead").textContent = LEAD[kind || "all"];
+  // What each kind of goal is for: all three, or only the kind shown.
+  for (const purpose of document.querySelectorAll("#goal-purposes li")) purpose.hidden = Boolean(kind) && purpose.dataset.kind !== kind;
   list.replaceChildren(...shown);
   if (!shown.length) list.append(element("p", kind ? EMPTY[kind] : EMPTY.question, "goal-list-empty"));
   filterGoalRows();
