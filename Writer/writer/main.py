@@ -432,6 +432,14 @@ def first_revisable(candidates: list[dict], tasks: dict, me: int, number: int | 
     return None
 
 
+def change_size(workspace: Workspace, base: str, may_change) -> tuple[int, int]:
+    """Lines a change adds and deletes since `base`, in the files it would upload, not counting the
+    scratchpad (the writers' notes). `check` reports it; about 500 added is the rough upper limit."""
+    changed, deleted = workspace.changes(base)
+    files = [path for path in changed + deleted if may_change(path) and not path.endswith("Scratchpad.md")]
+    return workspace.line_counts(base, files)
+
+
 def offers_abandon(revision: dict | None, conflicts: list[str], me: int) -> bool:
     """Whether the agent may abandon the change instead of revising it: only when bringing it up to date
     left conflicts, and only on the writer's own change (only its owner may abandon it)."""
@@ -1130,7 +1138,8 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
     ctx = Context(workspace=workspace, sandbox=sandbox, may_change=may_change, check=check,
                   can_update_dependencies=may_change("lake-manifest.json"),
                   output_characters=cfg["agent"]["output_characters"], log=log, review=review,
-                  can_abandon=offers_abandon(revision, conflicts, me) if revision else False)
+                  can_abandon=offers_abandon(revision, conflicts, me) if revision else False,
+                  size=lambda: change_size(workspace, base, may_change))
     # 4-6. The agent works, then the reviewers' checks run on what it made: CI, then the AI review. Until
     #      both pass, the agent carries on with what they said, on the same work. It stops only if it
     #      makes no progress for a few attempts in a row, rather than use up your Claude usage.

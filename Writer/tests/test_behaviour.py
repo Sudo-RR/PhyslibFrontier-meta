@@ -391,6 +391,69 @@ def abandon_not_offered(world):
     assert not world.offer and "abandon" not in tool_names(world.offer)
 
 
+# ------------------------------------------------------------ the size of a change
+
+def sized_context(world):
+    return Context(workspace=mock.Mock(), sandbox=mock.Mock(), may_change=lambda path: True,
+                   check=lambda: "All checks passed.", can_update_dependencies=False, output_characters=10000,
+                   size=lambda: world.size)
+
+
+def tool(ctx, name):
+    return next(t for t in make_tools(ctx) if t.name == name)
+
+
+@steps.step("my change adds {added} lines and deletes {deleted}")
+def change_of_size(world, added, deleted):
+    world.size = (int(added), int(deleted))
+
+
+@steps.step("the agent runs check")
+def runs_check(world):
+    world.said = tool(sized_context(world), "check").call({})
+
+
+@steps.step("it is told the change adds {added} lines and deletes {deleted}")
+def told_size(world, added, deleted):
+    assert f"{added} lines added, {deleted} deleted" in world.said, world.said
+
+
+@steps.step("it is not asked to leave anything out")
+def not_asked(world):
+    assert "leave the rest out" not in world.said, world.said
+
+
+@steps.step("it is asked to leave the rest for the next change")
+def asked_to_leave(world):
+    assert "leave the rest out" in world.said and "next steps" in world.said, world.said
+
+
+@steps.step("the agent submits it")
+def submits(world):
+    world.ctx = sized_context(world)
+    world.said = tool(world.ctx, "submit").call({"title": "A change", "description": "What it does."})
+
+
+@steps.step("it is submitted")
+def is_submitted(world):
+    assert world.ctx.submission == {"title": "A change", "description": "What it does."}, world.said
+
+
+@steps.step("a change that adds {lean} lines of Lean and {notes} lines to its scratchpad")
+def change_with_scratchpad(world, lean, notes):
+    ws = git_repo(world)
+    base = ws.git("rev-parse", "HEAD").strip()
+    (ws.root / "Questions" / "q1").mkdir(parents=True)
+    write(ws, {"New.lean": "".join(f"line {i}\n" for i in range(int(lean))),
+               "Questions/q1/Scratchpad.md": "".join(f"note {i}\n" for i in range(int(notes)))})
+    world.size = main.change_size(ws, base, lambda path: True)
+
+
+@steps.step("its size is {added} lines added")
+def size_is(world, added):
+    assert world.size[0] == int(added), world.size
+
+
 @steps.step("this writer gave up on it")
 def gave_up_on_it(world):
     main.give_up_on(world.changes[-1]["current_revision"])
