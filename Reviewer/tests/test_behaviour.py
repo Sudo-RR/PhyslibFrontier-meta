@@ -17,6 +17,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "Behaviour"))
 sys.path.insert(0, str(ROOT / "Reviewer" / "app"))
+sys.path.insert(0, str(ROOT / "Reviewer" / "CI-scripts" / "lib"))
 from gherkin import Steps, load  # noqa: E402
 
 try:
@@ -24,6 +25,7 @@ try:
     import changelog
     import main
     import reviewer_keys
+    import static_checks
     LOADED = True
 except ImportError:
     LOADED = False
@@ -569,6 +571,80 @@ def posts(world):
 def names_model(world):
     assert world.posted[0].endswith(f"AI reviewer: {CFG['ai']['model']} (Anthropic)"), world.posted
 
+
+
+# ------------------------------------------------------------ static security checks
+
+ORDINARY_LEAN = """/-!
+# The harmonic oscillator's energy
+
+## i. Overview
+
+The energy of the oscillator is conserved.
+-/
+
+namespace HarmonicOscillator
+
+/-- The total energy of the harmonic oscillator. -/
+def energy (m k x v : ℝ) : ℝ := m * v ^ 2 / 2 + k * x ^ 2 / 2
+
+/-- The total energy is never negative when the mass and spring constant aren't. -/
+lemma energy_nonneg (m k x v : ℝ) (hm : 0 ≤ m) (hk : 0 ≤ k) : 0 ≤ energy m k x v := by
+  unfold energy
+  positivity
+
+end HarmonicOscillator
+"""
+LAKEFILE = """name = "PhyslibFrontier"
+
+[[require]]
+name = "Physlib"
+git = "https://github.com/leanprover-community/physlib.git"
+rev = "{rev}"
+"""
+
+
+def lean_change(world, text):
+    world.static_files = [static_checks.ChangedFile("PhyslibFrontier/Mechanics/Oscillator.lean", "100644", text, None)]
+    world.static_task = "question"
+
+
+@steps.step('a change whose Lean file contains "{text}"')
+def lean_containing(world, text):
+    lean_change(world, ORDINARY_LEAN + "\n" + text + "\n")
+
+
+@steps.step("a change whose Lean file holds an invisible direction-changing character")
+def lean_hidden(world):
+    lean_change(world, ORDINARY_LEAN.replace("total energy", "total \u202eenergy"))
+
+
+@steps.step("an ordinary change to a Lean file")
+def lean_ordinary(world):
+    lean_change(world, ORDINARY_LEAN)
+
+
+@steps.step('a change for the task "{task}" that changes Physlib\'s rev in lakefile.toml')
+def lakefile_rev(world, task):
+    world.static_files = [static_checks.ChangedFile("lakefile.toml", "100644", LAKEFILE.format(rev="b" * 40),
+                                                    LAKEFILE.format(rev="a" * 40))]
+    world.static_task = task
+
+
+@steps.step("the reviewer runs the static security checks")
+def run_static(world):
+    world.found = static_checks.problems(world.static_files, "Title", world.static_task)
+
+
+@steps.step('it fails before anything is built, naming "{what}"')
+def static_fails(world, what):
+    assert any(what in problem for problem in world.found), world.found
+    assert "nothing of it was built" in static_checks.report(world.found)
+
+
+@steps.step("the static security checks find nothing")
+def static_passes(world):
+    assert world.found == [], world.found
 
 if LOADED:
     CFG = tomllib.loads((ROOT / "Reviewer" / "reviewer.toml").read_text())

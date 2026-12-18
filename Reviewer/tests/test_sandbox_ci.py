@@ -25,12 +25,12 @@ class CiSteps(unittest.TestCase):
         self.logs = Path(tempfile.mkdtemp())
         self.runs = []
 
-    def ci(self, failing=()):
+    def ci(self, failing=(), names=("10-copyright", "20-style")):
         def run(args, **kwargs):
             self.runs.append(args)
             return mock.Mock(returncode=1 if any(f in " ".join(args) for f in failing) else 0)
         scripts = Path(tempfile.mkdtemp())
-        for script in ("10-copyright", "20-style"):
+        for script in names:
             (scripts / script).write_text("#!/bin/sh\n"); (scripts / script).chmod(0o755)
         with mock.patch.object(sandbox.subprocess, "run", run), mock.patch.object(sandbox, "CI_SCRIPTS", scripts):
             return self.box.ci("physlib-reviewer-deps-abc", self.logs)
@@ -55,6 +55,17 @@ class CiSteps(unittest.TestCase):
             self.assertEqual(self.option(args, "--runtime"), "runsc")
             self.assertFalse(any("/deps" in a for a in args))
         self.assertEqual(build[build.index("timeout") + 2:], self.box.cfg["ci"]["build_command"])
+
+    def test_the_static_security_checks_run_before_the_build(self):
+        steps = self.ci(names=("05-static-security", "10-copyright"))
+        self.assertEqual([s.name for s in steps], ["05-static-security", "packages", "build", "10-copyright"])
+        self.assertEqual(self.option(self.runs[0], "--runtime"), "runsc")
+
+    def test_if_they_fail_nothing_is_built(self):
+        steps = self.ci(failing=("05-static-security",), names=("05-static-security", "10-copyright"))
+        self.assertEqual([s.name for s in steps], ["05-static-security"])
+        self.assertFalse(steps[0].passed)
+        self.assertEqual(len(self.runs), 1)
 
     def test_more_cpus_and_memory(self):
         self.ci()

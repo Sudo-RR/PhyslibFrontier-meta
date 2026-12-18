@@ -233,3 +233,15 @@ Feature: What the writer does
     Scenario: The scratchpad doesn't count toward the size
       Given a change that adds 3 lines of Lean and 5 lines to its scratchpad
       Then its size is 3 lines added
+
+  Rule: Check runs the reviewer's static security checks first
+
+    Scenario: When the static security checks fail, nothing is built
+      Given the static security checks will fail on my change
+      When the writer runs the reviewers' CI
+      Then nothing is built
+
+    Scenario: When they pass, the build and the other CI scripts follow
+      Given the static security checks will pass on my change
+      When the writer runs the reviewers' CI
+      Then the static security checks run first, then the build, then the other CI scripts

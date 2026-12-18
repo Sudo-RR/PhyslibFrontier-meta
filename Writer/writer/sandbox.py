@@ -163,24 +163,31 @@ class Sandbox:
                          workdir="/work", timeout_minutes=self.cfg["command_timeout_minutes"])
 
     def run_ci(self, build_command: list[str], ci_input: Path) -> list[tuple[str, Result]]:
-        """The build, then every CI script the reviewers run, as the reviewers run them."""
+        """Every CI script the reviewers run, as the reviewers run them: those whose names start with `0`
+        (the static security checks) first, then, if they pass, the build, then the others."""
         if error := self._ensure_dependencies():
             return [("dependencies", error)]
-        results = [("build", self._run(build_command, mounts=self._work_mounts(), network="none",
-                                       workdir="/work", timeout_minutes=self.cfg["command_timeout_minutes"]))]
-        if not results[0][1].passed:
-            return results
         try:
             self.fill_ci_input(ci_input)
         except (subprocess.SubprocessError, OSError) as error:
             detail = getattr(error, "stderr", b"") or b""
-            return [*results, ("ci-input", Result(1, f"Couldn't prepare the CI scripts' input in Docker: {error} "
-                                                     f"{detail.decode(errors='replace').strip()[-2000:]}"))]
-        scripts = WRITER.parent / "Reviewer" / "CI-scripts"
-        for script in sorted(p.name for p in scripts.iterdir() if p.is_file() and os.access(p, os.X_OK)):
-            results.append((script, self._run([f"/ci-scripts/{script}"], mounts=self._work_mounts(ci_input),
-                                              network="none", workdir="/work",
-                                              timeout_minutes=self.cfg["command_timeout_minutes"])))
+            return [("ci-input", Result(1, f"Couldn't prepare the CI scripts' input in Docker: {error} "
+                                           f"{detail.decode(errors='replace').strip()[-2000:]}"))]
+        folder = WRITER.parent / "Reviewer" / "CI-scripts"
+        scripts = sorted(p.name for p in folder.iterdir() if p.is_file() and os.access(p, os.X_OK))
+
+        def script(name: str) -> tuple[str, Result]:
+            return name, self._run([f"/ci-scripts/{name}"], mounts=self._work_mounts(ci_input), network="none",
+                                   workdir="/work", timeout_minutes=self.cfg["command_timeout_minutes"])
+        # Before the build: they read the change as text, and nothing of it is built unless they pass.
+        results = [script(name) for name in scripts if name.startswith("0")]
+        if not all(result.passed for _, result in results):
+            return results
+        results.append(("build", self._run(build_command, mounts=self._work_mounts(), network="none",
+                                           workdir="/work", timeout_minutes=self.cfg["command_timeout_minutes"])))
+        if not results[-1][1].passed:
+            return results
+        results += [script(name) for name in scripts if not name.startswith("0")]
         return results
 
     # ------------------------------------------------------------ dependencies

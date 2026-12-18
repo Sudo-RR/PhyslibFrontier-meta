@@ -169,3 +169,43 @@ Feature: What the reviewer does
       Given a review in which the model answered
       When the reviewer posts its verdict
       Then the verdict ends by naming the model
+
+  Rule: Static security checks, before anything is built
+
+    Deterministic checks on the change's text, run before the AI security check and the build: no
+    model, and nothing of the change runs. A problem fails CI, and nothing is built.
+
+    Scenario: Code that runs while Lean compiles fails
+      Given a change whose Lean file contains "#eval 1 + 1"
+      When the reviewer runs the static security checks
+      Then it fails before anything is built, naming "`#eval`"
+
+    Scenario: Input and output fail
+      Given a change whose Lean file contains "def f : IO Unit := pure ()"
+      When the reviewer runs the static security checks
+      Then it fails before anything is built, naming "`IO`"
+
+    Scenario: A new axiom fails
+      Given a change whose Lean file contains "axiom cheat : False"
+      When the reviewer runs the static security checks
+      Then it fails before anything is built, naming "a new `axiom`"
+
+    Scenario: An invisible character fails
+      Given a change whose Lean file holds an invisible direction-changing character
+      When the reviewer runs the static security checks
+      Then it fails before anything is built, naming "direction-changing"
+
+    Scenario: An ordinary Lean change passes
+      Given an ordinary change to a Lean file
+      When the reviewer runs the static security checks
+      Then the static security checks find nothing
+
+    Scenario: Only the version bump may change a dependency's rev
+      Given a change for the task "clean-up" that changes Physlib's rev in lakefile.toml
+      When the reviewer runs the static security checks
+      Then it fails before anything is built, naming "`require`"
+
+    Scenario: The version bump may change a dependency's rev
+      Given a change for the task "bump" that changes Physlib's rev in lakefile.toml
+      When the reviewer runs the static security checks
+      Then the static security checks find nothing

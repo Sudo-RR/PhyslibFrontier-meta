@@ -256,6 +256,12 @@ class Workspace:
         changed, _ = self.changes(base)
         (dest / "changed-files.txt").write_text("".join(f"{path}\n" for path in changed))
         (dest / "task.txt").write_text(f"{task_id}\n")
+        # For the static security checks (05-static-security): the build files as they were before the change.
+        (dest / "base").mkdir()
+        for name in ("lakefile.toml", "lean-toolchain"):
+            text = self.committed_file(base, name)
+            if text is not None:
+                (dest / "base" / name).write_text(text)
 
     # ------------------------------------------------------------ uploading
 

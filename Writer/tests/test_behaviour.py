@@ -454,6 +454,40 @@ def size_is(world, added):
     assert world.size[0] == int(added), world.size
 
 
+# ------------------------------------------------------------ static security checks
+
+@steps.step("the static security checks will {outcome} on my change")
+def static_outcome(world, outcome):
+    world.static_passes = outcome == "pass"
+
+
+@steps.step("the writer runs the reviewers' CI")
+def runs_ci(world):
+    import sandbox as writer_sandbox
+    box = writer_sandbox.Sandbox.__new__(writer_sandbox.Sandbox)
+    box.cfg = {"command_timeout_minutes": 1}
+    world.ran = []
+
+    def run(command, **kwargs):
+        name = command[0].rsplit("/", 1)[-1] if command[0].startswith("/ci-scripts/") else "build"
+        world.ran.append(name)
+        return writer_sandbox.Result(0 if (name != "05-static-security" or world.static_passes) else 1, "")
+    with mock.patch.object(box, "_ensure_dependencies", return_value=None), \
+            mock.patch.object(box, "fill_ci_input"), mock.patch.object(box, "_work_mounts", return_value=[]), \
+            mock.patch.object(box, "_run", side_effect=run):
+        world.results = box.run_ci(["lake", "build"], world.dir)
+
+
+@steps.step("nothing is built")
+def nothing_built(world):
+    assert world.ran == ["05-static-security"], world.ran
+
+
+@steps.step("the static security checks run first, then the build, then the other CI scripts")
+def order(world):
+    assert world.ran[0] == "05-static-security" and world.ran[1] == "build" and len(world.ran) > 2, world.ran
+
+
 @steps.step("this writer gave up on it")
 def gave_up_on_it(world):
     main.give_up_on(world.changes[-1]["current_revision"])
