@@ -11,6 +11,8 @@ This folder runs a reviewer server: the reviewer program in [`../app`](../app) a
 
 You need a Linux host with Docker (including `docker compose`), [gVisor](https://gvisor.dev/docs/user_guide/install/) registered as the Docker runtime `runsc`, git and curl.
 
+**gVisor on KVM.** On a physical machine with `/dev/kvm` (not itself a virtual machine), `setup` also registers gVisor's [KVM platform](https://gvisor.dev/docs/architecture_guide/platforms/) as a second runtime, `runsc-kvm` (it runs `sudo runsc install --runtime=runsc-kvm -- --platform=kvm` and reloads Docker, which leaves running containers alone), and the sandbox uses it from then on. It is the same sandbox, with system calls and memory faults handled by the processor's virtualization hardware instead of in software. Lean's loading of Mathlib is full of both: on the reviewer server, `lake build` with nothing to rebuild went from 96 s to 47 s, and loading the whole library from 118 s to 26 s. Without KVM the sandbox uses `runsc`, gVisor's default platform. The reviewer's log says which at startup (`Sandbox: gVisor on KVM (runsc-kvm).`). The update timer never registers it, since that needs sudo: on a server set up before this, run `./Reviewer/server/setup` once by hand.
+
 1. **Get the reviewer's Gerrit account.** Ask a Core administrator to run `./Core/server/setup --create-reviewer-account <name>` on the Core's server. It creates the account, adds it to `Certified Reviewers`, and prints its HTTP password once. Its password can vote and merge, so keep it private.
 2. **Clone this repository** on the host and run the script. It asks for the account's username and its HTTP password, and checks they work. Then it builds the sandbox and starts the reviewer:
    ```sh

@@ -89,8 +89,8 @@ package_urls = [
 scopes = ["leanprover-community", "leanprover"]   # Reservoir scopes in lakefile.toml
 keep = 3                    # how many dependency sets to keep on disk
 
-# CI. Every step runs in its own sandbox container: gVisor, no network,
-# no secrets. The build runs first. If it passes, every executable file in
+# CI. Every step runs in its own sandbox container: gVisor (on KVM where the
+# server has it: Reviewer/server/README.md), no network, no secrets. The build runs first. If it passes, every executable file in
 # Reviewer/CI-scripts runs, in name order, with the built project in /work,
 # and all of them run even if one fails. See Reviewer/CI-scripts/README.md.
 [ci]

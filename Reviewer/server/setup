@@ -70,6 +70,26 @@ else
   warn "gVisor is not installed in Docker. Fine for a trial, but a production reviewer needs it."
 fi
 
+# gVisor's KVM platform: the same sandbox, with system calls and memory faults handled by the
+# processor's virtualization hardware instead of in software. Lean loading Mathlib is full of both;
+# on the reviewer server it made builds 2x and loading the library 4.5x faster. It needs /dev/kvm on a
+# machine that isn't itself a virtual machine. It is registered as a second runtime, runsc-kvm, beside
+# runsc; registering it edits Docker's daemon.json, so it needs sudo and is done only by hand, never
+# by the update timer.
+has_runtime() { grep -q "\"$1\"" <<<"$(docker info --format '{{json .Runtimes}}')"; }
+# systemd-detect-virt prints "none" (and exits 1) on a physical machine.
+VIRT="$(systemd-detect-virt 2>/dev/null || true)"
+if has_runtime runsc && ! has_runtime runsc-kvm && [ "$FROM_UPDATE" = no ] && [ -e /dev/kvm ] \
+   && { [ -z "$VIRT" ] || [ "$VIRT" = none ]; } && command -v runsc >/dev/null; then
+  echo "This machine can run gVisor on KVM, which makes the sandbox much faster. Registering it as"
+  echo "the Docker runtime runsc-kvm (sudo runsc install, then reloading Docker; running containers keep running)."
+  if sudo runsc install --runtime=runsc-kvm -- --platform=kvm && sudo systemctl reload docker; then
+    sleep 2
+  else
+    warn "Couldn't register runsc-kvm; the sandbox uses gVisor's default platform."
+  fi
+fi
+
 if [ "$MODE" = production ]; then
   ENV_FILE="$SERVER_DIR/.env"
   SECRETS_DIR="$SERVER_DIR/.secrets"
@@ -202,15 +222,20 @@ fi
 
 # ---------------------------------------------------------------- start
 
+# The sandbox's runtime: gVisor on KVM when it is registered, else gVisor's default platform (and for a
+# local trial without gVisor, plain runc).
+if has_runtime runsc-kvm; then
+  SANDBOX_RUNTIME=runsc-kvm
+elif has_runtime runsc || [ "$MODE" = production ]; then
+  SANDBOX_RUNTIME=runsc
+else
+  SANDBOX_RUNTIME=runc
+fi
+export SANDBOX_RUNTIME
 if [ "$MODE" = production ]; then
-  export COMPOSE_PROJECT_NAME=physlib-reviewer SANDBOX_RUNTIME=runsc
+  export COMPOSE_PROJECT_NAME=physlib-reviewer
 else
   export COMPOSE_PROJECT_NAME=physlib-reviewer-local
-  if grep -q '"runsc"' <<<"$(docker info --format '{{json .Runtimes}}')"; then
-    export SANDBOX_RUNTIME=runsc
-  else
-    export SANDBOX_RUNTIME=runc
-  fi
 fi
 export GERRIT_USER SECRETS_DIR
 export SANDBOX_IMAGE="$COMPOSE_PROJECT_NAME-sandbox:latest"

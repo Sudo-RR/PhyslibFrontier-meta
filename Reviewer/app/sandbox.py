@@ -2,7 +2,11 @@
 
 The change's code only ever runs in sandbox containers: gVisor, no
 secrets, no access to Docker, and no network apart from the dependency
-download, which never sees the change's Lean code.
+download, which never sees the change's Lean code. Where the server has it,
+gVisor runs on KVM (the runtime runsc-kvm, which server/setup registers): the
+same sandbox, with system calls and memory faults handled by the processor's
+virtualization hardware, which makes Lean's loading of Mathlib several times
+faster.
 
 This process holds the secrets and the Docker socket, so it treats the
 change as hostile data. It reads files only through git, never from the
