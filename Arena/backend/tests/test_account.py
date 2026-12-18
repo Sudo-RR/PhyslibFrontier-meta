@@ -33,8 +33,8 @@ class DeletingAnAccount(unittest.TestCase):
                                            "/")
 
     def fill(self, person):
-        self.votes.set("goal/g", person, 1)
-        self.votes.comment("goal/g", person, f"a comment by {person}")
+        self.votes.set("question/g", person, 1)
+        self.votes.comment("question/g", person, f"a comment by {person}")
         self.submissions.submit(person, "question", f"A question from {person}", "Why?")
         self.keys.add(person, {"id": str(uuid.uuid4()), "scope": "anyone", "hint": "abcd", "daily_limit": 3,
                                "consent": True, "consent_version": reviewer_keys.CONSENT_VERSION,
@@ -56,13 +56,13 @@ class DeletingAnAccount(unittest.TestCase):
 
         self.assertEqual(self.keys.mine("alice"), [])
         self.assertEqual(self.votes.by_voter("alice"), {})
-        self.assertEqual([c["author"] for c in self.votes.comments("goal/g")], ["bob"])
+        self.assertEqual([c["author"] for c in self.votes.comments("question/g")], ["bob"])
         self.assertEqual(self.submissions.by_author("alice"), [])
         with sqlite3.connect(self.dir / "auth.sqlite3") as conn:
             self.assertEqual([r[0] for r in conn.execute("SELECT login FROM github_sessions")], ["bob", "bob"])
         # bob's things are untouched, and alice's name is off the decision she made
         self.assertEqual(len(self.keys.mine("bob")), 1)
-        self.assertEqual(self.votes.by_voter("bob"), {"goal/g": 1})
+        self.assertEqual(self.votes.by_voter("bob"), {"question/g": 1})
         self.assertEqual(self.submissions.by_author("bob")[0].decided_by, submissions.FORMER)
         self.assertIsNotNone(self.keys.lease("r", "carol"))   # bob's key, open to anyone, still works
 

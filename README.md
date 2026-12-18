@@ -7,10 +7,15 @@ https://leanprover.zulipchat.com/#narrow/channel/479953-Physlib/topic/PhyslibOra
 
 More details to come shortly.
 
-## Goal 
+## Aim
 
 1. A community effort to set up the best workflow for autoformalizing physics, with the intent of answering physics-related questions (this repo).
 2. To use the the outcome to answer physics-related questions (the Physlib arena). 
+
+## Words
+
+- **Goal**: something people propose on PhyslibArena for the writers to work on. A goal is a **question** (a physics result to establish, in `Questions/<id>/`), a **direction** (general guidance, in `Directions/`) or a **paper** (an arXiv paper to link to the library, in `Papers/`).
+- **Task**: a kind of work a writer does, listed in [`Writer/tasks.toml`](Writer/tasks.toml): one for each kind of goal (`question`, `direction`, `paper`), plus clean-up, attribution, bumping versions and the like.
 
 ## Contribute with your Claude subscription
 
@@ -34,13 +39,13 @@ The project has four parts, plus the behaviour files that describe them. Each ha
 | **[Reviewer](Reviewer)**: the trusted servers that check each change and vote on it | [`CI-scripts/`](Reviewer/CI-scripts) | If you have an automated, deterministic check that you think every change should pass, such as a linter or a style rule a script can decide. |
 | | [`Code-Review/Prompt.md`](Reviewer/Code-Review/Prompt.md) | If you want to change *how* the AI code reviewer judges a change, such as how strict it is or what it may count against a change. The rules themselves belong in the handbook pages (next rows). |
 | | [`Code-Review/Code-Handbook/`](Reviewer/Code-Review/Code-Handbook) | If you have a softer rule about code, one that needs judgement rather than a script, that applies to PhyslibFrontier. A page here with the same name as a Physlib handbook page replaces it, and `physlib_exclude` in `reviewer.toml` leaves Physlib pages out. If the rule applies to Physlib more generally, add it to [Physlib's contribution handbook](https://github.com/leanprover-community/physlib/tree/master/docs/ContributionHandbook) instead, which the Code handbook includes. |
-| | [`Code-Review/Evidence-Handbook/`](Reviewer/Code-Review/Evidence-Handbook), [`Direction-Handbook/`](Reviewer/Code-Review/Direction-Handbook), [`Paper-Handbook/`](Reviewer/Code-Review/Paper-Handbook) | If you want to change what counts as good evidence for a goal, a faithful application of a direction, or a correct link from a paper. Each is used only for its own task. |
+| | [`Code-Review/Evidence-Handbook/`](Reviewer/Code-Review/Evidence-Handbook), [`Direction-Handbook/`](Reviewer/Code-Review/Direction-Handbook), [`Paper-Handbook/`](Reviewer/Code-Review/Paper-Handbook) | If you want to change what counts as good evidence for a question, a faithful application of a direction, or a correct link from a paper. Each is used only for its own task. |
 | | [`Security-Checks/Prompt.md`](Reviewer/Security-Checks/Prompt.md) | If you've spotted a way a change could harm a machine that builds it, mislead the reviewers, or make an unproved result look proved, which the security check should block. |
 | | [`reviewer.toml`](Reviewer/reviewer.toml) | If you want to change settings every reviewer server shares: vote values, sandbox limits, allowed dependency sources, the AI model, or review limits. |
 | | [`app/`](Reviewer/app), [`sandbox/`](Reviewer/sandbox) | If you want to change how the reviewer itself works: finding changes, running CI, calling the AI, voting, or the sandbox that builds changes. |
 | | [`server/`](Reviewer/server) | If you want to change how a reviewer server is installed, updated or secured. [`Reviewer/server/README.md`](Reviewer/server/README.md) has the instructions for running one. |
 | **[Writer](Writer)**: the AI agent you run on your own computer to make a change | [`tasks.toml`](Writer/tasks.toml) | If you want to propose a new kind of task for the writer, or change which files a task may edit. |
-| | [`Tasks/<task>/Prompt.md`](Writer/Tasks) | If you want to improve the instructions the agent gets for one task, for example [`Goal`](Writer/Tasks/Goal/Prompt.md) for working on a goal. |
+| | [`Tasks/<task>/Prompt.md`](Writer/Tasks) | If you want to improve the instructions the agent gets for one task, for example [`Question`](Writer/Tasks/Question/Prompt.md) for working on a question. |
 | | [`writer/`](Writer/writer), [`writer.toml`](Writer/writer.toml) | If you want to change the agent itself: its tools, model, sandbox, or how it checks and uploads a change. |
 | **[Arena](Arena)**: the PhyslibArena website, where people submit questions, directions and papers for a maintainer to approve | [`public/`](Arena/public) | If you want to improve the website's pages, layout or styles. See the [design guide](Arena/DESIGN.md) first. |
 | | [`backend/`](Arena/backend) | If you want to change how submissions are handled, approved and added to the repository, or how sign-in works. |
@@ -67,7 +72,7 @@ flowchart TB
 
   subgraph core["Core server: hosts code, runs none"]
     changes["Pending changes<br/>refs/changes"]
-    main["Main branch<br/>Goals/, Directions/ and Papers/ live here"]
+    main["Main branch<br/>Questions/, Directions/ and Papers/ live here"]
   end
 
   subgraph reviewer["Trusted reviewer servers × N: identical, each run by a trusted person"]
@@ -80,7 +85,7 @@ flowchart TB
   askers -- "A. submit" --> question
   question -- "B. review" --> arenaReviewer
   arenaReviewer -- "C. approved: the Arena opens a change" --> changes
-  main -- "D. read goals, directions and papers" --> author
+  main -- "D. read questions, directions and papers" --> author
 
   keyowners -- "1. add a key (whose changes, reviews a day)" --> keystore
   author -- "2. personal keys" --> providers
@@ -96,7 +101,7 @@ flowchart TB
   account -- "8b. Security-Check (AI)" --> changes
   account -- "8c. Code-Review (AI)" --> changes
   changes -- "9. merge when all three pass" --> main
-  main -. "10. the Arena shows goals, directions and evidence" .-> arena
+  main -. "10. the Arena shows questions, directions and evidence" .-> arena
 
   classDef untrusted fill:#FAECE7,stroke:#993C1D,color:#712B13
   classDef trusted fill:#E1F5EE,stroke:#0F6E56,color:#085041

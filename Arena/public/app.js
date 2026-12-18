@@ -1,4 +1,4 @@
-// PhyslibArena: goals, directions and papers from the repository, a form to
+// PhyslibArena: goals (questions, directions and papers) from the repository, a form to
 // submit a question, a direction or a paper, and the maintainers' holding area.
 // User text is only ever set with textContent, never as HTML.
 
@@ -56,7 +56,7 @@ function itemNode({ title, href, meta, text, kind }) {
   return node;
 }
 
-// Maths written in LaTeX ($…$, $$…$$, \(…\), \[…\]) in goals, directions, papers and
+// Maths written in LaTeX ($…$, $$…$$, \(…\), \[…\]) in questions, directions, papers and
 // submissions, typeset with KaTeX (public/vendor/katex). The text stays text until then,
 // and KaTeX only adds its own markup: it runs no commands that load links or styles.
 const MATH = [
@@ -107,10 +107,10 @@ function parts(text) {
 
 // ------------------------------------------------------------ moderation
 
-// A maintainer edits, moves or removes a goal ("question" on the page), a direction or a paper.
+// A maintainer edits, moves or removes a question, a direction or a paper.
 // Each action opens a change on the Core server, which the reviewers merge (see Writer/tasks.toml).
 const MODERATE_WORDS = {
-  goal: {
+  question: {
     name: "question",
     move: "Make it a direction",
     moveLead: "Make this question a direction: general guidance every writer reads, rather than a question to answer. Its evidence (Basic.md and the Lean statement and proof) is removed; code it led to in the library stays.",
@@ -119,7 +119,7 @@ const MODERATE_WORDS = {
   direction: {
     name: "direction",
     move: "Make it a question",
-    moveLead: "Make this direction a question: a goal that writers work on and gather evidence for, rather than guidance for all the work.",
+    moveLead: "Make this direction a question: a physics result that writers work on and gather evidence for, rather than guidance for all the work.",
     removeLead: "Removes the direction from PhyslibFrontier, so writers stop following it.",
   },
   paper: { name: "paper", removeLead: "Removes the paper and its links to the library from PhyslibFrontier." },
@@ -142,8 +142,8 @@ async function showModerate(argument = "") {
   if (!allowed) return;
   if (!words || !id) throw new Error("There is nothing to moderate here.");
   let item;
-  if (kind === "goal") {
-    item = { ...(await api(`/api/goals/${encodeURIComponent(id)}`)), back: `#goal/${encodeURIComponent(id)}` };
+  if (kind === "question") {
+    item = { ...(await api(`/api/questions/${encodeURIComponent(id)}`)), back: `#question/${encodeURIComponent(id)}` };
   } else if (kind === "direction") {
     item = (await api("/api/directions")).directions.find((direction) => direction.id === id);
     if (!item) throw new Error("No such direction.");
@@ -187,8 +187,8 @@ async function moderate(action, extra = {}) {
   }
 }
 
-// A goal's Description and Evidence panels can be hidden. Each choice is remembered in this
-// browser, for every goal.
+// An entry's Description and Evidence panels can be hidden. Each choice is remembered in this
+// browser, for every entry.
 for (const button of document.querySelectorAll(".panel-toggle[data-panel]")) {
   const panel = document.getElementById(button.dataset.panel);
   const key = `arena.hidden.${button.dataset.panel}`;
@@ -233,7 +233,7 @@ $("#moderate-remove-confirm").addEventListener("click", () => moderate("delete")
 
 // ------------------------------------------------------------ views
 
-// Goals, directions and papers on one page. A chip narrows the list to one kind;
+// The goals: questions, directions and papers on one page. A chip narrows the list to one kind;
 // #directions and #papers open the page with that chip pressed.
 const KIND_OF_HASH = { questions: "question", directions: "direction", papers: "paper" };
 const LEAD = {
@@ -505,7 +505,7 @@ function filterGoalRows() {
       || (folder.length > 0 && !folder.some((name) => row.dataset.tags.split("|").includes(name)));
     if (!row.hidden) shown++;
   }
-  $("#goal-count").textContent = rows.length ? `${shown} ${shown === 1 ? "ticket" : "tickets"}` : "";
+  $("#goal-count").textContent = rows.length ? `${shown} ${shown === 1 ? "goal" : "goals"}` : "";
 }
 
 // How the list is sorted: by comments, by upvotes or by date, most first unless switched.
@@ -521,17 +521,17 @@ async function showGoals(only) {
   const kind = KIND_OF_HASH[only];
   const list = $("#goal-list");
   showGoalSide().catch(() => {});
-  const [goals, directions, papers, votes] = await Promise.all([
-    api("/api/goals"), api("/api/directions"), api("/api/papers"), api("/api/votes")]);
+  const [questions, directions, papers, votes] = await Promise.all([
+    api("/api/questions"), api("/api/directions"), api("/api/papers"), api("/api/votes")]);
   const items = {
-    question: goals.goals.map((goal) => {
-      const { body, credit } = parts(goal.text || "");
-      const evidence = Object.entries(goal.evidence).filter(([, present]) => present).map(([name]) => name);
+    question: questions.questions.map((question) => {
+      const { body, credit } = parts(question.text || "");
+      const evidence = Object.entries(question.evidence).filter(([, present]) => present).map(([name]) => name);
       const chosen = facets(body);
-      return { item: `goal/${goal.id}`, title: goal.title, href: `#goal/${goal.id}`, summary: chosen.summary, reference: chosen.reference, credit,
+      return { item: `question/${question.id}`, title: question.title, href: `#question/${question.id}`, summary: chosen.summary, reference: chosen.reference, credit,
                tags: [...chosen.tags, ...(evidence.length ? evidence : ["no evidence yet"])],
                status: "Merged", statusKey: "merged", activity: creditFacts(credit),
-               more: { heading: "Evidence", label: "Open the goal's page",
+               more: { heading: "Evidence", label: "Open the question's page",
                        text: evidence.length ? `Evidence so far: ${evidence.join(", ")}` : "No evidence yet" } };
     }),
     direction: directions.directions.map((direction) => {
@@ -567,15 +567,15 @@ async function showGoals(only) {
   list.replaceChildren(...shown);
   if (!shown.length) list.append(element("p", kind ? EMPTY[kind] : EMPTY.question, "goal-list-empty"));
   filterGoalRows();
-  const error = goals.error || directions.error || papers.error;
+  const error = questions.error || directions.error || papers.error;
   if (error) notice(error);
 }
 
-// A goal's page: the question, its evidence file by file, how far it has got, the changes made for it,
+// A question's page: the question, its evidence file by file, how far it has got, the changes made for it,
 // and the writers' scratchpad.
 const EVIDENCE = [
   { name: "Basic.md", step: "Evidence written", missing: "No evidence is written yet." },
-  { name: "Challenge.lean", step: "Stated in Lean", missing: "The goal isn't stated in Lean yet." },
+  { name: "Challenge.lean", step: "Stated in Lean", missing: "The question isn't stated in Lean yet." },
   { name: "Solution.lean", step: "Proved in Lean", missing: "The challenge isn't proved yet." },
 ];
 
@@ -596,8 +596,8 @@ function evidenceContent(name, text, base) {
 
 // What each kind of entry's page says and has.
 const ENTRY = {
-  goal: { tag: "question", back: ["#goals", "← All goals"], api: "goals", item: "goal",
-          work: "Put your writer on this goal. Run this where the writer is installed: it makes one step of progress on this goal, checks it and uploads it.",
+  question: { tag: "question", back: ["#goals", "← All goals"], api: "questions", item: "question",
+              work: "Put your writer on this question. Run this where the writer is installed: it makes one step of progress on this question, checks it and uploads it.",
           moderate: "Edit, move or remove", description: "Description" },
   direction: { tag: "direction", back: ["#directions", "← All directions"], api: "directions", item: "direction",
                work: "Put your writer on this direction. Run this where the writer is installed: it brings one part of the library in line with this direction, checks it and uploads it. Every writer also reads it, whatever it works on.",
@@ -617,8 +617,8 @@ async function showEntry(kind, id) {
   $("#entry-kind").textContent = about.tag;
   $("#goal-title").textContent = entry.title;
   $("#goal-credit").textContent = credit;
-  $("#goal-progress").hidden = kind !== "goal";
-  if (kind === "goal") {
+  $("#goal-progress").hidden = kind !== "question";
+  if (kind === "question") {
     const [progress, progressKey] = goalProgress(entry.files);
     $("#goal-progress").textContent = progress;
     $("#goal-progress").className = `goal-progress progress-${progressKey}`;
@@ -643,10 +643,10 @@ async function showEntry(kind, id) {
   $("#goal-work-box").hidden = true;
   $("#goal-work").setAttribute("aria-expanded", "false");
 
-  // A goal's evidence and progress; a paper's results.
-  $("#entry-evidence-panel").hidden = $("#entry-progress-panel").hidden = kind !== "goal";
+  // A question's evidence and progress; a paper's results.
+  $("#entry-evidence-panel").hidden = $("#entry-progress-panel").hidden = kind !== "question";
   $("#entry-results-panel").hidden = kind !== "paper";
-  if (kind === "goal") showEvidence(entry);
+  if (kind === "question") showEvidence(entry);
   if (kind === "paper") showPaperResults(entry);
 
   const scratchpad = $("#goal-scratchpad");
@@ -682,33 +682,33 @@ async function showEntry(kind, id) {
   }
 }
 
-// A goal's evidence: one tab per file, the first one there is open; and its progress.
-function showEvidence(goal) {
+// A question's evidence: one tab per file, the first one there is open; and its progress.
+function showEvidence(question) {
   const tabs = $("#goal-evidence-tabs");
   const panel = $("#goal-evidence");
   const show = (name) => {
     for (const tab of tabs.children) tab.setAttribute("aria-selected", String(tab.dataset.file === name));
     const file = EVIDENCE.find((f) => f.name === name);
-    panel.replaceChildren(goal.files[name] ? evidenceContent(name, goal.files[name], `${goal.url}/Evidence/`)
+    panel.replaceChildren(question.files[name] ? evidenceContent(name, question.files[name], `${question.url}/Evidence/`)
       : element("p", file.missing, "muted evidence-missing"));
   };
   tabs.replaceChildren(...EVIDENCE.map(({ name }) => {
-    const tab = element("button", undefined, `evidence-tab ${goal.files[name] ? "present" : "absent"}`);
+    const tab = element("button", undefined, `evidence-tab ${question.files[name] ? "present" : "absent"}`);
     tab.type = "button";
     tab.setAttribute("role", "tab");
     tab.dataset.file = name;
     tab.append(element("span", "", "evidence-dot"), name);
-    if (!goal.files[name]) tab.append(element("span", "not yet", "evidence-absent"));
+    if (!question.files[name]) tab.append(element("span", "not yet", "evidence-absent"));
     tab.addEventListener("click", () => show(name));
     return tab;
   }));
-  show((EVIDENCE.find((f) => goal.files[f.name]) || EVIDENCE[0]).name);
+  show((EVIDENCE.find((f) => question.files[f.name]) || EVIDENCE[0]).name);
   $("#goal-steps").replaceChildren(...EVIDENCE.map(({ name, step }) => {
-    const item = element("li", undefined, goal.files[name] ? "done" : "todo");
-    item.append(element("span", goal.files[name] ? "✓" : "", "goal-step-mark"), element("span", step),
+    const item = element("li", undefined, question.files[name] ? "done" : "todo");
+    item.append(element("span", question.files[name] ? "✓" : "", "goal-step-mark"), element("span", step),
                 element("code", name));
     return item;
-  }), element("li", "A goal can also be answered from the library alone, with Basic.md naming the results.",
+  }), element("li", "A question can also be answered from the library alone, with Basic.md naming the results.",
               "goal-steps-note"));
 }
 
@@ -831,10 +831,10 @@ async function showMine(argument) {
   if (argument === "reviewer-keys") setTimeout(() => $("#reviewer-keys-title").scrollIntoView({ block: "start" }), 50);
   const list = $("#mine-list");
   // What the reader upvoted, by title.
-  const [votes, goals, directions, papers] = await Promise.all(
-    ["/api/votes", "/api/goals", "/api/directions", "/api/papers"].map((path) => api(path)));
+  const [votes, questions, directions, papers] = await Promise.all(
+    ["/api/votes", "/api/questions", "/api/directions", "/api/papers"].map((path) => api(path)));
   const titles = new Map([
-    ...goals.goals.map((goal) => [`goal/${goal.id}`, goal.title]),
+    ...questions.questions.map((question) => [`question/${question.id}`, question.title]),
     ...directions.directions.map((direction) => [`direction/${direction.id}`, direction.title]),
     ...papers.papers.map((paper) => [`paper/${paper.id}`, paper.title]),
   ]);
@@ -1278,13 +1278,14 @@ function showClaimsNow(changes) {
   $("#now-claims").replaceChildren(...claims.map((c) => {
     const [state, deadlineWords, extra] = claimWords(c.claim);
     const item = element("li", undefined, `now-claim status-${c.status}`);
-    // What the claim holds: a question (the `goal` task), a direction or a paper, with its page here.
-    const kind = c.claim.kind, id = c.claim.item;
+    // What the claim holds: a question, a direction or a paper, with its page here. (Claims from
+    // before questions were renamed call a question a "goal".)
+    const kind = c.claim.kind === "goal" ? "question" : c.claim.kind, id = c.claim.item;
     const title = (kind && goalTitles?.[`${kind}/${id}`]) || id || c.subject;
     const head = element("p", undefined, "now-claim-head");
     const symbol = { working: "pencil", in_review: "clock", sent_back: "return", blocked: "x", approved: "check",
                      out_of_revisions: "x", conflict: "return", out_of_updates: "x" }[c.claim.state] || "dot";
-    const word = { goal: "Question", direction: "Direction", paper: "Paper" }[kind];
+    const word = { question: "Question", direction: "Direction", paper: "Paper" }[kind];
     if (word) head.append(icon(symbol, state), element("span", `${word}:`, "now-claim-kind"), link(title, `#${kind}/${id}`));
     else head.append(icon(symbol, state), element("span", title));
     const line = element("p", `${c.author || "A writer"} · ${state}`, "activity-meta");
@@ -1319,11 +1320,11 @@ function logEntry(event, withSubject) {
 async function showActivity() {
   const data = await api("/api/activity");
   if (!goalTitles) {
-    // Titles of questions, directions and papers, by "goal/<id>", "direction/<id>" or "paper/<id>".
+    // Titles of questions, directions and papers, by "question/<id>", "direction/<id>" or "paper/<id>".
     const titles = async (path, key, kind) => {
       try { return (await api(path))[key].map((entry) => [`${kind}/${entry.id}`, entry.title]); } catch { return []; }
     };
-    goalTitles = Object.fromEntries((await Promise.all([titles("/api/goals", "goals", "goal"),
+    goalTitles = Object.fromEntries((await Promise.all([titles("/api/questions", "questions", "question"),
       titles("/api/directions", "directions", "direction"), titles("/api/papers", "papers", "paper")])).flat());
   }
   showReviewerNow(data.changes);
@@ -1839,7 +1840,9 @@ const VIEWS = {
   reviewing: showReviewing,
   behaviour: showBehaviour,
   goals: showGoals,
-  goal: (id) => showEntry("goal", id),
+  question: (id) => showEntry("question", id),
+  // Links from before questions were renamed: #goal/<id> is now #question/<id>.
+  goal: (id) => location.replace(`#question/${id}`),
   direction: (id) => showEntry("direction", id),
   directions: () => showGoals("directions"),
   papers: () => showGoals("papers"),
@@ -1857,7 +1860,7 @@ async function route() {
   const view = VIEWS[name] ? name : "home";
   notice("");
   // Directions and papers are lists on the Goals page, and their own pages belong under it.
-  const page = { directions: "goals", papers: "goals", submit: "goals", goal: "entry", direction: "entry",
+  const page = { directions: "goals", papers: "goals", submit: "goals", question: "entry", direction: "entry",
                  paper: "entry" }[view] || view;
   const area = { entry: "goals", submit: "goals", mine: "goals", review: "goals", moderate: "goals" }[page] || page;
   if (view !== "submit" && $("#submit-dialog").open) $("#submit-dialog").close();
@@ -2074,17 +2077,17 @@ for (const chip of document.querySelectorAll("#goal-filters [data-facet]")) {
     filterGoalRows();
   });
 }
-for (const choice of document.querySelectorAll("#ticket-sort [data-sort]")) {
+for (const choice of document.querySelectorAll("#goal-sort [data-sort]")) {
   choice.addEventListener("click", () => {
     goalOrder.by = choice.dataset.sort;
-    for (const other of document.querySelectorAll("#ticket-sort [data-sort]")) other.removeAttribute("aria-current");
+    for (const other of document.querySelectorAll("#goal-sort [data-sort]")) other.removeAttribute("aria-current");
     choice.setAttribute("aria-current", "true");
-    $("#ticket-sort summary").textContent = choice.textContent;
-    $("#ticket-sort").open = false;
+    $("#goal-sort summary").textContent = choice.textContent;
+    $("#goal-sort").open = false;
     showGoals(goalOrder.only).catch((error) => notice(error.message));
   });
 }
-$("#ticket-sort-direction").addEventListener("click", (event) => {
+$("#goal-sort-direction").addEventListener("click", (event) => {
   goalOrder.direction *= -1;
   event.currentTarget.querySelector("svg").dataset.direction = goalOrder.direction === 1 ? "down" : "up";
   showGoals(goalOrder.only).catch((error) => notice(error.message));

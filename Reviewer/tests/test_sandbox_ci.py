@@ -75,7 +75,7 @@ class CiSteps(unittest.TestCase):
                 running[0] -= 1
             return mock.Mock(returncode=1 if args[-1].endswith("20-style") else 0)
         scripts = Path(tempfile.mkdtemp())
-        names = ["10-copyright", "20-style", "30-module-docs", "60-lean-linters", "80-goal-evidence"]
+        names = ["10-copyright", "20-style", "30-module-docs", "60-lean-linters", "80-question-evidence"]
         for script in names:
             (scripts / script).write_text("#!/bin/sh\n"); (scripts / script).chmod(0o755)
         with mock.patch.object(sandbox.subprocess, "run", run), mock.patch.object(sandbox, "CI_SCRIPTS", scripts):

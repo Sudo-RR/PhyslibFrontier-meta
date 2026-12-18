@@ -175,8 +175,11 @@ fetch (256 commits). It does not check out files or execute Lean, hooks, package
 scripts or submodules. It samples up to six first-parent revisions at weekly
 boundaries over the last 30 days. It checks main every ten minutes and reuses an
 unchanged snapshot for up to an hour. Collection errors retain the last snapshot.
+Questions are read from `Questions/<id>/Question.md`, and in past revisions from
+`Goals/<id>/Goal.md`, their name before questions were called questions. Past
+changes for the `goal` task count as the `question` task.
 
-- Counts cover regular Lean files beneath PhyslibFrontier/, excluding goal
+- Counts cover regular Lean files beneath PhyslibFrontier/, excluding question
   evidence and the root aggregator. Lines include blanks and comments.
   Declaration and import counts are lexical approximations, not elaborated
   declarations. Attributes, macros and multiline imports can be missed.
@@ -184,7 +187,7 @@ unchanged snapshot for up to an hour. Collection errors retain the last snapshot
   Import counts measure files with direct local imports.
 - Added and removed lines and modified files count observed first-parent diffs
   within retained 30-day history; shallow history may limit coverage.
-- Goal states measure presence of merged evidence files, not proof verification.
+- Question states measure presence of merged evidence files, not proof verification.
   Literature counts measure parseable annotation objects, including noMatch,
   not the fraction of a paper formalised.
 - The observatory JSON object includes revision, history and coverage flags.
@@ -204,8 +207,8 @@ counts use the current patch-set file list of changes created in the window;
 one change can touch several directories. Missing file lists are counted.
 
 The source CSV at /status/observatory.csv exports revision-linked history and
-coverage flags. Local import counts are lexical, not elaborated declaration dependencies. Goal solution-file transitions are observed from consecutive first-parent trees;
-elapsed time uses commit timestamps and requires both creation and completion to be observed. Baseline goals
+coverage flags. Local import counts are lexical, not elaborated declaration dependencies. Question solution-file transitions are observed from consecutive first-parent trees;
+elapsed time uses commit timestamps and requires both creation and completion to be observed. Baseline questions
 are left-censored, and restored evidence can create another transition.
 
 The dashboard separates recognised writer, Arena and unknown tasks. Headline
@@ -213,7 +216,7 @@ review rates, first-patch approval and failure classifications describe only
 recognised writer tasks. Arena submissions can receive CI and code-review
 approval without a build. Backlog stages distinguish security blocks, CI
 rejections, code review rejections and incomplete current-patch reviews;
-they are observations, not worker liveness. Goal completion follows the
+they are observations, not worker liveness. Question completion follows the
 Writer convention (Solution.lean exists); all-three-file completeness is
 reported separately. Approved papers have a _defaults.json file. Literature
 annotations are broken down by explicitly recorded relation; unspecified

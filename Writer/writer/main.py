@@ -3,18 +3,18 @@
     ./Writer/write work                    choose a useful task, do it, check it, upload it, and see it
                                            through review (revising it) until it merges or is abandoned
     ./Writer/write work --loop             keep making changes until Ctrl-C, revising each sent back
-    ./Writer/write work --loop --goal ID   keep working on one question until Ctrl-C: see each change through
-                                           to merging, then make the next; once it's solved, each change
+    ./Writer/write work --loop --question ID  keep working on one question until Ctrl-C: see each change
+                                           through to merging, then make the next; once it's solved, each change
                                            improves the answer (likewise --direction ID or --paper ID)
     ./Writer/write work --task revise      improve a change the reviewers didn't accept, using their feedback
     ./Writer/write work --change N         revise change N
     ./Writer/write doctor                  check that everything the writer needs is in place
     ./Writer/write list                    list the tasks
-    ./Writer/write goals                   list the goals, open ones first (from the Core server)
+    ./Writer/write questions               list the questions, open ones first (from the Core server)
     ./Writer/write directions              list the directions
     ./Writer/write TASK                    work on a task, then upload the change for review
-    ./Writer/write goal                    work on an open goal, chosen at random (upvoted ones more often)
-    ./Writer/write goal --goal ID          work on the goal in Goals/ID/Goal.md
+    ./Writer/write question                work on an open question, chosen at random (upvoted ones more often)
+    ./Writer/write question --question ID  work on the question in Questions/ID/Question.md
     ./Writer/write direction               apply a direction, chosen at random
     ./Writer/write direction --direction ID  apply the direction in Directions/ID.md
     ./Writer/write papers                  list the papers, least linked first
@@ -42,8 +42,8 @@ claim lasts an hour, and the writer asks for more time (up to three times)
 while the agent works. With --loop, while the change is in review the writer
 goes on with other work, holding at most two claims at once; without --loop, `work`
 looks after its one change, revising it after each review until it merges or is
-abandoned. With --loop and --goal (or --direction, or --paper), the writer works on
-that one question, direction or paper: it sees each change through like that, then
+abandoned. With --loop and --question (or --direction, or --paper), the writer works
+on that one question, direction or paper: it sees each change through like that, then
 makes the next, until Ctrl-C; it starts afresh if a change is abandoned, and stops if a
 change needs a person (the security check blocked it, or the reviewer couldn't vote).
 A solved question is still worked on: each change then improves its answer, to make
@@ -54,10 +54,11 @@ seven revisions that don't pass, it is abandoned. If its claim lapsed while it
 was sent back, the writer comes back to it next time (restoring it), unless
 someone else has claimed it since. The rules are in Reviewer/app/changelog.py.
 
-Goals, directions and papers come only from the repository: Goals/<id>/Goal.md,
-Directions/*.md and Papers/<arXiv id>/. A goal is open until it has
-Evidence/Solution.lean. Every task gets all the directions; the goal,
-direction and paper tasks also get the one they work on. For a paper, the
+Goals (questions, directions and papers) come only from the repository:
+Questions/<id>/Question.md, Directions/*.md and Papers/<arXiv id>/. A question
+is open until it has Evidence/Solution.lean. Every task gets all the
+directions; the question, direction and paper tasks also get the one they
+work on. For a paper, the
 writer downloads its PDF from arxiv.org (the version in _defaults.json) and
 gives it to the agent. From PhyslibArena the writer reads one thing, the vote
 totals, and uses them only to choose: an entry with more upvotes is chosen
@@ -123,14 +124,14 @@ def log(message: str) -> None:
 ITEM_ID = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?")
 
 
-def goals_in(workspace: Workspace, rev: str) -> dict[str, tuple[str, bool]]:
-    """Every goal: its title, and whether it is solved (has Evidence/Solution.lean)."""
+def questions_in(workspace: Workspace, rev: str) -> dict[str, tuple[str, bool]]:
+    """Every question: its title, and whether it is solved (has Evidence/Solution.lean)."""
     found = {}
-    for goal_id in workspace.committed_names(rev, "Goals"):
-        text = workspace.committed_file(rev, f"Goals/{goal_id}/Goal.md") if ITEM_ID.fullmatch(goal_id) else None
+    for question_id in workspace.committed_names(rev, "Questions"):
+        text = workspace.committed_file(rev, f"Questions/{question_id}/Question.md") if ITEM_ID.fullmatch(question_id) else None
         if text is not None:
-            solved = workspace.committed_file(rev, f"Goals/{goal_id}/Evidence/Solution.lean") is not None
-            found[goal_id] = (goal_title(text, goal_id), solved)
+            solved = workspace.committed_file(rev, f"Questions/{question_id}/Evidence/Solution.lean") is not None
+            found[question_id] = (item_title(text, question_id), solved)
     return found
 
 
@@ -217,7 +218,7 @@ def my_account(cfg: dict, env: dict) -> int:
 
 class Claim:
     """A claim on a question, direction or paper: the work-in-progress change that holds it while the
-    writer works on it. `item` is ("goal", id), ("direction", id) or ("paper", id)."""
+    writer works on it. `item` is ("question", id), ("direction", id) or ("paper", id)."""
 
     def __init__(self, cfg: dict, env: dict, reviewer_cfg: dict, change: dict, item: tuple[str, str], new: bool):
         self.cfg, self.env, self.change, self.item, self.new = cfg, env, change, item, new
@@ -271,12 +272,12 @@ class Claim:
 
 
 def claim_item(cfg: dict, env: dict, reviewer_cfg: dict, kind: str, item_id: str, title: str) -> Claim | None:
-    """Claim a question, direction or paper (`kind` "goal", "direction" or "paper"): open a
+    """Claim a question, direction or paper (`kind` "question", "direction" or "paper"): open a
     work-in-progress change for it. None if another writer claimed it first."""
     core = cfg["core"]
     item = (kind, item_id)
     word = changelog.word(kind)
-    # The commit message names the item as the real change will (Task: goal / Goal: id, and so on).
+    # The commit message names the item as the real change will (Task: question / Question: id, and so on).
     message = (f"Working on {word} {item_id}: {title}"[:200] + f"\n\nA claim on the {word}: the writer's change "
                f"will replace this empty patch set.\n\nTask: {kind}\n{kind.capitalize()}: {item_id}")
     try:
@@ -592,7 +593,7 @@ def paper_pdf(paper_id: str, version: str | None) -> bytes:
 
 
 def arena_votes(cfg: dict) -> dict[str, int]:
-    """Vote totals from PhyslibArena, by "goal/<id>", "direction/<id>" or "paper/<id>".
+    """Vote totals from PhyslibArena, by "question/<id>", "direction/<id>" or "paper/<id>".
 
     Only the numbers are read, and only to weight the choice below. If the
     Arena can't be reached, or answers with anything else, there are no votes."""
@@ -617,7 +618,7 @@ def choose(options: list[str], what: str, kind: str = "", votes: dict[str, int] 
     return random.choices(options, weights=weights)[0]
 
 
-def goal_title(text: str, fallback: str) -> str:
+def item_title(text: str, fallback: str) -> str:
     first = text.splitlines()[0] if text else ""
     return first[2:].strip() if first.startswith("# ") else fallback
 
@@ -700,14 +701,14 @@ def choose_reviewer(agent: str, cfg: dict) -> str:
 
 
 def resolve_task(tasks: dict, task_id: str, args) -> tuple[dict, str | None]:
-    """The task and what it works on, after checking the ID and the --goal/--direction/--paper options."""
+    """The task and what it works on, after checking the ID and the --question/--direction/--paper options."""
     if task_id not in tasks or tasks[task_id].get("made_by") == "arena":
         raise SystemExit(f"Unknown task `{task_id}`. See ./Writer/write list.")
     task = tasks[task_id]
     works_on = task.get("works_on")
-    if works_on not in (None, "goal", "direction", "paper"):
+    if works_on not in (None, "question", "direction", "paper"):
         raise SystemExit(f"Task `{task_id}` works on `{works_on}`, which the writer doesn't know.")
-    for kind, value in (("goal", args.goal), ("direction", args.direction), ("paper", args.paper)):
+    for kind, value in (("question", args.question), ("direction", args.direction), ("paper", args.paper)):
         if value and works_on != kind:
             raise SystemExit(f"Task `{task_id}` doesn't work on a {kind}; leave out --{kind}.")
         if value and not (PAPER_ID if kind == "paper" else ITEM_ID).fullmatch(value):
@@ -724,10 +725,10 @@ start again. Read what's there, fix every point, run `check` and `review` until 
 submit. Your title and description describe the whole change as it now stands."""
 
 
-# The tasks `work` chooses from, and how often: goals first, then papers and
+# The tasks `work` chooses from, and how often: questions first, then papers and
 # directions, with the occasional tidy-up. A task is left out when there is
 # nothing for it to work on. (Bumping versions is left to people.)
-AUTO_TASKS = {"goal": 4, "paper": 2, "direction": 2, "clean-up": 1, "attribution": 1}
+AUTO_TASKS = {"question": 4, "paper": 2, "direction": 2, "clean-up": 1, "attribution": 1}
 
 
 def pick_task(workspace: Workspace, rev: str, directions: dict, tasks: dict, taken: set[tuple[str, str]],
@@ -735,7 +736,7 @@ def pick_task(workspace: Workspace, rev: str, directions: dict, tasks: dict, tak
     """A task chosen at random; a question, direction or paper only if one is free (open, and not
     claimed by another writer) and you may claim another."""
     weights = dict(AUTO_TASKS)
-    free = {"goal": [g for g, (_, solved) in goals_in(workspace, rev).items() if not solved],
+    free = {"question": [q for q, (_, solved) in questions_in(workspace, rev).items() if not solved],
             "paper": list(papers_in(workspace, rev)), "direction": list(directions)}
     for kind, ids in free.items():
         if full or not any((kind, item_id) not in taken for item_id in ids):
@@ -769,13 +770,18 @@ def main() -> int:
     parser.add_argument("--model", help="the model the agent runs on: required with ollama (a model you've pulled, "
                                         "e.g. qwen3.5:9b), openai, and opencode (provider/model, e.g. "
                                         "ollama/qwen3.5:9b); for claude and api it replaces [agent] model")
-    parser.add_argument("--goal", help="a goal's ID (default: an open goal at random)")
+    parser.add_argument("--question", help="a question's ID (default: an open question at random)")
+    parser.add_argument("--goal", help=argparse.SUPPRESS)   # the old name of --question
     parser.add_argument("--direction", help="a direction's ID (default: one at random)")
     parser.add_argument("--paper", help="a paper's folder in Papers/, its arXiv ID (default: one at random)")
     parser.add_argument("--note", default="")
     parser.add_argument("--no-upload", action="store_true")
     parser.add_argument("--yes", action="store_true")
     args = parser.parse_args()
+    if args.goal:
+        raise SystemExit("--goal is now --question.")
+    if args.task in ("goal", "goals"):
+        raise SystemExit(f"`{args.task}` is now `{args.task.replace('goal', 'question')}`.")
 
     cfg = load_toml(WRITER / "writer.toml")
     if args.model:
@@ -791,19 +797,19 @@ def main() -> int:
             if task.get("made_by") != "arena":
                 log(f"{task_id:12} {task.get('name', '')}\n{'':12} {task.get('description', '')}\n")
         return 0
-    if args.task in ("goals", "directions", "papers"):
+    if args.task in ("questions", "directions", "papers"):
         with tempfile.TemporaryDirectory() as scratch:
             listing = Workspace(Path(scratch))
             rev = listing.reset(project_url, core["branch"])
-            if args.task == "goals":
-                found = goals_in(listing, rev)
-                for goal_id, (title, solved) in sorted(found.items(), key=lambda item: item[1][1]):
-                    log(f"{goal_id}{'  (solved)' if solved else ''}\n    {title}")
+            if args.task == "questions":
+                found = questions_in(listing, rev)
+                for question_id, (title, solved) in sorted(found.items(), key=lambda item: item[1][1]):
+                    log(f"{question_id}{'  (solved)' if solved else ''}\n    {title}")
                 if not found:
-                    log("There are no goals yet.")
+                    log("There are no questions yet.")
             elif args.task == "directions":
                 for direction_id, text in directions_in(listing, rev).items():
-                    log(f"{direction_id}\n    {goal_title(text, direction_id)}")
+                    log(f"{direction_id}\n    {item_title(text, direction_id)}")
             else:
                 found = papers_in(listing, rev)
                 for paper_id, (title, _, links) in sorted(found.items(), key=lambda item: item[1][2]):
@@ -824,7 +830,7 @@ def run_round(args, task_id: str, yes: bool, cfg: dict, reviewer_cfg: dict, task
     """Make one change: 0 if it was uploaded (or left for you with --no-upload), 1 if not."""
     core = cfg["core"]
     if task_id == "auto":   # chosen once the latest code is in, unless an option settles it
-        task_id = next((kind for kind in ("goal", "direction", "paper") if getattr(args, kind)), "auto")
+        task_id = next((kind for kind in ("question", "direction", "paper") if getattr(args, kind)), "auto")
     if getattr(args, "change", None):
         task_id = "revise"
     if task_id not in ("auto", "revise"):
@@ -843,7 +849,7 @@ def run_round(args, task_id: str, yes: bool, cfg: dict, reviewer_cfg: dict, task
         message = revision["revisions"][revision["current_revision"]]["commit"]["message"]
         task_id = TASK_LINE.findall(message)[-1]
         args = copy.copy(args)
-        for kind in ("goal", "direction", "paper"):
+        for kind in ("question", "direction", "paper"):
             found = re.findall(rf"^{kind.capitalize()}:\s*(\S+)\s*$", message, re.MULTILINE)
             setattr(args, kind, found[-1] if found else None)
         task, works_on = resolve_task(tasks, task_id, args)
@@ -876,7 +882,7 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
            revision: dict | None = None, held: dict | None = None) -> int:
     held = {} if held is None else held
     # 1. Start from the Core server's latest code (or, to revise a change, from
-    #    its latest patch set), and read the goals and directions from `main`.
+    #    its latest patch set), and read the questions and directions from `main`.
     workspace = Workspace(DATA)
     feedback = None
     # A revision is made on the latest main, whatever its last patch set was made on: the writer keeps
@@ -932,10 +938,10 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
         task, works_on = resolve_task(tasks, task_id, args)
         log(f"Chose the task `{task_id}`: {task.get('name', '')}")
     log(f"Agent: {agents.backend(agent).label(cfg)}.")
-    goal = direction = paper = None
+    question = direction = paper = None
     document = None
-    votes = arena_votes(cfg) if works_on and not (args.goal or args.direction or args.paper) else {}
-    given = {"goal": args.goal, "direction": args.direction, "paper": args.paper}.get(works_on)
+    votes = arena_votes(cfg) if works_on and not (args.question or args.direction or args.paper) else {}
+    given = {"question": args.question, "direction": args.direction, "paper": args.paper}.get(works_on)
     if works_on in changelog.ITEM_LINES and claims_on and not revision:
         word = changelog.word(works_on)
         if given and (works_on, given) in taken:
@@ -968,21 +974,21 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
                                  "another writer.")
             free.remove(item_id)
 
-    if works_on == "goal":
-        found = goals_in(workspace, main_rev)
-        # A question chosen at random is an open one; one asked for (--goal) may be solved, and is then
-        # worked on all the same: the goal task improves a solved answer (Tasks/Goal/Prompt.md).
-        goal_id = take(found, [g for g, (_, solved) in found.items() if not solved], "open, unclaimed question",
-                       "There is no question `{0}` (no Goals/{0}/Goal.md). See ./Writer/write goals.",
+    if works_on == "question":
+        found = questions_in(workspace, main_rev)
+        # A question chosen at random is an open one; one asked for (--question) may be solved, and is then
+        # worked on all the same: the question task improves a solved answer (Tasks/Question/Prompt.md).
+        question_id = take(found, [g for g, (_, solved) in found.items() if not solved], "open, unclaimed question",
+                       "There is no question `{0}` (no Questions/{0}/Question.md). See ./Writer/write questions.",
                        lambda i: found[i][0])
-        goal = (goal_id, workspace.committed_file(main_rev, f"Goals/{goal_id}/Goal.md"))
-        log(f"Working on question `{goal_id}`: {found[goal_id][0]}")
+        question = (question_id, workspace.committed_file(main_rev, f"Questions/{question_id}/Question.md"))
+        log(f"Working on question `{question_id}`: {found[question_id][0]}")
     elif works_on == "direction":
         direction_id = take(directions, list(directions), "unclaimed direction",
                             "There is no direction `{0}` (no Directions/{0}.md). See ./Writer/write directions.",
-                            lambda i: goal_title(directions[i], i))
+                            lambda i: item_title(directions[i], i))
         direction = (direction_id, directions[direction_id])
-        log(f"Applying direction `{direction_id}`: {goal_title(direction[1], direction_id)}")
+        log(f"Applying direction `{direction_id}`: {item_title(direction[1], direction_id)}")
     elif works_on == "paper":
         found = papers_in(workspace, main_rev)
         paper_id = take(found, list(found), "unclaimed paper",
@@ -994,7 +1000,7 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
         document = (f"arXiv:{paper_id.replace('_', '/')}{version or ''}: {title}"[:500],
                     paper_pdf(paper_id, version))
     may_change = lambda path: allowed(path, task.get("permissions", []),  # noqa: E731
-                                      goal[0] if goal else None, direction[0] if direction else None,
+                                      question[0] if question else None, direction[0] if direction else None,
                                       paper[0] if paper else None)
 
     # 2. Dependencies, downloaded once per version, without the project's code present.
@@ -1022,24 +1028,24 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
         log(f"Note: the task's prompt file {task['prompt']} doesn't exist; using its description only.")
     if revision:
         task_prompt += "\n\n" + (WRITER / "Tasks" / "Revise" / "Prompt.md").read_text()
-    # The writers' notes for each other: the goal's or direction's Scratchpad.md, as it is on main.
+    # The writers' notes for each other: the question's or direction's Scratchpad.md, as it is on main.
     scratchpad = None
-    if goal or direction:
-        path = f"Goals/{goal[0]}/Scratchpad.md" if goal else f"Directions/{direction[0]}/Scratchpad.md"
+    if question or direction:
+        path = f"Questions/{question[0]}/Scratchpad.md" if question else f"Directions/{direction[0]}/Scratchpad.md"
         scratchpad = (path, workspace.committed_file(main_rev, path))
     task_handbooks = handbook.for_task(reviewer_cfg["code_review"], DATA, works_on, log)
-    # A task without its own goal, such as clean-up, may also clean up one goal's evidence. The
-    # reviewers then review it with that goal and the Evidence handbook, so the agent gets both.
-    goal_handbooks = handbook.for_task(reviewer_cfg["code_review"], DATA, "goal", log) \
-        if not works_on and any(rule.startswith("./Goals/") for rule in task.get("permissions", [])) else None
-    handbooks = goal_handbooks or task_handbooks
-    system = system_prompt(task_id, task, task_prompt, goal, direction, directions, handbooks, paper, feedback,
+    # A task without its own goal, such as clean-up, may also clean up one question's evidence. The
+    # reviewers then review it with that question and the Evidence handbook, so the agent gets both.
+    question_handbooks = handbook.for_task(reviewer_cfg["code_review"], DATA, "question", log) \
+        if not works_on and any(rule.startswith("./Questions/") for rule in task.get("permissions", [])) else None
+    handbooks = question_handbooks or task_handbooks
+    system = system_prompt(task_id, task, task_prompt, question, direction, directions, handbooks, paper, feedback,
                            scratchpad)
 
     def commit_message(title: str, description: str) -> str:
         message = f"{title}\n\n{description}\n\nTask: {task_id}"
-        if goal:
-            message += f"\nGoal: {goal[0]}"
+        if question:
+            message += f"\nQuestion: {question[0]}"
         if direction:
             message += f"\nDirection: {direction[0]}"
         if paper:
@@ -1067,22 +1073,22 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
     reviews = {"rounds": 0, "passed": None, "full": None, "full_handbooks": None,
                "max": cfg.get("review", {}).get("max_rounds", 3)}
 
-    def cleaned_goal() -> str | None:
-        """For a task without its own goal: the one goal whose files the change touches (the reviewers
-        refuse more than one), as Reviewer/app/main.py's evidence_goal does."""
-        if not goal_handbooks:
+    def cleaned_question() -> str | None:
+        """For a task without its own goal: the one question whose files the change touches (the reviewers
+        refuse more than one), as Reviewer/app/main.py's evidence_question does."""
+        if not question_handbooks:
             return None
         changed, deleted = workspace.changes(base)
-        goals = sorted({path.split("/")[1] for path in changed + deleted
-                        if path.startswith("Goals/") and path.count("/") >= 2 and may_change(path)})
-        return goals[0] if len(goals) == 1 else None
+        questions = sorted({path.split("/")[1] for path in changed + deleted
+                            if path.startswith("Questions/") and path.count("/") >= 2 and may_change(path)})
+        return questions[0] if len(questions) == 1 else None
 
     def local_check(change: str, indent: str = "") -> dict:
         """The round's first full review, or a review-check of that review's points."""
         # The handbooks the reviewers will use for the change as it now stands: with the Evidence
-        # handbook when it cleans up a goal's evidence. A check of a full review against other
+        # handbook when it cleans up a question's evidence. A check of a full review against other
         # handbooks wouldn't cover every page, so then the review is full again.
-        reviewer.handbooks = goal_handbooks if goal_handbooks and cleaned_goal() else task_handbooks
+        reviewer.handbooks = question_handbooks if question_handbooks and cleaned_question() else task_handbooks
         if reviews["full"] is not None and reviews["full_handbooks"] != sorted(reviewer.handbooks):
             reviews["full"] = None
         if reviews["full"] is not None:
@@ -1104,8 +1110,8 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
         return local_review.ai.describe_change(
             task, task_id, commit_message(title, description), files,
             workspace.diff(base, reviewer_cfg["ai"]["diff_context_lines"], files),
-            goal=goal[1] if goal else (workspace.committed_file(main_rev, f"Goals/{g}/Goal.md")
-                                       if (g := cleaned_goal()) else None),
+            question=question[1] if question else (workspace.committed_file(main_rev, f"Questions/{q}/Question.md")
+                                                   if (q := cleaned_question()) else None),
             direction=direction[1] if direction else None, paper=paper[1] if paper else None)
 
     def review(title: str, description: str) -> str:
@@ -1218,7 +1224,7 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
     stall_limit = cfg.get("review", {}).get("stall_limit", 3)
     while True:
         attempt += 1
-        system = system_prompt(task_id, task, current_prompt, goal, direction, directions, handbooks, paper,
+        system = system_prompt(task_id, task, current_prompt, question, direction, directions, handbooks, paper,
                                current_feedback, scratchpad)
         ctx.submission = None
         reviews["rounds"] = 0
@@ -1405,11 +1411,11 @@ class StopLoop(Exception):
 
 
 def focus(args) -> tuple[str, str] | None:
-    """The one question, direction or paper `work --loop` keeps working on (--goal, --direction or --paper),
+    """The one question, direction or paper `work --loop` keeps working on (--question, --direction or --paper),
     or None. Not with --no-upload, where nothing is seen through review."""
     if not getattr(args, "loop", False) or getattr(args, "no_upload", False) or getattr(args, "change", None):
         return None
-    return next(((kind, getattr(args, kind)) for kind in ("goal", "direction", "paper") if getattr(args, kind, None)),
+    return next(((kind, getattr(args, kind)) for kind in ("question", "direction", "paper") if getattr(args, kind, None)),
                 None)
 
 
@@ -1446,7 +1452,7 @@ def focused_round(args, item: tuple[str, str], cfg: dict, reviewer_cfg: dict, ta
 def work(args, cfg: dict, reviewer_cfg: dict, tasks: dict, project_url: str) -> int:
     """Choose a useful task, make the change, check it and upload it. Without --loop, then look after
     that change until it merges or is abandoned; with --loop, go on to the next task meanwhile, or, on one
-    question, direction or paper (--goal, --direction, --paper), see each change through, then make the next."""
+    question, direction or paper (--question, --direction, --paper), see each change through, then make the next."""
     task_id = args.work_task or "auto"
     if task_id != "auto":
         resolve_task(tasks, task_id, args)

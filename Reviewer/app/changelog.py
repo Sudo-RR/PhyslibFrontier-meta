@@ -1,12 +1,12 @@
-"""The log of a change on Gerrit: writers' claims on goals, directions and papers, and the reviewer's progress.
+"""The log of a change on Gerrit: writers' claims on goals (questions, directions and papers), and the reviewer's progress.
 
 Everything is a message on the change itself, so Gerrit records who said what and when, and the
 writers, the reviewer and PhyslibArena's Activity page all read the same log. This file holds the
 rules for reading it; all three load it (the writers and the Arena from this checkout), so they
 agree. It has no dependencies.
 
-Claims (writers): the tasks that work on one item, a question, a direction or a paper (the
-`goal`, `direction` and `paper` tasks), claim it first. Other tasks, such as clean-up, don't.
+Claims (writers): the tasks that work on one goal, a question, a direction or a paper (the
+`question`, `direction` and `paper` tasks), claim it first. Other tasks, such as clean-up, don't.
 Below, G is the item.
 
 1. A writer starts on G by opening a work-in-progress change for it, with a `claim` message:
@@ -62,10 +62,10 @@ DEFAULTS = {"hours": 1.0, "more_time": 3, "revisions": 7, "per_writer": 2, "upda
 LAPSED = "Its writer may come back to it later, if no one else has claimed it by then."
 
 TASK_LINE = re.compile(r"^Task:\s*(\S+)\s*$", re.MULTILINE)
-GOAL_LINE = re.compile(r"^Goal:\s*(\S+)\s*$", re.MULTILINE)
+QUESTION_LINE = re.compile(r"^Question:\s*(\S+)\s*$", re.MULTILINE)
 # The tasks that claim what they work on, and the commit line that names it. Each task's id is
 # also its `works_on` in Writer/tasks.toml.
-ITEM_LINES = {"goal": GOAL_LINE,
+ITEM_LINES = {"question": QUESTION_LINE,
               "direction": re.compile(r"^Direction:\s*(\S+)\s*$", re.MULTILINE),
               "paper": re.compile(r"^Paper:\s*(\S+)\s*$", re.MULTILINE)}
 VOTE = re.compile(r"\b(Security-Check|Verified|Code-Review)([+-]\d)")
@@ -92,25 +92,35 @@ def current_patch_set(change: dict) -> int:
     return revision.get("_number") or change.get("current_revision_number") or 1
 
 
+# Before questions were called questions, a change for one said `Task: goal` and `Goal: <id>`.
+# Past changes are still read that way, as a question; the reviewer holds new changes to the new
+# names (old_names_problem in main.py).
+OLD_ITEM_LINES = {"goal": ("question", re.compile(r"^Goal:\s*(\S+)\s*$", re.MULTILINE))}
+
+
 def item_of(change: dict) -> tuple[str, str] | None:
-    """What a change for the `goal`, `direction` or `paper` task works on, as ("goal", id),
+    """What a change for the `question`, `direction` or `paper` task works on, as ("question", id),
     ("direction", id) or ("paper", arXiv id); None for other tasks."""
     message = commit_message(change)
     tasks = TASK_LINE.findall(message)
-    if not tasks or tasks[-1] not in ITEM_LINES:
+    if not tasks:
         return None
-    ids = ITEM_LINES[tasks[-1]].findall(message)
-    return (tasks[-1], ids[-1]) if ids else None
+    kind, line = (tasks[-1], ITEM_LINES[tasks[-1]]) if tasks[-1] in ITEM_LINES \
+        else OLD_ITEM_LINES.get(tasks[-1], (None, None))
+    if line is None:
+        return None
+    ids = line.findall(message)
+    return (kind, ids[-1]) if ids else None
 
 
-def goal_of(change: dict) -> str | None:
-    """The goal a change for the `goal` task works on, or None."""
+def question_of(change: dict) -> str | None:
+    """The question a change for the `question` task works on, or None."""
     item = item_of(change)
-    return item[1] if item and item[0] == "goal" else None
+    return item[1] if item and item[0] == "question" else None
 
 
-# What people call each kind of item: the `goal` task works on a question.
-WORDS = {"goal": "question", "direction": "direction", "paper": "paper"}
+# What people call each kind of goal.
+WORDS = {"question": "question", "direction": "direction", "paper": "paper"}
 
 
 def word(kind: str | None) -> str:
@@ -242,7 +252,7 @@ def claim_state(change: dict, config: dict | None, now: float) -> dict | None:
     hours = float(rules["hours"]) * 3600
     item = item_of(change)
     state = {"kind": item[0] if item else None, "item": item[1] if item else None,
-             "goal": item[1] if item and item[0] == "goal" else None,
+             "question": item[1] if item and item[0] == "question" else None,
              "deadline": None, "lapsed": False, "more_time_used": 0,
              "more_time_left": int(rules["more_time"]), "sent_back": 0,
              "revisions_left": int(rules["revisions"]), "updates_made": updates_made(change),
@@ -338,7 +348,7 @@ def holder(change: dict) -> str:
 
 
 def holders(changes: list[dict], item: tuple[str, str], besides: dict | None = None) -> list[dict]:
-    """The open changes for `item` (("goal", id), ("direction", id) or ("paper", id)) that hold it
+    """The open changes for `item` (("question", id), ("direction", id) or ("paper", id)) that hold it
     against `besides` (another change): those by someone else opened before it (or every open
     change for the item, without `besides`), oldest first."""
     found = []

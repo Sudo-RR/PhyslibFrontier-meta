@@ -114,7 +114,7 @@ class Workspace:
     def reset_to_change(self, url: str, branch: str, ref: str) -> tuple[str, str]:
         """Make the workspace exactly a change's latest patch set (ref, e.g. refs/changes/21/21/2).
 
-        Also fetches the branch, for reading goals and directions from it.
+        Also fetches the branch, for reading questions and directions from it.
         Returns (the patch set's commit, its parent).
         """
         if not re.fullmatch(r"refs/changes/\d{2}/\d+/\d+", ref):
@@ -289,12 +289,12 @@ class Workspace:
         return result.stderr
 
 
-def allowed(path: str, permissions: list[str], goal: str | None = None, direction: str | None = None,
+def allowed(path: str, permissions: list[str], question: str | None = None, direction: str | None = None,
             paper: str | None = None) -> bool:
     """Whether the task's permissions let it change `path`. Same rule as the reviewers' task_allows."""
     for pattern in permissions:
         pattern = pattern.removeprefix("./")
-        for placeholder, value in (("<specific-goal>", goal), ("<specific-direction>", direction),
+        for placeholder, value in (("<specific-question>", question), ("<specific-direction>", direction),
                                    ("<specific-paper>", paper)):
             if placeholder in pattern:
                 if not value:

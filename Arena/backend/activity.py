@@ -32,17 +32,24 @@ DAYS = 30
 CACHE_SECONDS = 20
 LABELS = (("Security-Check", "Security check"), ("Verified", "CI"), ("Code-Review", "Code review"))
 TASK_LINE = re.compile(r"^Task:\s*(\S+)\s*$", re.MULTILINE)
-GOAL_LINE = re.compile(r"^Goal:\s*(\S+)\s*$", re.MULTILINE)
+# A question's line; changes from before questions were renamed name it with "Goal:".
+QUESTION_LINE = re.compile(r"^(?:Question|Goal):\s*(\S+)\s*$", re.MULTILINE)
 DIRECTION_LINE = re.compile(r"^Direction:\s*(\S+)\s*$", re.MULTILINE)
 PAPER_LINE = re.compile(r"^Paper:\s*(\S+)\s*$", re.MULTILINE)
 VOTE = re.compile(r"\b(Security-Check|Verified|Code-Review)([+-]\d)")
 
 # What each task is, in a word, for the page.
-TASK_KINDS = {"goal": "Goal", "direction": "Direction", "paper": "Paper", "clean-up": "Clean-up", "bump": "Bump",
-              "attribution": "Attribution", "add-goal": "New goal", "add-direction": "New direction",
-              "add-paper": "New paper", "edit-goal": "Goal edited", "edit-direction": "Direction edited",
-              "remove-goal": "Goal removed", "remove-direction": "Direction removed", "remove-paper": "Paper removed",
-              "goal-to-direction": "Goal made a direction", "direction-to-goal": "Direction made a goal"}
+TASK_KINDS = {"question": "Question", "direction": "Direction", "paper": "Paper", "clean-up": "Clean-up",
+              "bump": "Bump", "attribution": "Attribution", "add-question": "New question",
+              "add-direction": "New direction", "add-paper": "New paper", "edit-question": "Question edited",
+              "edit-direction": "Direction edited", "remove-question": "Question removed",
+              "remove-direction": "Direction removed", "remove-paper": "Paper removed",
+              "question-to-direction": "Question made a direction",
+              "direction-to-question": "Direction made a question"}
+# Task names from before questions were renamed (they were called goals), for older changes.
+OLD_TASKS = {"goal": "question", "add-goal": "add-question", "edit-goal": "edit-question",
+             "remove-goal": "remove-question", "goal-to-direction": "question-to-direction",
+             "direction-to-goal": "direction-to-question"}
 
 
 def gerrit_time(value: str) -> float:
@@ -170,9 +177,10 @@ def shape(change: dict, public_url: str, project: str, changelog=None, config: d
     revision = change["revisions"][change["current_revision"]]
     commit = revision.get("commit", {})
     tasks = TASK_LINE.findall(commit.get("message", ""))
-    task = tasks[-1] if tasks else None
+    task = OLD_TASKS.get(tasks[-1], tasks[-1]) if tasks else None
     message = commit.get("message", "")
-    goals, directions, papers = GOAL_LINE.findall(message), DIRECTION_LINE.findall(message), PAPER_LINE.findall(message)
+    questions = QUESTION_LINE.findall(message)
+    directions, papers = DIRECTION_LINE.findall(message), PAPER_LINE.findall(message)
     votes = votes_of(change)
     status, status_text = status_of(change, votes)
     claim = progress = None
@@ -193,7 +201,7 @@ def shape(change: dict, public_url: str, project: str, changelog=None, config: d
         "status": status,
         "status_text": status_text,
         "task": task,
-        "goal": goals[-1] if goals else None,
+        "question": questions[-1] if questions else None,
         "direction": directions[-1] if directions else None,
         "paper": papers[-1] if papers else None,
         "kind": TASK_KINDS.get(task, task or "No task"),

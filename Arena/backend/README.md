@@ -6,7 +6,7 @@ A small Python web server using only the standard library (Python 3.10 or later)
 | --- | --- |
 | [`server.py`](server.py) | The web server: pages, the API below, and its command-line options. |
 | [`submissions.py`](submissions.py) | The holding area: submitted questions, directions and papers, in SQLite. |
-| [`core.py`](core.py) | The link to the Core: reads `Goals/`, `Directions/` and `Papers/` from a clone of the repository, and opens a change when a submission is approved. |
+| [`core.py`](core.py) | The link to the Core: reads `Questions/`, `Directions/` and `Papers/` from a clone of the repository, and opens a change when a submission is approved. |
 | [`reviewing.py`](reviewing.py) | The Review process page: the reviewers' handbooks, instructions and CI checks, read from the `Reviewer/` folder of the same checkout (`--reviewer-dir`; mounted read-only on a server), with Physlib's handbook pages downloaded as the reviewers do. |
 | [`behaviour.py`](behaviour.py) | The How it behaves page: the feature files of the `Behaviour/` folder of the same checkout (next to `--reviewer-dir`, or `--behaviour-dir`; mounted read-only on a server), parsed into rules, scenarios and steps. |
 | [`activity.py`](activity.py) | The Activity dashboard: reads the last 30 days of changes from the Core (at most every 20 seconds) and gives each a status, its votes, its log (claims, uploads, the reviewer's progress and verdicts), its claim's state and deadline, and what the reviewer is doing on it, read with `Reviewer/app/changelog.py` and the `[claims]` settings of `Reviewer/reviewer.toml` (`--reviewer-dir`). |
@@ -20,7 +20,7 @@ A small Python web server using only the standard library (Python 3.10 or later)
 | Path | Who | Returns or does |
 | --- | --- | --- |
 | `GET /api/state` | anyone | whether submissions are open, and who is signed in |
-| `GET /api/goals`, `GET /api/goals/<id>` | anyone | approved goals, and one goal with its evidence files |
+| `GET /api/questions`, `GET /api/questions/<id>` | anyone | approved questions, and one question with its evidence files |
 | `GET /api/directions` | anyone | approved directions |
 | `GET /api/reviewing` | anyone | the review handbooks with every page's text and GitHub links, the CI checks, the reviewers' instructions |
 | `GET /api/activity` | anyone | the last 30 days of changes (status, votes, log, claim, review progress) and submissions; a pending or rejected submission's title is shown only to maintainers and its author |
@@ -46,7 +46,7 @@ Reviewer servers prove who they are with a bearer token (and `X-Reviewer: <id>`)
 | --- | --- |
 | (none) | Local trial, read-only. |
 | `--dev-login NAME` | Local trial, signed in as `NAME`. Refused on anything but this machine. |
-| `--public-origin URL --public-read-only` | Public, read-only: shows goals, directions and papers, takes no submissions. |
+| `--public-origin URL --public-read-only` | Public, read-only: shows questions, directions and papers, takes no submissions. |
 | `--public-origin URL --github-client-id-file F --github-client-secret-file F` | Public, with GitHub sign-in and submissions. |
 
 Other options:

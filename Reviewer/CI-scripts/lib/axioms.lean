@@ -3,7 +3,7 @@ import Lean
 
 # The axioms of the changed library files, from the build, checked again by the kernel
 
-Run by `../80-goal-evidence`, after the build, with the project's Lean environment.
+Run by `../80-question-evidence`, after the build, with the project's Lean environment.
 
 It reads the whole library as the build compiled it, and lists the axioms every declaration in
 the files the change adds or modifies depends on. Anything but Lean's three standard axioms

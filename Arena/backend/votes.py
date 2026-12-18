@@ -1,4 +1,4 @@
-"""Votes and comments on goals, directions and papers.
+"""Votes and comments on goals: questions, directions and papers.
 
 A signed-in person can vote an entry up or down once, and take the vote back, and can
 comment on it. Both are shown on the Arena only; neither is written to PhyslibFrontier, so
@@ -13,7 +13,7 @@ import time
 from contextlib import closing
 from pathlib import Path
 
-KINDS = ("goal", "direction", "paper")
+KINDS = ("question", "direction", "paper")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS votes (
@@ -47,6 +47,20 @@ FOLDERS = ("classical mechanics", "electromagnetism", "relativity", "quantum mec
 
 COMMENT_LIMIT = 2000
 
+# Every table that names an entry by its item string, "<kind>/<id>".
+ITEM_TABLES = ("votes", "comments", "folders")
+
+
+def migrate_question_items(conn: sqlite3.Connection) -> None:
+    """Questions were once called goals: rename items "goal/<id>" to "question/<id>", in place.
+
+    Runs on every start and does nothing once no "goal/" items are left. If both names somehow
+    exist for the same person or folder, the "question/" row is kept.
+    """
+    for table in ITEM_TABLES:
+        conn.execute(f"UPDATE OR IGNORE {table} SET item = 'question/' || substr(item, 6) WHERE item LIKE 'goal/%'")
+        conn.execute(f"DELETE FROM {table} WHERE item LIKE 'goal/%'")
+
 
 class Votes:
     def __init__(self, database: Path, clock=time.time):
@@ -54,6 +68,7 @@ class Votes:
         self.clock = clock
         with closing(self._connect()) as conn, conn:
             conn.executescript(SCHEMA)
+            migrate_question_items(conn)
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.database, timeout=10)

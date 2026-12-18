@@ -9,14 +9,16 @@ from collections import Counter
 from pipeline import daily_activity
 
 CI_STEPS = {"build", "10-copyright", "20-style", "30-module-docs", "40-root-imports",
-            "45-file-location", "50-no-theorems", "60-lean-linters", "80-goal-evidence"}
+            "45-file-location", "50-no-theorems", "60-lean-linters", "80-question-evidence"}
 
 LABELS = ("Security-Check", "Verified", "Code-Review")
 VOTE = re.compile(r"\b(Security-Check|Verified|Code-Review)([+-]1)\b")
 TASK = re.compile(r"^Task:\s*(\S+)\s*$", re.MULTILINE)
-TASKS = {"goal", "direction", "paper", "clean-up", "bump", "attribution",
-         "add-goal", "add-direction", "add-paper"}
-ARENA_TASKS = {"add-goal", "add-direction", "add-paper"}
+TASKS = {"question", "direction", "paper", "clean-up", "bump", "attribution",
+         "add-question", "add-direction", "add-paper"}
+ARENA_TASKS = {"add-question", "add-direction", "add-paper"}
+# Before questions were called questions: past changes and reviews used these names. They count as the new ones.
+OLD_NAMES = {"goal": "question", "add-goal": "add-question", "80-goal-evidence": "80-question-evidence"}
 WRITER_TASKS = TASKS - ARENA_TASKS
 
 
@@ -61,7 +63,8 @@ def stage(change):
 def task_of(change):
     revision = change.get("revisions", {}).get(change.get("current_revision"), {})
     tasks = TASK.findall(revision.get("commit", {}).get("message", ""))
-    return tasks[-1] if tasks and tasks[-1] in TASKS else "other_or_unknown"
+    task = OLD_NAMES.get(tasks[-1], tasks[-1]) if tasks else None
+    return task if task in TASKS else "other_or_unknown"
 
 
 def failure_categories(text, votes):
@@ -71,7 +74,8 @@ def failure_categories(text, votes):
         match = re.search(r"(?m)^CI: failed \(([^)\n]+)\)\.$", text)
         if match:
             names = re.findall(r"\x60([a-z0-9-]+)\x60", match.group(1))
-            categories.update(("CI", name if name in CI_STEPS else "Other step") for name in names)
+            categories.update(("CI", name if name in CI_STEPS else "Other step")
+                              for name in (OLD_NAMES.get(name, name) for name in names))
         if not categories:
             categories.add(("CI", "Unclassified"))
     if ("Code-Review", "-1") in votes:

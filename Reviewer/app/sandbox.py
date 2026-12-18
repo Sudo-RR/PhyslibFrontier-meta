@@ -135,7 +135,7 @@ class Repo:
     def changed_files(self, rev: str, include_deleted: bool = True) -> list[str]:
         # --no-renames: a renamed file is its old path deleted and its new path added, and both
         # must be allowed by the change's task. Otherwise git reports only the new path, and a
-        # change could move a file it may not touch (a goal, say) into a folder it may.
+        # change could move a file it may not touch (a question, say) into a folder it may.
         only = [] if include_deleted else ["--diff-filter=d"]
         return self.git("diff", "--name-only", "--no-renames", *only, self.base(rev), rev
                         ).decode(errors="replace").splitlines()

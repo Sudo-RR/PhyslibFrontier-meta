@@ -155,7 +155,7 @@ with_physlib = true
 [[code_review.handbook]]
 name = "Evidence"
 folder = "Code-Review/Evidence-Handbook"
-works_on = "goal"
+works_on = "question"
 
 [[code_review.handbook]]
 name = "Direction"

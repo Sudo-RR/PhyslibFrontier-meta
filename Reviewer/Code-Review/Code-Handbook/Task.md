@@ -18,7 +18,7 @@ The commit message must name exactly one task that exists, with a line such as `
 
 ## 2. Make real progress on the task
 
-The change must do what its task describes, in a way a maintainer would be glad to merge. A change that only renames things, moves code around, or adds results nobody needs, without moving the task forward, doesn't pass. No change may go against the project's general directions in `Directions/`. For the `goal`, `direction` and `paper` tasks, whether the change answers its goal, direction or paper is checked by that task's own handbook; this page checks only that the change moves the task forward.
+The change must do what its task describes, in a way a maintainer would be glad to merge. A change that only renames things, moves code around, or adds results nobody needs, without moving the task forward, doesn't pass. No change may go against the project's general directions in `Directions/`. For the `question`, `direction` and `paper` tasks, whether the change answers its question, direction or paper is checked by that task's own handbook; this page checks only that the change moves the task forward.
 
 <a id="stay-on-task"></a>
 

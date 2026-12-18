@@ -124,11 +124,11 @@ def picks_nothing(world):
 
 # ------------------------------------------------------------ new work
 
-def free_work(world, goal_taken=False, full=False):
-    world.goals = {"q": ("A question", False)}
+def free_work(world, question_taken=False, full=False):
+    world.questions = {"q": ("A question", False)}
     world.papers = {"2101.00001": ("A paper", None, 1)}
     world.directions = {"d": "# A direction"}
-    world.taken = {("goal", "q")} if goal_taken else set()
+    world.taken = {("question", "q")} if question_taken else set()
     world.full = full
 
 
@@ -140,12 +140,12 @@ def all_free(world):
 @steps.step("the only question is solved")
 def only_solved(world):
     free_work(world)
-    world.goals = {"q": ("A question", True)}
+    world.questions = {"q": ("A question", True)}
 
 
 @steps.step("every question is claimed by another writer")
 def questions_taken(world):
-    free_work(world, goal_taken=True)
+    free_work(world, question_taken=True)
 
 
 @steps.step("I already hold {n} claims")
@@ -161,7 +161,7 @@ def choose(world):
     def choices(names, weights):
         seen.extend(name for name, weight in zip(names, weights) if weight > 0)
         return [names[0]]
-    with mock.patch.object(main, "goals_in", lambda ws, rev: world.goals), \
+    with mock.patch.object(main, "questions_in", lambda ws, rev: world.questions), \
             mock.patch.object(main, "papers_in", lambda ws, rev: world.papers), \
             mock.patch.object(random, "choices", choices):
         main.pick_task(None, "rev", world.directions, TASKS, world.taken, world.full)
@@ -170,24 +170,24 @@ def choose(world):
 
 @steps.step("it may choose a question, a direction, a paper, a clean-up or an attribution")
 def may_choose_all(world):
-    assert world.choosable == {"goal", "direction", "paper", "clean-up", "attribution"}, world.choosable
+    assert world.choosable == {"question", "direction", "paper", "clean-up", "attribution"}, world.choosable
 
 
 @steps.step("it never chooses a question")
 def no_question(world):
-    assert "goal" not in world.choosable and world.choosable, world.choosable
+    assert "question" not in world.choosable and world.choosable, world.choosable
 
 
 @steps.step("it never chooses a question, a direction or a paper")
 def no_items(world):
-    assert not world.choosable & {"goal", "direction", "paper"} and world.choosable, world.choosable
+    assert not world.choosable & {"question", "direction", "paper"} and world.choosable, world.choosable
 
 
 # ------------------------------------------------------------ claims
 
 @steps.step("another writer's change for a question was sent back")
 def others_question(world):
-    world.changes.append(change([verdict(1, SENT_BACK)], 1, owner=OTHER, task="Task: goal\nGoal: q"))
+    world.changes.append(change([verdict(1, SENT_BACK)], 1, owner=OTHER, task="Task: question\nQuestion: q"))
 
 
 @steps.step("my claimed change was sent back")
@@ -411,54 +411,54 @@ def others_checked(world):
 # ------------------------------------------------------------ working on one question with --loop
 
 CORE = {"core": {"url": "https://frontier.example", "project": "PhyslibFrontier", "branch": "main"}}
-GOAL = 'Task: goal\nGoal: {}'
+QUESTION = 'Task: question\nQuestion: {}'
 
 
-def goal_change(goal: str, messages: list[dict], status: str = "NEW") -> dict:
-    found = change(messages, 1, task=GOAL.format(goal), status=status)
+def question_change(question: str, messages: list[dict], status: str = "NEW") -> dict:
+    found = change(messages, 1, task=QUESTION.format(question), status=status)
     found["_number"] = 12
     return found
 
 
-@steps.step('I run the writer with --loop on the question "{goal}"')
-def loop_on(world, goal):
-    world.args = types.SimpleNamespace(loop=True, goal=goal, direction=None, paper=None, no_upload=False,
+@steps.step('I run the writer with --loop on the question "{question}"')
+def loop_on(world, question):
+    world.args = types.SimpleNamespace(loop=True, question=question, direction=None, paper=None, no_upload=False,
                                        change=None, agent=None, work_task=None)
-    world.goal, world.open, world.reviews, world.solved, world.rounds = goal, [], [], set(), []
+    world.question, world.open, world.reviews, world.solved, world.rounds = question, [], [], set(), []
 
 
-@steps.step('I have no open change for "{goal}"')
-def no_open_change(world, goal):
-    world.open = [c for c in world.open if changelog.item_of(c) != ("goal", goal)]
+@steps.step('I have no open change for "{question}"')
+def no_open_change(world, question):
+    world.open = [c for c in world.open if changelog.item_of(c) != ("question", question)]
     # The change the round makes, once uploaded: it then waits for its review, which passes and merges.
-    world.reviews = [goal_change(goal, [verdict(1, PASSED)], status="MERGED")]
+    world.reviews = [question_change(question, [verdict(1, PASSED)], status="MERGED")]
 
 
-@steps.step('my change for "{goal}" is in review')
-def open_change(world, goal):
-    world.open.append(goal_change(goal, []))
-    world.reviews = [goal_change(goal, [verdict(1, PASSED)], status="MERGED")]
+@steps.step('my change for "{question}" is in review')
+def open_change(world, question):
+    world.open.append(question_change(question, []))
+    world.reviews = [question_change(question, [verdict(1, PASSED)], status="MERGED")]
 
 
 @steps.step("the reviewers will send it back, then pass it, and it will merge")
 def back_then_merged(world):
-    world.reviews = [goal_change(world.goal, [verdict(1, SENT_BACK)]),
-                     goal_change(world.goal, [verdict(1, SENT_BACK), verdict(2, PASSED)], status="MERGED")]
+    world.reviews = [question_change(world.question, [verdict(1, SENT_BACK)]),
+                     question_change(world.question, [verdict(1, SENT_BACK), verdict(2, PASSED)], status="MERGED")]
 
 
 @steps.step("it will be abandoned")
 def will_be_abandoned(world):
-    world.reviews = [goal_change(world.goal, [], status="ABANDONED")]
+    world.reviews = [question_change(world.question, [], status="ABANDONED")]
 
 
 @steps.step("the security check will block it")
 def will_be_blocked(world):
-    world.reviews = [goal_change(world.goal, [verdict(1, "Security-Check-1")])]
+    world.reviews = [question_change(world.question, [verdict(1, "Security-Check-1")])]
 
 
-@steps.step('"{goal}" has its Solution.lean on main')
-def solved_on_main(world, goal):
-    world.solved = getattr(world, "solved", set()) | {goal}
+@steps.step('"{question}" has its Solution.lean on main')
+def solved_on_main(world, question):
+    world.solved = getattr(world, "solved", set()) | {question}
 
 
 @steps.step("the writer starts its next round")
@@ -480,14 +480,14 @@ def next_round(world):
                              run_round=run_round, wait_for_verdict=wait_for_verdict,
                              log=lambda text: world.logged.append(str(text))):
         try:
-            world.result, world.stopped = main.focused_round(world.args, ("goal", world.goal), CORE, CONFIG, TASKS,
+            world.result, world.stopped = main.focused_round(world.args, ("question", world.question), CORE, CONFIG, TASKS,
                                                              "https://frontier.example/PhyslibFrontier"), None
         except main.StopLoop as stop:
             world.result, world.stopped = None, stop.code
 
 
-@steps.step('it makes a new change for "{goal}"')
-def makes_new(world, goal):
+@steps.step('it makes a new change for "{question}"')
+def makes_new(world, question):
     assert world.rounds[:1] == [None], world.rounds
 
 

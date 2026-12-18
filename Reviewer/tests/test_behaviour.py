@@ -50,7 +50,7 @@ def verdict(minutes: float, patch_set: int, votes: str) -> dict:
     return message(minutes, changelog.REVIEWER, f"Patch Set {patch_set}: {votes}\n\nReview.", patch_set)
 
 
-def change(messages: list[dict], patch_set: int = 1, wip: bool = False, task: str = "Task: goal\nGoal: q",
+def change(messages: list[dict], patch_set: int = 1, wip: bool = False, task: str = "Task: question\nQuestion: q",
            claimed: bool = False) -> dict:
     claim = [message(0, changelog.CLAIM, "Working on question q.")] if claimed else []
     return {"_number": 79, "project": "PhyslibFrontier", "status": "NEW", "work_in_progress": wip,
@@ -85,9 +85,14 @@ def named_task(world, task):
     commit(world, f"Title\n\nTask: {task}\n", ["PhyslibFrontier/A.lean"])
 
 
-@steps.step('a change for the question "{goal}" that changes "{path}"')
-def question_change(world, goal, path):
-    commit(world, f"Title\n\nTask: goal\nGoal: {goal}\n", [path])
+@steps.step('a change for the question "{question}" that changes "{path}"')
+def question_change(world, question, path):
+    commit(world, f"Title\n\nTask: question\nQuestion: {question}\n", [path])
+
+
+@steps.step('a change for the question "{question}" made with the old names')
+def old_names_change(world, question):
+    commit(world, f"Title\n\nTask: goal\nGoal: {question}\n", [f"Goals/{question}/Evidence/Basic.md"])
 
 
 @steps.step('it also changes "{path}"')
@@ -99,7 +104,8 @@ def also_changes(world, path):
 def check_touches(world):
     ids = main.TASK_LINE.findall(world.commit)
     task_id = ids[-1] if ids else None
-    world.problem = main.permission_problem(TASKS.get(task_id) if task_id else None, task_id, world.commit, world.files)
+    world.problem = main.old_names_problem(task_id, world.commit, world.files) \
+        or main.permission_problem(TASKS.get(task_id) if task_id else None, task_id, world.commit, world.files)
 
 
 @steps.step("it fails, saying the commit must name a task")
@@ -117,6 +123,12 @@ def lists(world, path):
     assert world.problem and f"`{path}`" in world.problem, world.problem
 
 
+@steps.step("it fails, saying the writer must be updated to the new names")
+def old_names(world):
+    assert world.problem == main.OLD_NAMES, world.problem
+    assert "`Questions/<id>/Question.md`" in world.problem and "git pull" in world.problem, world.problem
+
+
 @steps.step("nothing is wrong")
 def nothing_wrong(world):
     assert world.problem is None, world.problem
@@ -129,12 +141,12 @@ def clean_up(world, first, second):
 
 @steps.step("the reviewer checks which question's evidence it cleans up")
 def check_evidence(world):
-    world.problem = main.evidence_goal(TASKS["clean-up"], world.files)[1]
+    world.problem = main.evidence_question(TASKS["clean-up"], world.files)[1]
 
 
 @steps.step("it fails, saying one question at a time")
 def one_at_a_time(world):
-    assert world.problem and "one goal's evidence at a time" in world.problem, world.problem
+    assert world.problem and "one question's evidence at a time" in world.problem, world.problem
 
 
 # ------------------------------------------------------------ claims
