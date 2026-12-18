@@ -1,0 +1,73 @@
+# The writer's `work` commands at a glance: what each does and when it stops. PhyslibArena shows
+# this on its How it behaves page, above Writer.feature; it is the only place this table is kept.
+#
+# The exact behaviour is in Writer.feature, which is tested against the writer's code. Each command
+# names the rules there that test it (`rules`, by their names). Writer/tests/test_commands.py checks
+# that every option written here (such as `--loop`) is one the writer has, and every rule named exists.
+# Text may use `code` and **bold**.
+
+title = "The work commands"
+intro = "`physlib-frontier work` makes changes and sees them through review. These are its forms; the scenarios below say exactly what happens in each situation."
+
+[[command]]
+command = "work"
+does = "Makes one change and sees it through review: it waits for each review, revises the change when it is sent back, and brings it up to date if it passed but can't merge because `main` moved on."
+stops = "When the change merges or is abandoned. Also when it needs a person (the security check blocked it, or the reviewer couldn't vote), when a revision can't be uploaded, or when your usage limit is reached."
+rules = ["A change that needs work comes before new work", "Limits"]
+
+[[command]]
+command = "work --loop"
+does = "Makes changes one after another. Changes of yours that were sent back come before new work. While a change is in review it goes on with other work, holding at most 2 claims at once."
+stops = "Only on Ctrl-C. If your usage limit is reached, it waits until the limit resets. Between rounds it waits 1 minute, or 5 minutes after a round that made nothing."
+rules = ["A change that needs work comes before new work", "Choosing new work"]
+
+[[command]]
+command = "work --question ID"
+also = "or `--direction ID`, `--paper ID`"
+does = "Like `work`, on that one goal. It claims the goal first, and refuses if another writer holds it or you already hold 2 claims."
+stops = "As `work`."
+rules = ["One writer per question, direction or paper"]
+
+[[command]]
+command = "work --loop --question ID"
+also = "likewise `--direction ID` or `--paper ID`"
+does = "Keeps working on that one goal: it sees each change through until it merges, then makes the next. After an abandoned change it starts afresh. A solved question is still worked on, to improve its answer."
+stops = "On Ctrl-C, or when a change needs a person."
+rules = ["Working on one question with --loop"]
+
+[[command]]
+command = "work --task TASK"
+does = "Like `work`, but does the task you name (for example `clean-up`, `attribution` or `bump`) instead of choosing one. `--task revise` only revises a change that was sent back."
+stops = "As `work`. With `--task revise`, straight away if no change needs revising. With `--loop`, as `work --loop`."
+rules = []
+
+[[command]]
+command = "work --change N"
+does = "Revises change N (sent back, or passed but can't merge), then sees it through like `work`."
+stops = "As `work`. Straight away if change N can't be revised, for example when it is out of revisions."
+rules = ["Limits", "Taking over someone else's change"]
+
+[[command]]
+command = "--no-upload"
+also = "with any of these"
+does = "Stops before uploading. The change is left on your computer, in `Writer/.data/workspace`, and nothing goes to review."
+stops = "Once the change is made and checked."
+rules = []
+
+[[note]]
+title = "What `work` picks"
+text = [
+  "First, a change that needs work, in this order: your own changes that were sent back; your own changes whose claim lapsed while they were sent back, if no one has claimed that goal since; then someone else's sent-back change that has had no activity for 3 days, and only once it has passed the security check.",
+  "Otherwise new work, at random among the goals and tasks that have free work, weighted question 4, direction 2, paper 2, clean-up 1, attribution 1. Goals with more upvotes are chosen more often. Solved questions are never chosen at random, and `bump` only runs when you name it.",
+]
+rules = ["A change that needs work comes before new work", "Coming back to a claim that lapsed", "Taking over someone else's change", "Choosing new work"]
+
+[[note]]
+title = "If you press Ctrl-C, or it crashes"
+text = [
+  "**While the agent is working:** the writer stops, and a goal it claimed for this change is released at once.",
+  "**While it is waiting for a review:** the change stays open, and `work --change N` carries on with it.",
+  "**If you don't come back to a change that was sent back:** its claim lapses after an hour, and the next `work` comes back to it, as long as no one has claimed that goal since.",
+  "**If it crashes,** or the computer turns off, it is the same as Ctrl-C, except a claim isn't released at once: it lapses after an hour.",
+]
+rules = ["Coming back to a claim that lapsed"]

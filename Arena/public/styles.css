@@ -1066,3 +1066,33 @@ details[open] > .site-disclosure > .site-chevron { transform: rotate(90deg); }
 @media (min-width: 48rem) { [data-view="goals"] .goal-purposes { margin-top: auto; } }
 /* The kinds of goal are always written Directions, Questions, Papers (and All), not in lower case like other chips. */
 #goal-kinds .filter-chip, .proposal-chip[data-help] .filter-chip, .goal-tags .kind-chip { text-transform: none; }
+
+/* How it behaves: a part's commands at a glance, above its scenarios. */
+.behaviour-commands { margin: 18px 0 26px; padding-bottom: 22px; border-bottom: 1px solid var(--border); scroll-margin-top: 72px; }
+.behaviour-commands-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+.behaviour-commands-head a { font-size: .88rem; }
+.commands-scroll { overflow-x: auto; margin: 12px 0 18px; }
+.commands-table { width: 100%; min-width: 40rem; border-collapse: collapse; font-size: .92rem; line-height: 1.5; }
+.commands-table th, .commands-table td { padding: 9px 12px; border: 1px solid var(--border); text-align: left; vertical-align: top; }
+.commands-table th { background: var(--surface-secondary); font-weight: 600; }
+.commands-table .command-cell { width: 14rem; }
+.commands-table .command-cell code { white-space: nowrap; font-weight: 600; }
+.command-also { display: block; margin-top: 4px; }
+.tested-by { margin: 6px 0 0; }
+.commands-note { max-width: 52rem; }
+.commands-note p { margin: 0 0 8px; }
+.run-writer-commands { margin: 10px 0 0; }
+.behaviour-commands code { padding: 1px 5px; border-radius: 4px; background: var(--surface-secondary); font-family: var(--mono); font-size: .86em; font-variant-ligatures: none; }
+.commands-table .command-cell code { padding: 2px 6px; font-size: .9em; }
+/* On a phone, one card per command, each part labelled. */
+@media (max-width: 40rem) {
+  .commands-table { min-width: 0; }
+  .commands-table thead { display: none; }
+  .commands-table, .commands-table tbody, .commands-table tr, .commands-table td { display: block; width: auto; }
+  .commands-table tr { margin-bottom: 12px; border: 1px solid var(--border); border-radius: var(--radius); }
+  .commands-table td { border: 0; border-top: 1px solid var(--border); }
+  .commands-table td:first-child { border-top: 0; background: var(--surface-secondary); }
+  .commands-table td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 2px; color: var(--muted); font-size: .78rem; font-weight: 600; }
+  .commands-table .command-cell { width: auto; }
+}
+.commands-note + .commands-note { margin-top: 18px; }

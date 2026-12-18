@@ -75,3 +75,24 @@ class InfoTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CommandsTest(unittest.TestCase):
+    def test_the_writer_has_its_table_of_commands_and_the_others_none(self):
+        info = Behaviour(META / "Behaviour").info()
+        parts = {f["part"]: f for f in info["features"]}
+        commands = parts["Writer"]["commands"]
+        self.assertEqual(commands["commands"][0]["command"], "work")
+        self.assertTrue(all(c["does"] and c["stops"] for c in commands["commands"]))
+        self.assertTrue(commands["notes"])
+        self.assertTrue(commands["url"].endswith("/Behaviour/WriterCommands.toml"))
+        rules = {rule["name"] for rule in parts["Writer"]["rules"]}
+        for entry in commands["commands"] + commands["notes"]:
+            self.assertTrue(set(entry["rules"]) <= rules, entry)
+        self.assertIsNone(parts["Reviewer"]["commands"])
+
+    def test_a_broken_table_is_left_out(self):
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "Writer.feature").write_text("Feature: W\n  Scenario: S\n    Given x\n")
+            Path(folder, "WriterCommands.toml").write_text("title = [unclosed\n")
+            self.assertIsNone(Behaviour(Path(folder)).info()["features"][0]["commands"])
