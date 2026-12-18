@@ -13,7 +13,7 @@ url = "https://frontier.physlib.io/"
 project = "PhyslibFrontier"
 branch = "main"
 
-# PhyslibArena, where people upvote goals, directions and papers. When the
+# PhyslibArena, where people upvote questions, directions and papers. When the
 # writer chooses one at random, each net upvote counts as one more chance.
 # Only the vote totals are read; remove this section and the choice is even.
 [arena]

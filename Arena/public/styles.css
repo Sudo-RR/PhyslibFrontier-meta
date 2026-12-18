@@ -185,7 +185,7 @@ html { scroll-padding-top: 66px; }
 .form .kind legend { margin-bottom: 8px; font-weight: 550; }
 .form .kind label { display: block; font-weight: 400; }
 
-/* ---- Propose a ticket: the dialog of physlib-arena.com ---------------- */
+/* ---- Propose a goal: the dialog of physlib-arena.com ---------------- */
 dialog { width: min(540px, calc(100% - 24px)); max-height: calc(100% - 32px); color: var(--foreground); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; overflow: auto; }
 dialog::backdrop { background: rgb(0 0 0 / .38); }
 dialog [hidden] { display: none; }
@@ -477,7 +477,7 @@ dialog .sign-in-note { margin: 0 auto 0 0; color: var(--muted); font-size: .75re
 .goal-credit { margin-top: .5rem; }
 .goal-activity { color: var(--muted); font-size: .75rem; }
 
-/* ---- Discussion on a ticket -------------------------------------------- */
+/* ---- Discussion on a goal -------------------------------------------- */
 .goal-more:not(:empty) { margin-bottom: 1rem; padding-bottom: .75rem; border-bottom: 1px solid var(--border); }
 .goal-details > .directions { margin: 0; padding: 0; border: 0; }
 .direction-list { list-style: none; padding: 0; margin: 0; }
@@ -505,7 +505,7 @@ a.arena-profile:hover { text-decoration: underline; }
 .arena-guide .prose-physlib .guide-steps > li > p { color: var(--guide-text); }
 .arena-guide .run-writer-steps { margin: 1rem 0; }
 
-/* Ticket rows: the values of the physlib-arena.com goals board. */
+/* Goal rows: the values of the physlib-arena.com goals board. */
 .goal-title { color: var(--interaction-blue, var(--accent)); }
 .vote-button { font-size: .75rem; }
 .vote-button:hover, .vote-button[aria-pressed="true"] { color: var(--interaction-blue, var(--accent)); }
@@ -578,17 +578,17 @@ details[open] > .site-disclosure > .site-chevron { transform: rotate(90deg); }
 #goal-filters:has(#filter-by-status:checked) #status-filters { visibility: visible; }
 #goal-filters .goal-filter-controls { grid-area: 2 / 1; }
 .goal-filter-controls { display: flex; align-items: end; flex-wrap: wrap; gap: .25rem 1rem; }
-.ticket-order { display: inline-flex; align-items: center; gap: 2px; }
-.ticket-order summary { min-height: 26px; }
-.ticket-order summary:is(:hover, :focus-visible), .ticket-order details[open] summary { color: var(--accent); }
-.ticket-order .site-arrow { width: 26px; min-height: 26px; color: var(--muted); }
+.goal-order { display: inline-flex; align-items: center; gap: 2px; }
+.goal-order summary { min-height: 26px; }
+.goal-order summary:is(:hover, :focus-visible), .goal-order details[open] summary { color: var(--accent); }
+.goal-order .site-arrow { width: 26px; min-height: 26px; color: var(--muted); }
 @media (min-width: 48rem) {
   .goal-filter-controls, #goal-filters .site-filter-row { justify-content: flex-end; }
 }
 @media (max-width: 47.99rem) {
   .goal-filter-controls, .goal-filter-controls .site-filter-tabs { column-gap: .375rem; }
   .goal-filter-controls { flex-wrap: wrap-reverse; }
-  .ticket-order { margin-inline-start: auto; }
+  .goal-order { margin-inline-start: auto; }
 }
 @media (max-width: 23rem) {
   .goal-filter-controls { flex-direction: column-reverse; align-items: stretch; }
@@ -634,12 +634,12 @@ details[open] > .site-disclosure > .site-chevron { transform: rotate(90deg); }
 .activity-feed::-webkit-scrollbar, .side-stage ul::-webkit-scrollbar { display: none; }
 
 /* The sort label keeps the width of its longest choice, so choosing another does not shift the filter tabs. */
-.ticket-order summary { min-width: 3.625rem; justify-content: flex-end; }
+.goal-order summary { min-width: 3.625rem; justify-content: flex-end; }
 
 .goal-folders { margin: 0 0 1rem; padding: 0; border: 0; }
 .goal-folders[hidden] { display: none; }
 
-/* Ticket rows: the remaining rules of physlib-arena.com that this page lacked. */
+/* Goal rows: the remaining rules of physlib-arena.com that this page lacked. */
 .goal-vote { gap: 0; }
 .goal-row h3 { text-wrap: wrap; }
 .goal-title:focus-visible { outline: none; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
@@ -691,7 +691,7 @@ details[open] > .site-disclosure > .site-chevron { transform: rotate(90deg); }
 .arena-guide .prose-physlib .guide-steps { margin: .25rem 0 .5rem; }
 .arena-guide .prose-physlib .guide-steps > li > p { margin: 0; }
 
-/* About: each command is one full-width box with Copy at its right edge; the ticket button closes Submit. */
+/* About: each command is one full-width box with Copy at its right edge; the goal button closes Submit. */
 .arena-guide .prose-physlib .run-writer-steps { display: grid; gap: .5rem; margin: .5rem 0 .75rem; padding: 0; list-style: none; }
 .arena-guide .run-writer-steps li { display: flex; align-items: center; gap: .75rem; padding: 0 .75rem; background: var(--surface-secondary); }
 .arena-guide .run-writer-steps li > code { flex: 1 1 auto; min-width: 0; max-width: none; padding: .5rem 0; background: none; overflow-wrap: anywhere; }
@@ -718,7 +718,7 @@ details[open] > .site-disclosure > .site-chevron { transform: rotate(90deg); }
 .goal-row h3, .activity-change-head a, .activity-title, .item-title { font: 550 1.0625rem/1.45 var(--font-sans); letter-spacing: -.012em; }
 .stage-count { font: 500 1.75rem/1.15 var(--mono); letter-spacing: -.04em; }
 .when, .goal-side-count, .activity-meta time { font-family: var(--mono); font-size: .6875rem; letter-spacing: 0; font-variant-numeric: tabular-nums; }
-/* Who proposed a ticket, and when, beside its title. */
+/* Who proposed a goal, and when, beside its title. */
 .goal-row h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: .125rem .75rem; }
 .goal-byline { color: var(--muted); font: 400 .75rem/1.45 var(--font-sans); letter-spacing: 0; white-space: nowrap; }
 .goal-footer { flex-wrap: nowrap; }
@@ -838,11 +838,11 @@ details[open] > .site-disclosure > .site-chevron { transform: rotate(90deg); }
   .review-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-/* Maths (KaTeX) in goal, direction, paper and submission text. The text keeps its own blank
+/* Maths (KaTeX) in question, direction, paper and submission text. The text keeps its own blank
    lines around a displayed equation, so KaTeX's margin would double the gap. */
 .prose .katex-display, .goal-summary .katex-display { margin: 0; }
 
-/* Moderation: a maintainer edits, moves or removes a goal, direction or paper. */
+/* Moderation: a maintainer edits, moves or removes a question, direction or paper. */
 .moderate-tools { display: grid; gap: 20px; max-width: 880px; }
 .moderate-reason { display: grid; gap: 4px; font-weight: 600; }
 .moderate-reason .optional-note { font-weight: 400; color: var(--muted); }
@@ -885,8 +885,8 @@ details[open] > .site-disclosure > .site-chevron { transform: rotate(90deg); }
 .lean-operator { color: var(--lean-operator); }
 .lean-sorry { color: var(--lean-sorry); font-weight: 700; text-decoration: underline wavy; text-underline-offset: 3px; }
 
-/* A goal's page: a header with its actions, then the question, the evidence and the scratchpad,
-   with progress and recent work beside them. Panels look like the Goals page's side panels. */
+/* A goal's page (a question, direction or paper): a header with its actions, then the description,
+   the evidence and the scratchpad, with progress and recent work beside them. Panels look like the Goals page's side panels. */
 .goal-back { margin: 0 0 14px; }
 .goal-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 28px;
   margin: 0 0 18px; padding: 0 0 20px; border-bottom: 1px solid var(--border); }

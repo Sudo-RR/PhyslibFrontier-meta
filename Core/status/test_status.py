@@ -46,7 +46,7 @@ class StatusTest(unittest.TestCase):
 
     def test_observatory_csv(self):
         self.assertIsNone(status.observatory_csv({}))
-        row = dict.fromkeys(("files", "lines", "definitions", "results", "types", "goals",
+        row = dict.fromkeys(("files", "lines", "definitions", "results", "types", "questions",
                             "solution_evidence", "partial_evidence", "no_evidence", "directions",
                             "papers", "annotation_records"), 0)
         row.update(revision="a" * 40, committed_at="2026-12-13T00:00:00+00:00")

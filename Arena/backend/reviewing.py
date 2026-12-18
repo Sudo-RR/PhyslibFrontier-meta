@@ -23,7 +23,7 @@ CACHE_SECONDS = 600
 PAGE_LIMIT = 200_000
 
 # Which changes each handbook is used for, by the `works_on` of their task.
-USED_FOR = {None: "every change", "goal": "changes for a goal", "direction": "changes applying a direction",
+USED_FOR = {None: "every change", "question": "changes for a question", "direction": "changes applying a direction",
             "paper": "changes linking a paper"}
 CI_ROW = re.compile(r"^\|\s*`([^`]+)`\s*\|\s*(.+?)\s*\|\s*(.*?)\s*\|\s*$")
 

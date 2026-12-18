@@ -162,7 +162,7 @@ Feature: What the writer does
 
   Rule: Working on one question with --loop
 
-    `work --loop --goal ID` keeps working on that one question (likewise `--direction ID` or
+    `work --loop --question ID` keeps working on that one question (likewise `--direction ID` or
     `--paper ID`): it sees each change through review, then makes the next.
 
     Scenario: With no change open for it, the writer makes one and sees it through

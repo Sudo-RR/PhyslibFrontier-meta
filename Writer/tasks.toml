@@ -1,13 +1,13 @@
 # The tasks a change can be made for. A change names its task with a
 # "Task: <id>" line in its commit message. The writer runs these tasks, and
 # the reviewers enforce `permissions`: a change may only touch the files its
-# task allows. "<specific-goal>" is the id on the commit's "Goal: <id>" line,
+# task allows. "<specific-question>" is the id on the commit's "Question: <id>" line,
 # "<specific-direction>" the id on its "Direction: <id>" line, and
 # "<specific-paper>" the arXiv ID on its "Paper: <id>" line ("/" in an
 # old-style ID written as "_").
 #
-# Tasks with `works_on` take one goal, direction or paper: the writer picks
-# it (--goal ID, --direction ID, --paper ID, or one at random) and the commit
+# Tasks with `works_on` take one goal (a question, a direction or a paper):
+# the writer picks it (--question ID, --direction ID, --paper ID, or one at random) and the commit
 # names it. The reviewers then also score the change against that task's
 # handbook (Evidence, Direction or Paper; see Reviewer/reviewer.toml).
 #
@@ -17,8 +17,8 @@
 
 [writer-task.clean-up]
 name = "Clean up"
-description = "Brings code within ./PhyslibFrontier up to the standard of the Physlib contribution handbook and review checklist: simplifying it, making it shorter, more concise and more human-readable, rewriting what is done the wrong way, and deleting code that is wrong, duplicates Mathlib or Physlib, or is not general, reusable library code. It also cleans up goals' evidence, one goal per change: what isn't evidence moves from ./Goals/<id>/Evidence/Basic.md to ./Goals/<id>/Scratchpad.md, and claims the Lean doesn't support are corrected."
-permissions = ["PhyslibFrontier.lean", "./PhyslibFrontier/*.lean", "docs/references.bib", "./Goals/*/Evidence/Basic.md", "./Goals/*/Scratchpad.md"]
+description = "Brings code within ./PhyslibFrontier up to the standard of the Physlib contribution handbook and review checklist: simplifying it, making it shorter, more concise and more human-readable, rewriting what is done the wrong way, and deleting code that is wrong, duplicates Mathlib or Physlib, or is not general, reusable library code. It also cleans up questions' evidence, one question per change: what isn't evidence moves from ./Questions/<id>/Evidence/Basic.md to ./Questions/<id>/Scratchpad.md, and claims the Lean doesn't support are corrected."
+permissions = ["PhyslibFrontier.lean", "./PhyslibFrontier/*.lean", "docs/references.bib", "./Questions/*/Evidence/Basic.md", "./Questions/*/Scratchpad.md"]
 prompt = "Tasks/CleanUp/Prompt.md"
 
 [writer-task.bump]
@@ -27,12 +27,12 @@ description = "Bumps the code within ./PhyslibFrontier to run on more recent ver
 permissions = ["lakefile.toml", "lake-manifest.json", "lean-toolchain", "PhyslibFrontier.lean", "./PhyslibFrontier/*.lean"]
 prompt = "Tasks/Bump/Prompt.md"
 
-[writer-task.goal]
-name = "Make progress towards one goal"
-description = "Takes a goal from ./Goals/<id>/Goal.md and makes one step of progress on it in Lean: building up the theory around it in the library, stating the goal in Lean, or proving it, with the evidence for physicists in ./Goals/<id>/Evidence/ describing that Lean. Notes for other writers go in ./Goals/<id>/Scratchpad.md. The goal's own Goal.md is never changed."
-permissions = ["PhyslibFrontier.lean", "./PhyslibFrontier/*.lean", "./Goals/<specific-goal>/Evidence/Basic.md", "./Goals/<specific-goal>/Evidence/Challenge.lean", "./Goals/<specific-goal>/Evidence/Solution.lean", "./Goals/<specific-goal>/Scratchpad.md"]
-prompt = "Tasks/Goal/Prompt.md"
-works_on = "goal"
+[writer-task.question]
+name = "Make progress towards answering one question"
+description = "Takes a question from ./Questions/<id>/Question.md and makes one step of progress on it in Lean: building up the theory around it in the library, stating the question in Lean, or proving the answer, with the evidence for physicists in ./Questions/<id>/Evidence/ describing that Lean. Notes for other writers go in ./Questions/<id>/Scratchpad.md. The question's own Question.md is never changed."
+permissions = ["PhyslibFrontier.lean", "./PhyslibFrontier/*.lean", "./Questions/<specific-question>/Evidence/Basic.md", "./Questions/<specific-question>/Evidence/Challenge.lean", "./Questions/<specific-question>/Evidence/Solution.lean", "./Questions/<specific-question>/Scratchpad.md"]
+prompt = "Tasks/Question/Prompt.md"
+works_on = "question"
 
 [writer-task.direction]
 name = "Apply one direction"
@@ -54,10 +54,10 @@ description = "Helps find places within the project where attribution to the exi
 permissions = ["PhyslibFrontier.lean", "./PhyslibFrontier/*.lean", "docs/references.bib"]
 prompt = "Tasks/Attribution/Prompt.md"
 
-[writer-task.add-goal]
-name = "Add a goal approved on PhyslibArena"
-description = "Adds ./Goals/<id>/Goal.md: a physics question a maintainer approved on PhyslibArena."
-permissions = ["./Goals/<specific-goal>/Goal.md"]
+[writer-task.add-question]
+name = "Add a question approved on PhyslibArena"
+description = "Adds ./Questions/<id>/Question.md: a physics question a maintainer approved on PhyslibArena."
+permissions = ["./Questions/<specific-question>/Question.md"]
 made_by = "arena"
 
 [writer-task.add-paper]
@@ -77,10 +77,10 @@ made_by = "arena"
 # "edit" rewrites one existing file, "remove" only deletes files, and "move"
 # adds one file and deletes the old ones. (The add-* tasks above are "add".)
 
-[writer-task.edit-goal]
-name = "Edit a goal on PhyslibArena"
-description = "Rewrites ./Goals/<id>/Goal.md: a maintainer edited the goal on PhyslibArena."
-permissions = ["./Goals/<specific-goal>/Goal.md"]
+[writer-task.edit-question]
+name = "Edit a question on PhyslibArena"
+description = "Rewrites ./Questions/<id>/Question.md: a maintainer edited the question on PhyslibArena."
+permissions = ["./Questions/<specific-question>/Question.md"]
 made_by = "arena"
 arena_action = "edit"
 
@@ -91,10 +91,10 @@ permissions = ["./Directions/<specific-direction>.md"]
 made_by = "arena"
 arena_action = "edit"
 
-[writer-task.remove-goal]
-name = "Remove a goal on PhyslibArena"
-description = "Deletes ./Goals/<id>/, the goal and its evidence: a maintainer removed it on PhyslibArena. Code it led to in ./PhyslibFrontier stays."
-permissions = ["./Goals/<specific-goal>/*"]
+[writer-task.remove-question]
+name = "Remove a question on PhyslibArena"
+description = "Deletes ./Questions/<id>/, the question and its evidence: a maintainer removed it on PhyslibArena. Code it led to in ./PhyslibFrontier stays."
+permissions = ["./Questions/<specific-question>/*"]
 made_by = "arena"
 arena_action = "remove"
 
@@ -112,16 +112,16 @@ permissions = ["./Papers/<specific-paper>/*"]
 made_by = "arena"
 arena_action = "remove"
 
-[writer-task.goal-to-direction]
-name = "Make a goal a direction on PhyslibArena"
-description = "Moves a goal's text from ./Goals/<id>/Goal.md to ./Directions/<id>.md and deletes ./Goals/<id>/: a maintainer decided on PhyslibArena that it is general guidance, not a question."
-permissions = ["./Goals/<specific-goal>/*", "./Directions/<specific-direction>.md"]
+[writer-task.question-to-direction]
+name = "Make a question a direction on PhyslibArena"
+description = "Moves a question's text from ./Questions/<id>/Question.md to ./Directions/<id>.md and deletes ./Questions/<id>/: a maintainer decided on PhyslibArena that it is general guidance, not a question."
+permissions = ["./Questions/<specific-question>/*", "./Directions/<specific-direction>.md"]
 made_by = "arena"
 arena_action = "move"
 
-[writer-task.direction-to-goal]
-name = "Make a direction a goal on PhyslibArena"
-description = "Moves a direction's text from ./Directions/<id>.md to ./Goals/<id>/Goal.md: a maintainer decided on PhyslibArena that it is a question, not general guidance."
-permissions = ["./Directions/<specific-direction>.md", "./Directions/<specific-direction>/*", "./Goals/<specific-goal>/Goal.md"]
+[writer-task.direction-to-question]
+name = "Make a direction a question on PhyslibArena"
+description = "Moves a direction's text from ./Directions/<id>.md to ./Questions/<id>/Question.md: a maintainer decided on PhyslibArena that it is a question, not general guidance."
+permissions = ["./Directions/<specific-direction>.md", "./Directions/<specific-direction>/*", "./Questions/<specific-question>/Question.md"]
 made_by = "arena"
 arena_action = "move"

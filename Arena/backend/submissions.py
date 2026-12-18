@@ -3,7 +3,7 @@
 A submission is pending until a maintainer approves or rejects it. Approving
 one opens a change on the Core server (see core.py); the submission then
 records the change's link. Only approved, merged files in the repository are
-shown as goals, directions and papers, and only those reach the agents.
+shown as questions, directions and papers (the goals), and only those reach the agents.
 """
 
 from __future__ import annotations

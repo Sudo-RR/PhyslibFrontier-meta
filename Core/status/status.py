@@ -467,7 +467,7 @@ def observatory_csv(data: dict) -> str | None:
     if not data.get("history"):
         return None
     columns = ("revision", "committed_at", "files", "lines", "definitions", "results", "types",
-               "goals", "solution_evidence", "partial_evidence", "no_evidence", "directions",
+               "questions", "solution_evidence", "partial_evidence", "no_evidence", "directions",
                "papers", "annotation_records")
     output = io.StringIO()
     writer = csv.writer(output)

@@ -40,7 +40,7 @@ def change(messages: list[dict], patch_set: int, claimed: bool = False) -> dict:
     return {"_number": 79, "project": "PhyslibFrontier", "status": "NEW", "work_in_progress": False,
             "current_revision": "abc", "messages": claim + messages,
             "revisions": {"abc": {"_number": patch_set, "ref": f"refs/changes/79/79/{patch_set}",
-                                  "commit": {"message": "Title\n\nTask: goal\nGoal: q\n"}}}}
+                                  "commit": {"message": "Title\n\nTask: question\nQuestion: q\n"}}}}
 
 
 class FakeGerrit:

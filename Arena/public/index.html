@@ -87,7 +87,7 @@
       </div>
       <aside class="run-writer" aria-labelledby="run-writer-title">
         <h2 id="run-writer-title" class="run-writer-title">Put your <span class="writer-choice"><select id="writer-choice" aria-label="What runs the writer"><option value="claude">Claude subscription</option><option value="codex">ChatGPT subscription</option><option value="ollama">local model (Ollama)</option><option value="opencode">local model (opencode)</option><option value="api">Anthropic API key</option></select></span> to work</h2>
-        <p>Run a writer on your computer. It picks a goal, a paper or a direction, makes a change, checks it and sends it for review, again and again until you stop it. It keeps itself up to date.</p>
+        <p>Run a writer on your computer. It picks a question, a paper or a direction, makes a change, checks it and sends it for review, again and again until you stop it. It keeps itself up to date.</p>
         <div class="writer-panel" data-writer-panel="claude">
           <ol class="run-writer-steps">
             <li><code>uv tool install git+https://github.com/physlib-community/PhyslibFrontier-meta#subdirectory=Writer</code><button class="text-button copy" type="button" data-copy>Copy</button></li>
@@ -145,7 +145,7 @@
       <p id="reviewing-unavailable" class="notice" hidden>The reviewers' handbooks can't be shown here right now. They are in <a href="https://github.com/physlib-community/PhyslibFrontier-meta/tree/main/Reviewer" target="_blank" rel="noopener">the PhyslibFrontier-meta repository</a>.</p>
 
       <h2 class="section-title" id="handbooks-title">The review handbooks</h2>
-      <p class="review-intro">The code review checks each change against one page at a time. Every change is checked against the <strong>Code</strong> handbook: Physlib's own contribution handbook, plus PhyslibFrontier's pages. A change for a goal, a direction or a paper is also checked against that task's handbook. <strong>Every page must score 5</strong> for the change to merge. Choose a page to read it.</p>
+      <p class="review-intro">The code review checks each change against one page at a time. Every change is checked against the <strong>Code</strong> handbook: Physlib's own contribution handbook, plus PhyslibFrontier's pages. A change for a question, a direction or a paper is also checked against that task's handbook. <strong>Every page must score 5</strong> for the change to merge. Choose a page to read it.</p>
       <div class="handbooks">
         <nav class="handbook-list" id="handbook-list" aria-label="Handbook pages"></nav>
         <article class="handbook-reader" id="handbook-reader" aria-live="polite"></article>
@@ -250,16 +250,16 @@
               <input class="filter-group-radio" type="radio" name="filter-group" id="filter-by-folders" aria-controls="folder-filters">
               <label id="goal-filter-folders-label" for="filter-by-folders">physlib folder</label>
             </div>
-            <div class="ticket-order" role="group" aria-label="Ticket sorting">
-              <details class="article-sort" id="ticket-sort">
-                <summary class="site-disclosure" title="Choose how to sort tickets">comments</summary>
+            <div class="goal-order" role="group" aria-label="Goal sorting">
+              <details class="article-sort" id="goal-sort">
+                <summary class="site-disclosure" title="Choose how to sort goals">comments</summary>
                 <div class="article-sort-menu">
                   <button type="button" data-sort="comments" aria-current="true">comments</button>
                   <button type="button" data-sort="upvotes">upvotes</button>
                   <button type="button" data-sort="recent">recent</button>
                 </div>
               </details>
-              <button type="button" id="ticket-sort-direction" class="site-arrow" aria-controls="goal-list" aria-label="Switch the sorting direction" title="Switch the sorting direction"><svg class="site-chevron" data-direction="down" aria-hidden="true" focusable="false"><use href="#site-chevron-right"/></svg></button>
+              <button type="button" id="goal-sort-direction" class="site-arrow" aria-controls="goal-list" aria-label="Switch the sorting direction" title="Switch the sorting direction"><svg class="site-chevron" data-direction="down" aria-hidden="true" focusable="false"><use href="#site-chevron-right"/></svg></button>
             </div>
           </div>
         </div>
@@ -270,7 +270,7 @@
             <form id="goal-search" class="goal-search" role="search" aria-label="Search goals">
               <input name="q" type="search" maxlength="200" aria-label="Search questions, directions and papers" placeholder="Search questions, directions and papers">
             </form>
-            <a class="button primary" href="#submit">propose a ticket</a>
+            <a class="button primary" href="#submit">propose a goal</a>
           </div>
           <div class="goal-status-line">
             <p id="goal-count" role="status"></p>
@@ -284,7 +284,7 @@
           </section>
           <section class="goal-side side-agent">
             <h2>Run a writer</h2>
-            <p>Put your Claude or ChatGPT subscription, or a model on your own computer, to work. A writer picks a goal, a paper or a direction, makes a change, checks it and sends it for review, again and again until you stop it.</p>
+            <p>Put your Claude or ChatGPT subscription, or a model on your own computer, to work. A writer picks a question, a paper or a direction, makes a change, checks it and sends it for review, again and again until you stop it.</p>
             <label class="side-writer-choice"><span>Run it with</span> <select id="side-writer-choice" aria-label="What runs the writer"><option value="claude">Claude subscription</option><option value="codex">ChatGPT subscription</option><option value="ollama">Local model (Ollama)</option><option value="opencode">Local model (opencode)</option><option value="api">Anthropic API key</option></select></label>
             <a class="button primary side-writer-go" id="side-writer-go" href="#home" data-anchor="run-writer-title" data-writer-tab="claude">Show me how</a>
           </section>
@@ -292,8 +292,8 @@
       </div>
     </section>
 
-    <!-- One page for a goal, a direction or a paper (#goal/…, #direction/…, #paper/…). Its ids keep
-         the goal- prefix they started with; showEntry() fills in what each kind has. -->
+    <!-- One page for a goal: a question, a direction or a paper (#question/…, #direction/…, #paper/…).
+         Its ids have the goal- prefix; showEntry() fills in what each kind has. -->
     <section data-view="entry" hidden aria-labelledby="goal-title">
       <p class="goal-back"><a class="text-button" id="entry-back" href="#goals">← All goals</a></p>
       <header class="goal-head">
@@ -304,7 +304,7 @@
           <div class="goal-tags" id="goal-tags"></div>
         </div>
         <div class="goal-actions">
-          <button type="button" class="button primary" id="goal-work" aria-expanded="false" aria-controls="goal-work-box">Work on this goal</button>
+          <button type="button" class="button primary" id="goal-work" aria-expanded="false" aria-controls="goal-work-box">Work on this question</button>
           <a class="button button--secondary" id="entry-abs" target="_blank" rel="noopener" hidden>arXiv ↗</a>
           <a class="button button--secondary" id="entry-pdf" target="_blank" rel="noopener" hidden>PDF ↗</a>
           <a class="button button--secondary" id="goal-history" target="_blank" rel="noopener">History ↗</a>
@@ -490,7 +490,7 @@
         </details>
       </section>
 
-      <h2 class="section-title">My tickets</h2>
+      <h2 class="section-title">My goals</h2>
       <ul class="item-list" id="mine-list"></ul>
       <h2 class="section-title">My upvotes</h2>
       <ul class="item-list" id="mine-votes"></ul>
@@ -526,9 +526,9 @@
               <ol class="guide-steps">
                 <li><p><strong>Submit</strong> a question (a physics result to establish), a direction (general guidance) or a paper (by its arXiv ID), after signing in with GitHub.</p></li>
                 <li><p>A <strong>maintainer</strong> approves or rejects it.</p></li>
-                <li><p>An approved question becomes <code>Goals/&lt;id&gt;/Goal.md</code>, an approved direction becomes <code>Directions/&lt;id&gt;.md</code>, and an approved paper becomes <code>Papers/&lt;arXiv id&gt;/</code>, in the PhyslibFrontier repository on the Core server.</p></li>
+                <li><p>An approved question becomes <code>Questions/&lt;id&gt;/Question.md</code>, an approved direction becomes <code>Directions/&lt;id&gt;.md</code>, and an approved paper becomes <code>Papers/&lt;arXiv id&gt;/</code>, in the PhyslibFrontier repository on the Core server.</p></li>
                 <li><p>For a paper, writers link its results to declarations in the library, in <code>Papers/&lt;arXiv id&gt;/links.jsonl</code> (the <a href="https://github.com/mathlib-initiative/literature-links" target="_blank" rel="noopener">Literature Links</a> format). Its page here shows each result next to the Lean that states it.</p></li>
-                <li><p><strong>Writer agents</strong> read the goals and directions from the repository and add their evidence to <code>Goals/&lt;id&gt;/Evidence/</code>: <code>Basic.md</code> for physicists, <code>Challenge.lean</code> stating the question in Lean, and <code>Solution.lean</code> proving it. <strong>Reviewer servers</strong> check the evidence against the goal.</p></li>
+                <li><p><strong>Writer agents</strong> read the questions and directions from the repository and add their evidence to <code>Questions/&lt;id&gt;/Evidence/</code>: <code>Basic.md</code> for physicists, <code>Challenge.lean</code> stating the question in Lean, and <code>Solution.lean</code> proving it. <strong>Reviewer servers</strong> check the evidence against the question.</p></li>
               </ol>
               <p>The agents only ever read the repository, so what you see here is exactly what they work from. Upvotes decide what is worked on more often; comments are for people.</p>
               <p>The repository lives on the <a data-link="core" href="https://frontier.physlib.io/" target="_blank" rel="noopener">Core server</a>, where every change and its review can be followed. A read-only copy is kept on <a data-link="mirror" href="https://github.com/physlib-community/PhyslibFrontier_mirror" target="_blank" rel="noopener">GitHub</a>, updated after every merge.</p>
@@ -540,14 +540,14 @@
               <h3 class="label-mono about-subheading" id="about-submit">Submit</h3>
               <p>Suggest a physics question, a general direction or a paper to work on.</p>
               <ul>
-                <li>A question is a physics result to establish, which becomes a goal.</li>
+                <li>A question is a physics result to establish, with evidence in Lean.</li>
                 <li>A direction is general guidance for all the work.</li>
                 <li>A paper is an arXiv paper whose results should be linked to the library.</li>
               </ul>
               <p>Everything you submit should be human written; do not use an AI. Think of it as the “prompt” you would give to the AI: this is the input we will run the AI on.</p>
-              <p><a class="button button--blue-dark" href="#submit">propose a ticket</a></p>
+              <p><a class="button button--blue-dark" href="#submit">propose a goal</a></p>
               <h3 class="label-mono about-subheading" id="about-writer">Run a writer</h3>
-              <p>Run a writer on your computer. It picks a goal, a paper or a direction, makes a change, checks it and sends it for review, again and again until you stop it. It keeps itself up to date.</p>
+              <p>Run a writer on your computer. It picks a question, a paper or a direction, makes a change, checks it and sends it for review, again and again until you stop it. It keeps itself up to date.</p>
               <ol class="run-writer-steps">
                 <li><code>uv tool install git+https://github.com/physlib-community/PhyslibFrontier-meta#subdirectory=Writer</code><button class="text-button copy" type="button" data-copy>Copy</button></li>
                 <li><code>physlib-frontier work --loop</code><button class="text-button copy" type="button" data-copy>Copy</button></li>
@@ -737,16 +737,16 @@
 
   <dialog id="submit-dialog" aria-labelledby="submit-title">
     <div class="dialog-heading">
-      <h2 id="submit-title">propose a ticket</h2>
-      <button type="button" class="text-button" data-close-submit aria-label="Close ticket draft">✕</button>
+      <h2 id="submit-title">propose a goal</h2>
+      <button type="button" class="text-button" data-close-submit aria-label="Close goal draft">✕</button>
     </div>
     <form id="submit-form">
-      <label data-for-kind="question direction">Ticket title <input name="title" maxlength="150" required autofocus></label>
+      <label data-for-kind="question direction">Title <input name="title" maxlength="150" required autofocus></label>
       <label data-for-kind="paper" hidden>arXiv ID or link <input name="arxiv" maxlength="100" placeholder="2101.01234 or https://arxiv.org/abs/2101.01234" disabled required></label>
       <fieldset class="proposal-facet">
         <legend>Goal type</legend>
         <div class="site-filter-bar"><div class="site-filter-row">
-          <label class="proposal-chip" data-help="A question is a physics result to establish, which becomes a goal."><input type="radio" name="kind" value="question" checked><span class="filter-chip">questions</span></label>
+          <label class="proposal-chip" data-help="A question is a physics result to establish, with evidence in Lean."><input type="radio" name="kind" value="question" checked><span class="filter-chip">questions</span></label>
           <label class="proposal-chip" data-help="A direction is general guidance for all the work."><input type="radio" name="kind" value="direction"><span class="filter-chip">directions</span></label>
           <label class="proposal-chip" data-help="A paper is an arXiv paper whose results should be linked to the library."><input type="radio" name="kind" value="paper"><span class="filter-chip">papers</span></label>
         </div></div>
@@ -761,7 +761,7 @@
       <p class="proposal-help">Everything you submit here should be human written; do not use an AI. A maintainer reads every submission before it is added.</p>
       <label data-reference>Reference link <span class="optional-note">optional</span> <input name="reference" type="url" maxlength="500" pattern="https://.*" placeholder="https://… a paper, a library or a page to start from"></label>
       <div class="proposal-actions">
-        <p class="sign-in-note" id="submit-sign-in" hidden><button type="button" class="text-button" data-sign-in>Sign in with GitHub</button> to propose a ticket.</p>
+        <p class="sign-in-note" id="submit-sign-in" hidden><button type="button" class="text-button" data-sign-in>Sign in with GitHub</button> to propose a goal.</p>
         <p class="sign-in-note" id="submit-closed" hidden></p>
         <button class="button button--blue-dark" type="submit">Post proposal</button>
       </div>
@@ -773,7 +773,7 @@
       <h2 id="access-heading">Sign in with GitHub</h2>
       <button type="button" class="text-button" data-close-access aria-label="Close sign-in">✕</button>
     </div>
-    <p id="access-description">Use your GitHub account to propose a ticket, vote or comment. Reading is open to everyone.</p>
+    <p id="access-description">Use your GitHub account to propose a goal, vote or comment. Reading is open to everyone.</p>
     <a class="button primary" id="github-sign-in" href="/auth/github/start">Continue to GitHub</a>
   </dialog>
   <template id="goal-row-template">

@@ -2,7 +2,7 @@
 
 Signed-in people submit a question, a direction or a paper (by its arXiv
 ID). It waits in a holding area until a maintainer approves or rejects it.
-Approving it opens a change on the Core server that adds Goals/<id>/Goal.md,
+Approving it opens a change on the Core server that adds Questions/<id>/Question.md,
 Directions/<id>.md or Papers/<arXiv id>/_defaults.json; once the reviewers
 merge it, the Arena lists it, and the writer and reviewer agents read it
 from the repository. The agents never talk to the Arena. A paper's page
@@ -57,7 +57,7 @@ LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
 
 
 def item_file(kind: str, item_id: str) -> str:
-    return f"Goals/{item_id}/Goal.md" if kind == "question" else f"Directions/{item_id}.md"
+    return f"Questions/{item_id}/Question.md" if kind == "question" else f"Directions/{item_id}.md"
 
 
 def item_content(submission, maintainer: str) -> str:
@@ -73,7 +73,7 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
                  reviewer_dir: Path | None = None, data_dir: Path = ROOT / "backend" / ".local",
                  reviewer_keys: ReviewerKeys | None = None, behaviour_dir: Path | None = None):
     signing_in = auth is not None or dev_login is not None
-    # Third-party libraries kept in the repository (KaTeX, for the maths in goals and papers),
+    # Third-party libraries kept in the repository (KaTeX, for the maths in questions and papers),
     # served from the Arena itself so the page loads no scripts from elsewhere.
     static_files = dict(STATIC_FILES)
     for file in sorted((frontend / "vendor").rglob("*")):
@@ -198,8 +198,8 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
                     "core_url": core.public_url,
                     "mirror_url": mirror_url,
                 })
-            if path == "/api/goals":
-                return self.json(HTTPStatus.OK, {"goals": [g.public() for g in core.goals()], "error": core.error})
+            if path == "/api/questions":
+                return self.json(HTTPStatus.OK, {"questions": [q.public() for q in core.questions()], "error": core.error})
             if path == "/api/directions":
                 return self.json(HTTPStatus.OK, {"directions": [d.public() for d in core.directions()],
                                                  "error": core.error})
@@ -229,14 +229,14 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
                 return self.json(HTTPStatus.OK, {**direction.public(),
                                                  "scratchpad": core.direction_scratchpad(direction.id),
                                                  "history_url": core.history_url(f"Directions/{direction.id}.md")})
-            match = re.fullmatch(r"/api/goals/([a-z0-9-]{1,64})", path)
+            match = re.fullmatch(r"/api/questions/([a-z0-9-]{1,64})", path)
             if match:
-                goal = next((g for g in core.goals() if g.id == match[1]), None)
-                if goal is None:
-                    return self.json(HTTPStatus.NOT_FOUND, {"error": "No such goal."})
-                return self.json(HTTPStatus.OK, {**goal.public(), "files": core.goal_evidence(goal.id),
-                                                 "scratchpad": core.goal_scratchpad(goal.id),
-                                                 "history_url": core.history_url(f"Goals/{goal.id}")})
+                question = next((q for q in core.questions() if q.id == match[1]), None)
+                if question is None:
+                    return self.json(HTTPStatus.NOT_FOUND, {"error": "No such question."})
+                return self.json(HTTPStatus.OK, {**question.public(), "files": core.question_evidence(question.id),
+                                                 "scratchpad": core.question_scratchpad(question.id),
+                                                 "history_url": core.history_url(f"Questions/{question.id}")})
             if path == "/api/votes":
                 return self.json(HTTPStatus.OK, {"votes": votes.scores(), "comments": votes.comment_counts(),
                                                  "folders": votes.folders(),
@@ -349,7 +349,7 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
 
         def votable(self) -> set[str]:
             """Everything that can be upvoted: what PhyslibFrontier holds now."""
-            return ({f"goal/{goal.id}" for goal in core.goals()}
+            return ({f"question/{question.id}" for question in core.questions()}
                     | {f"direction/{direction.id}" for direction in core.directions()}
                     | {f"paper/{paper['id']}" for paper in core.papers()})
 
@@ -379,7 +379,7 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
                 item_id, n = f"{base}-{n}", n + 1
             if not ITEM_ID.fullmatch(item_id):
                 raise ValueError("This title can't be turned into a file name.")
-            kind = "goal" if submission.kind == "question" else "direction"
+            kind = submission.kind   # "question" or "direction"
             footer = (f"Proposed by @{submission.author} on PhyslibArena and approved by @{maintainer}.\n\n"
                       f"Task: add-{kind}\n{kind.capitalize()}: {item_id}\n"
                       f"Arena-Submission: {submission.id}\nApproved-by: {maintainer}")
@@ -388,15 +388,15 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
             return submissions.decide(submission.id, maintainer, "approved", note, item_id, change_url)
 
         def moderate(self, maintainer: str, payload: dict) -> str:
-            """A maintainer edits, moves or removes a goal, direction or paper: open the change that does it.
+            """A maintainer edits, moves or removes a question, direction or paper: open the change that does it.
 
             Like an approval, it takes effect when the reviewers merge the change. The tasks
-            (edit-goal, goal-to-direction, remove-paper, ...) are in Writer/tasks.toml, and the
+            (edit-question, question-to-direction, remove-paper, ...) are in Writer/tasks.toml, and the
             reviewers accept them only from the Arena's account, with the maintainer named.
             """
             action, kind, item_id = payload.get("action"), payload.get("kind"), payload.get("id")
-            if kind not in ("goal", "direction", "paper"):
-                raise ValueError("Choose a goal, a direction or a paper.")
+            if kind not in ("question", "direction", "paper"):
+                raise ValueError("Choose a question, a direction or a paper.")
             if not isinstance(item_id, str) or not (PAPER_ID if kind == "paper" else ITEM_ID).fullmatch(item_id):
                 raise KeyError(item_id)
             # One line, so nothing in it can look like the commit's Task: or Approved-by: lines.
@@ -412,12 +412,12 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
                 task, names = "remove-paper", f"Paper: {item_id}"
                 subject, done = f"Remove paper arXiv:{paper.get('arxiv', item_id)}: {paper.get('title', '')}", "Removed"
             else:
-                item = {i.id: i for i in (core.goals() if kind == "goal" else core.directions())}.get(item_id)
+                item = {i.id: i for i in (core.questions() if kind == "question" else core.directions())}.get(item_id)
                 if item is None:
                     raise KeyError(item_id)
-                other = "direction" if kind == "goal" else "goal"
-                path = f"Goals/{item_id}/Goal.md" if kind == "goal" else f"Directions/{item_id}.md"
-                every = (core.files_under(f"Goals/{item_id}") if kind == "goal"
+                other = "direction" if kind == "question" else "question"
+                path = item_file(kind, item_id)
+                every = (core.files_under(f"Questions/{item_id}") if kind == "question"
                          else [path, *core.files_under(f"Directions/{item_id}")])   # with its Scratchpad.md
                 names = f"{kind.capitalize()}: {item_id}"
                 if action == "edit":
@@ -429,11 +429,11 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
                     files, task = {path: text}, f"edit-{kind}"
                     subject, done = f"Edit {kind}: {title_of(text, item_id)}", "Edited"
                 elif action == "move":
-                    new_path = f"Directions/{item_id}.md" if kind == "goal" else f"Goals/{item_id}/Goal.md"
-                    if (core.checkout / new_path).exists() or (kind == "direction" and (core.checkout / "Goals" / item_id).exists()):
+                    new_path = item_file(other, item_id)
+                    if (core.checkout / new_path).exists() or (kind == "direction" and (core.checkout / "Questions" / item_id).exists()):
                         raise ValueError(f"There is already a {other} with the id {item_id}.")
                     files = {new_path: item.text, **{old: None for old in every}}
-                    task, names = f"{kind}-to-{other}", f"Goal: {item_id}\nDirection: {item_id}"
+                    task, names = f"{kind}-to-{other}", f"Question: {item_id}\nDirection: {item_id}"
                     subject, done = f"Make {kind} a {other}: {item.title}", f"Made a {other}"
                 elif action == "delete":
                     files, task = {old: None for old in every}, f"remove-{kind}"
@@ -478,7 +478,7 @@ def main():
                              "(default: Behaviour next to --reviewer-dir).")
     parser.add_argument("--data-dir", type=Path, default=ROOT / "backend" / ".local")
     parser.add_argument("--public-origin", help="The Arena's public address, e.g. https://arena.physlib.io")
-    parser.add_argument("--public-read-only", action="store_true", help="Show goals, directions and papers; no sign-in.")
+    parser.add_argument("--public-read-only", action="store_true", help="Show questions, directions and papers; no sign-in.")
     parser.add_argument("--github-client-id-file", type=Path)
     parser.add_argument("--github-client-secret-file", type=Path)
     parser.add_argument("--dev-login", help="Local trial only: act as this GitHub user, without signing in.")

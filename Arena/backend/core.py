@@ -3,14 +3,16 @@
 Reading: the Arena keeps a shallow clone of the project's main branch and
 shows what is merged there, which is exactly what the agents see:
 
-    Goals/<id>/Goal.md                  an approved question
-    Goals/<id>/Evidence/Basic.md        the writers' evidence, for physicists
-    Goals/<id>/Evidence/Challenge.lean  the question stated in Lean
-    Goals/<id>/Evidence/Solution.lean   its proof
-    Goals/<id>/Scratchpad.md            the writers' notes for each other
-    Directions/<id>.md                  an approved, general direction
-    Papers/<arXiv id>/                  a paper, and links from its results to
-                                        the library (see papers.py)
+    Questions/<id>/Question.md              an approved question
+    Questions/<id>/Evidence/Basic.md        the writers' evidence, for physicists
+    Questions/<id>/Evidence/Challenge.lean  the question stated in Lean
+    Questions/<id>/Evidence/Solution.lean   its proof
+    Questions/<id>/Scratchpad.md            the writers' notes for each other
+    Directions/<id>.md                      an approved, general direction
+    Papers/<arXiv id>/                      a paper, and links from its results to
+                                            the library (see papers.py)
+
+Questions, directions and papers together are the goals.
 
 The clone is anonymous: code on the Core is public.
 
@@ -144,16 +146,16 @@ class Core:
         return (f"{self.public_url}plugins/gitiles/{urllib.parse.quote(self.project)}/+log/"
                 f"refs/heads/{self.branch}/{path}")
 
-    def goals(self) -> list[Item]:
+    def questions(self) -> list[Item]:
         self.refresh()
         items = []
-        folder = self.checkout / "Goals"
+        folder = self.checkout / "Questions"
         for path in sorted(folder.iterdir()) if folder.is_dir() and not folder.is_symlink() else []:
-            text = _read(path / "Goal.md")
+            text = _read(path / "Question.md")
             if not ITEM_ID.fullmatch(path.name) or text is None:
                 continue
             evidence = {name: (path / "Evidence" / name).is_file() for name in EVIDENCE_FILES}
-            items.append(Item(path.name, title_of(text, path.name), text, self._file_url(f"Goals/{path.name}"),
+            items.append(Item(path.name, title_of(text, path.name), text, self._file_url(f"Questions/{path.name}"),
                               evidence))
         return items
 
@@ -168,12 +170,12 @@ class Core:
             items.append(Item(path.stem, title_of(text, path.stem), text, self._file_url(f"Directions/{path.name}")))
         return items
 
-    def goal_evidence(self, goal_id: str) -> dict[str, str]:
-        """The evidence files of one goal, for its page."""
-        if not ITEM_ID.fullmatch(goal_id):
-            raise KeyError(goal_id)
+    def question_evidence(self, question_id: str) -> dict[str, str]:
+        """The evidence files of one question, for its page."""
+        if not ITEM_ID.fullmatch(question_id):
+            raise KeyError(question_id)
         self.refresh()
-        folder = self.checkout / "Goals" / goal_id / "Evidence"
+        folder = self.checkout / "Questions" / question_id / "Evidence"
         return {name: text for name in EVIDENCE_FILES if (text := _read(folder / name)) is not None}
 
     def direction_scratchpad(self, direction_id: str) -> str | None:
@@ -183,12 +185,12 @@ class Core:
         self.refresh()
         return _read(self.checkout / "Directions" / direction_id / "Scratchpad.md")
 
-    def goal_scratchpad(self, goal_id: str) -> str | None:
-        """The writers' notes for each other about one goal, if there are any."""
-        if not ITEM_ID.fullmatch(goal_id):
-            raise KeyError(goal_id)
+    def question_scratchpad(self, question_id: str) -> str | None:
+        """The writers' notes for each other about one question, if there are any."""
+        if not ITEM_ID.fullmatch(question_id):
+            raise KeyError(question_id)
         self.refresh()
-        return _read(self.checkout / "Goals" / goal_id / "Scratchpad.md")
+        return _read(self.checkout / "Questions" / question_id / "Scratchpad.md")
 
     def _paper_folders(self) -> list[Path]:
         folder = self.checkout / "Papers"
@@ -232,7 +234,7 @@ class Core:
         return (self.checkout / "Papers" / paper_files.folder_name(arxiv)).is_dir()
 
     def taken_ids(self) -> set[str]:
-        return {item.id for item in self.goals()} | {item.id for item in self.directions()}
+        return {item.id for item in self.questions()} | {item.id for item in self.directions()}
 
     # ------------------------------------------------------------ writing
 

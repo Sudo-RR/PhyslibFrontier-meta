@@ -163,7 +163,7 @@ def render_observatory(state):
     if not state.get("revision"):
         return '<h2 id="science">Scientific progress</h2><p class="sub">Merged source statistics unavailable.</p>' + heading
     note = ("Merged source only; declaration counts are approximate lexical counts. "
-            "Goal evidence is excluded from reusable library counts.")
+            "Question evidence is excluded from reusable library counts.")
     if state.get("error"):
         note += " Last refresh failed; showing previously collected data."
     checked = html.escape(state["checked"])
@@ -192,26 +192,26 @@ def render_observatory(state):
     science = state["science"]
     body = ''
     body += '<h2 id="science">Scientific progress</h2><div class="metrics">' + "".join(card(label, science[key]) for key, label in (
-        ("goals", "Merged goals"), ("solution_evidence", "Goals with solution"),
+        ("questions", "Merged questions"), ("solution_evidence", "Questions with solution"),
         ("partial_evidence", "Open: partial evidence"), ("no_evidence", "Open: no evidence"),
         ("directions", "Directions"), ("papers", "Paper folders"), ("annotation_records", "Literature annotation records"))) + '</div>'
-    body += ('<p class="sub">A goal is open until Solution.lean exists, as in the Writer. '
+    body += ('<p class="sub">A question is open until Solution.lean exists, as in the Writer. '
              'File presence is not an independent proof check. Annotation records are not counts of formalised paper results.</p>')
     body += '<p class="sub">All three evidence files: ' + str(science.get("complete_evidence", 0)) + '.</p>'
     if state.get("literature_relations"):
         body += '<details><summary>Literature annotations by relation</summary>' + table(("Relation", "Records"), state["literature_relations"].items()) + '</details>'
     if science["invalid_annotation_records_or_files"]:
         body += '<p class="sub">Some literature records could not be parsed; annotation counts may be incomplete.</p>'
-    if state.get("goal_transitions"):
+    if state.get("question_transitions"):
         from metrics import distribution
-        transitions = state["goal_transitions"]
+        transitions = state["question_transitions"]
         times = distribution(transitions["observed_completion_seconds"])
-        body += '<h2>Observed goal evidence transitions</h2><div class="metrics">' + card(
+        body += '<h2>Observed question evidence transitions</h2><div class="metrics">' + card(
             "Time to solution file", duration(times["p50"]), f"p90 {duration(times['p90'])}; n={times['n']}") + card(
             "Transitions without creation date", transitions["completion_events_missing_creation"]) + '</div>'
-        body += '<p class="sub">Elapsed commit time from observed goal creation to Solution.lean; excludes left-censored goals. A restored evidence set can count again. Not a proof certificate.</p>'
+        body += '<p class="sub">Elapsed commit time from observed question creation to Solution.lean; excludes left-censored questions. A restored evidence set can count again. Not a proof certificate.</p>'
         body += table(("Commit time (UTC)", "New solution files"), [(v["committed_at"], v["new_solution_evidence"]) for v in transitions["events"]])
-    body += '<h2>Historical goal inventory</h2>' + table(("Commit date (UTC)", "Goals", "With solution", "Partial", "None", "Papers"), [
-        (r["committed_at"][:10], r["goals"], r["solution_evidence"], r["partial_evidence"], r["no_evidence"], r["papers"])
+    body += '<h2>Historical question inventory</h2>' + table(("Commit date (UTC)", "Questions", "With solution", "Partial", "None", "Papers"), [
+        (r["committed_at"][:10], r["questions"], r["solution_evidence"], r["partial_evidence"], r["no_evidence"], r["papers"])
         for r in state["history"]])
     return body + library_body

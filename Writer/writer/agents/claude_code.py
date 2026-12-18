@@ -87,7 +87,7 @@ def run(cfg: dict, system: str, note: str, ctx, tools: list,
         os.chmod(folder / "mcp.json", 0o600)
         kickoff = "Start on the task."
         allowed = [f"mcp__{SERVER_NAME}"]
-        # Web pages, for the references a goal, direction or paper gives.
+        # Web pages, for the references a question, direction or paper gives.
         builtin = ["WebFetch"]
         allowed.append("WebFetch")
         if document:

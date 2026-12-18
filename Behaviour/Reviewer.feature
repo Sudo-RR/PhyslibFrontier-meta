@@ -22,18 +22,23 @@ Feature: What the reviewer does
       Then it fails, saying that task isn't in Writer/tasks.toml
 
     Scenario: A change for a question touching another question's files fails
-      Given a change for the question "q1" that changes "Goals/q2/Evidence/Basic.md"
+      Given a change for the question "q1" that changes "Questions/q2/Evidence/Basic.md"
       When the reviewer checks what it touches
-      Then it fails, listing "Goals/q2/Evidence/Basic.md"
+      Then it fails, listing "Questions/q2/Evidence/Basic.md"
 
     Scenario: A change for a question touching its own evidence and the library passes
-      Given a change for the question "q1" that changes "Goals/q1/Evidence/Solution.lean"
+      Given a change for the question "q1" that changes "Questions/q1/Evidence/Solution.lean"
       And it also changes "PhyslibFrontier/QFT/Basic.lean"
       When the reviewer checks what it touches
       Then nothing is wrong
 
+    Scenario: A change still using the old names for questions fails
+      Given a change for the question "q1" made with the old names
+      When the reviewer checks what it touches
+      Then it fails, saying the writer must be updated to the new names
+
     Scenario: A clean-up may touch one question's evidence at a time
-      Given a clean-up change that changes "Goals/q1/Evidence/Basic.md" and "Goals/q2/Evidence/Basic.md"
+      Given a clean-up change that changes "Questions/q1/Evidence/Basic.md" and "Questions/q2/Evidence/Basic.md"
       When the reviewer checks which question's evidence it cleans up
       Then it fails, saying one question at a time
 

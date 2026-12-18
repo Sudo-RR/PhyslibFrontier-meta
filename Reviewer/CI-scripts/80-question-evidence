@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Compile the changed Lean files of a goal's folder, and check the axioms every changed file uses.
+"""Compile the changed Lean files of a question's folder, and check the axioms every changed file uses.
 
 The build only compiles the library, `PhyslibFrontier/`. The files under
-`Goals/<goal>/Evidence/` state and prove what a goal asked for, so they are
+`Questions/<question>/Evidence/` state and prove what a question asked, so they are
 the ones a person relies on, and nothing else compiles them. For every changed
 Lean file this script lists the axioms each of its declarations depends on and
 fails on anything but Lean's three standard ones. That catches `sorryAx`, a
@@ -11,12 +11,12 @@ declared `axiom`, and `Lean.ofReduceBool` from `native_decide`.
 - The changed library files are checked together, in one Lean process
   (lib/axioms.lean), from the build: the whole library is read once, every
   declaration of it is checked again by the kernel (the build, and compiling a
-  goal's files, ran the change's code, which could have written to the build's
+  question's files, ran the change's code, which could have written to the build's
   output), and then the axioms are read. This runs whenever any Lean file
-  changed, goal files included, and after them, since a goal file's axioms are
+  changed, question files included, and after them, since a question file's axioms are
   read through the library. The packages come read-only from the downloaded
   dependencies.
-- Each changed Lean file under `Goals/` is compiled, on top of that library,
+- Each changed Lean file under `Questions/` is compiled, on top of that library,
   and fails on an error or on any output at all, so a `sorry` or a leftover
   `#check` fails here as it does in the build. It is checked as a temporary
   copy with one command added at its end, which lists its axioms and prints a
@@ -64,10 +64,10 @@ def check(path: str) -> list[tuple[str, int, str]]:
     if axioms:
         return [(path, 1, f"`{line}`. Only propext, Classical.choice and Quot.sound are allowed.")
                 for line in dict.fromkeys(axioms)]
-    # A library file's own errors and warnings are the build's to report; a goal file has only this script.
-    if path.startswith("Goals/") and (done.returncode or output):
+    # A library file's own errors and warnings are the build's to report; a question file has only this script.
+    if path.startswith("Questions/") and (done.returncode or output):
         return [(path, 1, "does not compile cleanly:\n" + "\n".join("      " + line for line in output.splitlines()[:40]))]
-    if done.returncode and not path.startswith("Goals/"):
+    if done.returncode and not path.startswith("Questions/"):
         return [(path, 1, "could not be checked for axioms because it does not compile.")]
     if not finished:
         return [(path, 1, "stopped the axiom check from running (for example with `#exit`, or by redefining "
@@ -97,12 +97,12 @@ def check_library(paths: list[str]) -> list[tuple[str, int, str]]:
 
 if __name__ == "__main__":
     changed = changed_lean_files()
-    library = [path for path in changed if not path.startswith("Goals/")]
-    problems = [problem for path in changed if path.startswith("Goals/") for problem in check(path)]
-    # The library last, whenever any Lean file changed: compiling a goal's file runs its code too, and a goal
-    # file's axioms are read through the library's compiled files, so the kernel checks those as they are
+    library = [path for path in changed if not path.startswith("Questions/")]
+    problems = [problem for path in changed if path.startswith("Questions/") for problem in check(path)]
+    # The library last, whenever any Lean file changed: compiling a question's file runs its code too, and a
+    # question file's axioms are read through the library's compiled files, so the kernel checks those as they are
     # after everything has run. Then no check here rests on the security check having caught such code.
     problems += check_library(library) if changed else []
-    sys.exit(finish("Goal evidence and axioms", problems,
-                    "A goal's Lean files must compile with no error, warning or other output, and no changed file "
+    sys.exit(finish("Question evidence and axioms", problems,
+                    "A question's Lean files must compile with no error, warning or other output, and no changed file "
                     "may rest on an axiom beyond Lean's three standard ones."))

@@ -11,7 +11,7 @@ The handbooks are listed in reviewer.toml, as [[code_review.handbook]]:
                   the pages named in `physlib_exclude`; a page in `folder`
                   with the same file name as a Physlib page replaces it
     works_on      if set, the handbook is used only for changes whose task
-                  has this `works_on` in Writer/tasks.toml ("goal",
+                  has this `works_on` in Writer/tasks.toml ("question",
                   "direction" or "paper"); if not, for every change
 
 Physlib's handbook is a shallow, sparse clone of `handbook_repo`, refreshed

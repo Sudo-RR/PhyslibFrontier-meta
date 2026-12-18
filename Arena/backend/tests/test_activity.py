@@ -1,4 +1,4 @@
-"""The Activity log (backend/activity.py): who contributed the key a review used.
+"""The Activity log (backend/activity.py): who contributed the key a review used, and what a change is for.
 
 Run from the repository root: python3 -m unittest discover -s Arena/backend/tests
 """
@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from activity import events_of  # noqa: E402
+from activity import events_of, shape  # noqa: E402
 
 
 def review(text: str) -> dict:
@@ -32,6 +32,24 @@ class KeyCreditTest(unittest.TestCase):
         # Anyone can post a message with the reviewer's tag, but only the reviewer servers can vote.
         text = "Patch Set 2:\n\nAI reviewer: claude-opus-5-5 (Anthropic), on a key from @mallory"
         self.assertNotIn("mallory", events_of(review(text))[0]["text"])
+
+
+def change(message: str) -> dict:
+    return {"_number": 7, "subject": "s", "status": "NEW", "created": "2026-12-17 10:00:00.000000000",
+            "updated": "2026-12-17 10:00:00.000000000", "current_revision": "r", "messages": [],
+            "revisions": {"r": {"_number": 1, "commit": {"message": message, "author": {"name": "w"}}}}}
+
+
+class WhatAChangeIsForTest(unittest.TestCase):
+    def test_a_change_for_a_question(self):
+        shown = shape(change("Prove it\n\nTask: question\nQuestion: q1\n"), "https://core/", "p")
+        self.assertEqual((shown["task"], shown["question"], shown["kind"]), ("question", "q1", "Question"))
+
+    def test_an_older_change_from_when_questions_were_called_goals(self):
+        shown = shape(change("Prove it\n\nTask: goal\nGoal: q1\n"), "https://core/", "p")
+        self.assertEqual((shown["task"], shown["question"], shown["kind"]), ("question", "q1", "Question"))
+        shown = shape(change("Add\n\nTask: add-goal\nGoal: q1\n"), "https://core/", "p")
+        self.assertEqual(shown["kind"], "New question")
 
 
 if __name__ == "__main__":

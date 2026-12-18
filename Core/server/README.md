@@ -48,7 +48,7 @@ What the Core does once it's running is described in [`Core/README.md`](../READM
    ```
 6. **Create the accounts programs use.** Each command prints the account's HTTP password once; give it to whoever runs that program, privately:
    ```sh
-   ./Core/server/setup --create-account physlib-arena          # the Arena, to add approved goals, directions and papers
+   ./Core/server/setup --create-account physlib-arena          # the Arena, to add approved questions, directions and papers
    ./Core/server/setup --create-reviewer-account reviewer-1    # a reviewer server; added to Certified Reviewers
    ```
    Running a command again for the same account gives it a new password, and the old one stops working.

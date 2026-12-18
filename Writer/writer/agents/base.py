@@ -194,7 +194,7 @@ def fetch_text(url: str) -> str:
 def fetch_tool() -> ToolSpec:
     return ToolSpec(
         "fetch_url",
-        "Read a web page, or a PDF, as text: the references a goal, direction or paper gives, and the "
+        "Read a web page, or a PDF, as text: the references a question, direction or paper gives, and the "
         "Lean, Mathlib and Physlib documentation. Only public addresses on the internet.",
         {"type": "object", "properties": {"url": {"type": "string", "description": "The http or https address."}},
          "required": ["url"], "additionalProperties": False},

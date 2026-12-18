@@ -42,7 +42,7 @@ The Arena's own code is in [`../backend`](../backend) and [`../public`](../publi
    It prints an HTTP password once. You'll put it in the settings file next.
 3. **Fill in `Arena/server/.env`.** Every setting is explained in the file:
    - `ARENA_URL`: the Arena's address. `CORE_URL`: the Core's address.
-   - `ARENA_MODE`: `read-only` (anyone can browse the goals, directions and papers, nobody can submit) or `sign-in` (people sign in with GitHub to submit). For `sign-in`, also set the OAuth app's ID and secret.
+   - `ARENA_MODE`: `read-only` (anyone can browse the questions, directions and papers, nobody can submit) or `sign-in` (people sign in with GitHub to submit). For `sign-in`, also set the OAuth app's ID and secret.
    - `ARENA_MAINTAINERS`: the GitHub logins who approve or reject submissions.
    - `ARENA_GERRIT_HTTP_PASSWORD`: the password from step 2.
 
@@ -98,4 +98,4 @@ Anyone in the `docker` group can read every volume, so they effectively have roo
 
 ## Back up
 
-All of the Arena's own data is in the `physlib-arena_arena-data` volume: the holding area (submissions and decisions) and sign-in sessions. Back it up off the machine, and keep any copy private. Approved goals, directions and papers are in the repository on the Core, not here.
+All of the Arena's own data is in the `physlib-arena_arena-data` volume: the holding area (submissions and decisions) and sign-in sessions. Back it up off the machine, and keep any copy private. Approved questions, directions and papers are in the repository on the Core, not here.

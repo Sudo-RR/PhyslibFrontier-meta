@@ -7,7 +7,7 @@ The code review scores a change out of 5 against the review handbooks, **one pag
 | Handbook | Used for | Pages |
 | --- | --- | --- |
 | **Code** | every change that gets a code review | [Physlib's contribution handbook](https://github.com/leanprover-community/physlib/tree/master/docs/ContributionHandbook), minus the pages in `physlib_exclude` in [`reviewer.toml`](../reviewer.toml), plus the pages in [`Code-Handbook/`](Code-Handbook) |
-| **Evidence** | the `goal` task | [`Evidence-Handbook/Evidence.md`](Evidence-Handbook/Evidence.md): `Challenge.lean` states what the goal asks, `Solution.lean` proves it, `Basic.md` claims only what is shown |
+| **Evidence** | the `question` task | [`Evidence-Handbook/Evidence.md`](Evidence-Handbook/Evidence.md): `Challenge.lean` states what the question asks, `Solution.lean` proves it, `Basic.md` claims only what is shown |
 | **Direction** | the `direction` task | [`Direction-Handbook/Direction.md`](Direction-Handbook/Direction.md): the change does what the direction asks, consistently, without changing what any result means |
 | **Paper** | the `paper` task | [`Paper-Handbook/Paper.md`](Paper-Handbook/Paper.md): each link names its result and claims only the relation the statements support |
 
