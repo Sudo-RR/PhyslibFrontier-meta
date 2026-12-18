@@ -1546,6 +1546,12 @@ def doctor(cfg: dict, asked_agent: str | None) -> int:
     elif status.get("loggedIn"):
         log(f"  ok   Claude Code is signed in ({status.get('authMethod')}"
             + (f", {status['email']}" if status.get("email") else "") + ")")
+        # Nothing of yours (CLAUDE.md, memory, settings) may reach the agent or its self-review.
+        leak = agents.backend("claude").isolation_problem()
+        report(leak is None, "Claude Code runs the agent and the self-review with nothing of yours "
+                             "(no CLAUDE.md, memory, settings or history)",
+               f"{leak}. Update Claude Code (`claude update`), and report it at "
+               "https://github.com/physlib-community/PhyslibFrontier-meta/issues if it persists.")
     else:
         log("  --   Claude Code isn't signed in: run `claude auth login`")
     has_key = (SECRETS / "anthropic-api-key").is_file()
