@@ -1,0 +1,37 @@
+#!/usr/bin/env python3
+"""The static security checks, before the build: deterministic checks on the change's text.
+
+Code that runs while Lean compiles or imports, input and output, ways around Lean's checks, fake
+proofs, build settings, file types, hidden characters and harmful text, found in plain Python
+reading the files as text (lib/static_checks.py). Nothing of the change runs. CI scripts whose names
+start with `0` run before the build, and if one fails, nothing is built.
+
+Besides the usual input it reads `/ci-input/base/` (the changed build files as they were before the
+change, to tell what changed) and `/ci-input/commit-message.txt`, if they are there.
+"""
+
+import os
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
+from common import BOLD, GREEN, RED, RESET, SOURCE, changed_files, task  # noqa: E402
+from static_checks import from_source, problems, report  # noqa: E402
+
+BASE = Path(os.environ.get("CI_BASE", "/ci-input/base"))
+MESSAGE = Path(os.environ.get("CI_COMMIT_MESSAGE", "/ci-input/commit-message.txt"))
+
+
+def main() -> int:
+    message = MESSAGE.read_text(errors="replace") if MESSAGE.is_file() else ""
+    found = problems(from_source(SOURCE, changed_files(), BASE if BASE.is_dir() else None), message, task() or None)
+    if not found:
+        print(f"{GREEN}05-static-security: no problems found in the changed files.{RESET}")
+        return 0
+    print(f"{BOLD}{RED}05-static-security: {len(found)} problem{'s' if len(found) != 1 else ''}{RESET}")
+    print(report(found))
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

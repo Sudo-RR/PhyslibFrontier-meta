@@ -156,6 +156,20 @@ class Repo:
         (CI_INPUT / "changed-files.txt").write_text(
             "".join(f"{path}\n" for path in self.changed_files(rev, include_deleted=False)))
         (CI_INPUT / "task.txt").write_text(f"{task_id or ''}\n")
+        # For the static security checks: the build files as they were before the change, and its message.
+        base = CI_INPUT / "base"
+        if base.exists():
+            clear(base)
+        else:
+            base.mkdir()
+        for name in ("lakefile.toml", "lean-toolchain"):
+            try:
+                text = self.file(self.base(rev), name)
+            except DependencyError:
+                text = None
+            if text is not None:
+                (base / name).write_text(text)
+        (CI_INPUT / "commit-message.txt").write_text(self.git("log", "-1", "--format=%B", rev).decode(errors="replace"))
 
     def export(self, rev: str, dest: Path) -> None:
         """Unpack the code at rev into dest, replacing what was there."""
@@ -426,16 +440,13 @@ class Sandbox:
         return keep.passed
 
     def ci(self, deps_volume: str, log_dir: Path, main_build: bool = False) -> list[Step]:
-        """Build the checkout (with `main_build`, starting from the target branch's build output), then run
-        every CI script, even after one fails: up to `script_parallel` at once, each in its own container,
-        since they only read the checkout. The steps come back in name order."""
+        """The CI scripts whose names start with `0` (the static security checks), then, if they all pass,
+        the build (with `main_build`, starting from the target branch's build output), then every other CI
+        script, even after one fails: up to `script_parallel` at once, each in its own container, since
+        they only read the checkout. The steps come back in that order."""
         ci = self.cfg["ci"]
         work = f"type=volume,src={self.prefix}_checkout,dst=/work"
         elan = f"type=volume,src={self.elan},dst=/elan,readonly"
-        steps = self._build(deps_volume, log_dir, main_build)
-        if not all(step.passed for step in steps):
-            return steps
-
         scripts = sorted(p.name for p in CI_SCRIPTS.iterdir() if p.is_file() and os.access(p, os.X_OK))
 
         def script_step(script: str) -> Step:
@@ -450,8 +461,15 @@ class Sandbox:
                                   f"type=volume,src={self.prefix}_ci-input,dst=/ci-input,readonly",
                               ])
 
+        # Before the build: they read the change as text, and nothing of it is built unless they pass.
+        steps = [script_step(script) for script in scripts if script.startswith("0")]
+        if not all(step.passed for step in steps):
+            return steps
+        steps += self._build(deps_volume, log_dir, main_build)
+        if not all(step.passed for step in steps):
+            return steps
         with ThreadPoolExecutor(max_workers=max(1, int(ci.get("script_parallel", 1)))) as pool:
-            steps += list(pool.map(script_step, scripts))
+            steps += list(pool.map(script_step, [script for script in scripts if not script.startswith("0")]))
         return steps
 
 
