@@ -15,3 +15,8 @@ checkout it runs from, so the page changes when `main` does.
 
 When a part's behaviour changes, change its feature file in the same pull request: add or change the
 scenario, then its steps.
+
+[`WriterCommands.toml`](WriterCommands.toml) is the writer's `work` commands at a glance: what each does
+and when it stops, and which rules of `Writer.feature` test it. The Arena shows it above the writer's
+scenarios; it is the only copy of that table. `Writer/tests/test_commands.py` checks that every option it
+names is one the writer has, and every rule it names exists.

@@ -1754,6 +1754,7 @@ async function showReviewing(argument) {
 // ------------------------------------------------------------ how it behaves
 
 let behaviour = null;
+let pendingAnchor = null;   // where a link with data-anchor goes, once its page is shown
 
 function behaviourSteps(steps, className) {
   const list = element("ol", undefined, className);
@@ -1790,7 +1791,10 @@ async function showBehaviour(argument) {
   actions.append(edit, link("View on GitHub ↗", feature.url), link("The tests behind it ↗", feature.tests_url));
   head.append(where, actions);
 
-  const body = [head, element("h2", feature.name, "behaviour-name")];
+  const body = [head];
+  const ruleIds = Object.fromEntries(feature.rules.map((rule, index) => [rule.name, `rule-${feature.part}-${index + 1}`]));
+  if (feature.commands) body.push(behaviourCommands(feature, ruleIds));
+  body.push(element("h2", feature.name, "behaviour-name"));
   if (feature.description) body.push(element("p", feature.description, "behaviour-description"));
   if (feature.background.length) {
     const background = element("div", undefined, "behaviour-background");
@@ -1828,6 +1832,74 @@ async function showBehaviour(argument) {
   });
   if (contents.childElementCount > 1) body.push(contents);
   $("#behaviour-feature").replaceChildren(...body, ...rules);
+  // A link from another page to a place on this one (data-anchor), now that it exists.
+  if (pendingAnchor) {
+    document.getElementById(pendingAnchor)?.scrollIntoView({ block: "start" });
+    pendingAnchor = null;
+  }
+}
+
+// A part's commands at a glance (Behaviour/<Part>Commands.toml): what each does and when it stops, with
+// links to the rules below that test it.
+function behaviourCommands(feature, ruleIds) {
+  const table = feature.commands;
+  const rich = (tag, text, className) => {   // an element holding text with `code` and **bold**
+    const node = element(tag, undefined, className);
+    node.append(inline(text));
+    return node;
+  };
+  const section = element("section", undefined, "behaviour-commands");
+  section.id = `${feature.part}-commands`;
+  const heading = element("div", undefined, "behaviour-commands-head");
+  const edit = link("Suggest an edit ↗", table.edit_url);
+  heading.append(element("h2", table.title, "behaviour-name"), edit);
+  section.append(heading);
+  if (table.intro) section.append(rich("p", table.intro, "behaviour-description"));
+  const testedBy = (rules) => {
+    const known = rules.filter((name) => ruleIds[name]);
+    if (!known.length) return null;
+    const p = element("p", "Tested by: ", "muted small tested-by");
+    known.forEach((name, index) => {
+      const a = element("a", name);
+      a.href = `#behaviour/${encodeURIComponent(feature.part)}`;
+      a.dataset.anchor = ruleIds[name];
+      p.append(...(index ? ["; ", a] : [a]));
+    });
+    return p;
+  };
+  const grid = element("table", undefined, "commands-table");
+  const head = element("tr");
+  for (const label of ["Command", "What it does", "When it stops"]) head.append(element("th", label));
+  const thead = element("thead");
+  thead.append(head);
+  grid.append(thead);
+  const rows = element("tbody");
+  for (const entry of table.commands) {
+    const row = element("tr");
+    const command = element("td", undefined, "command-cell");
+    command.append(element("code", entry.command));
+    if (entry.also) command.append(rich("span", entry.also, "muted small command-also"));
+    const does = rich("td", entry.does);
+    does.dataset.label = "What it does";
+    const proof = testedBy(entry.rules);
+    if (proof) does.append(proof);
+    const stops = rich("td", entry.stops);
+    stops.dataset.label = "When it stops";
+    row.append(command, does, stops);
+    rows.append(row);
+  }
+  grid.append(rows);
+  const scroller = element("div", undefined, "commands-scroll");
+  scroller.append(grid);
+  section.append(scroller);
+  for (const note of table.notes) {
+    const block = element("div", undefined, "commands-note");
+    block.append(rich("h3", note.title, "rule-name"), ...note.text.map((paragraph) => rich("p", paragraph)));
+    const proof = testedBy(note.rules);
+    if (proof) block.append(proof);
+    section.append(block);
+  }
+  return section;
 }
 
 const VIEWS = {
@@ -1899,6 +1971,7 @@ document.addEventListener("click", (event) => {
   for (const menu of menus) if (!menu.contains(event.target)) menu.open = false;
   const anchor = event.target.closest("[data-anchor]");
   if (anchor?.dataset.writerTab) showWriterTab(anchor.dataset.writerTab);
+  if (anchor) pendingAnchor = anchor.dataset.anchor;   // for a page that is still loading (showBehaviour)
   if (anchor) setTimeout(() => document.getElementById(anchor.dataset.anchor)?.scrollIntoView({ block: "start" }), 50);
 });
 document.addEventListener("keydown", (event) => {

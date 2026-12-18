@@ -5,10 +5,14 @@ the container) holds one Gherkin feature file per part: Writer.feature, Reviewer
 Core.feature. Every step in them is checked by a test against that part's real code
 (`<part>/tests/test_behaviour.py`), so the page shows what the system really does, and changes when
 `main` does. Nothing here is secret: it is all in a public repository.
+
+<Part>Commands.toml, when there is one (WriterCommands.toml), is a table of that part's commands at a
+glance, shown above its scenarios; Writer/tests/test_commands.py checks it against the writer.
 """
 
 from __future__ import annotations
 
+import tomllib
 from pathlib import Path
 
 META_REPO = "https://github.com/physlib-community/PhyslibFrontier-meta"
@@ -65,6 +69,25 @@ class Behaviour:
     def __init__(self, behaviour_dir: Path | None):
         self.behaviour_dir = behaviour_dir
 
+    @staticmethod
+    def _commands(path: Path) -> dict | None:
+        """A part's table of commands ({title, intro, command: [...], note: [...]}), or None."""
+        if not path.is_file() or path.is_symlink():
+            return None
+        try:
+            table = tomllib.loads(path.read_text(encoding="utf-8")[:FILE_LIMIT])
+        except (OSError, tomllib.TOMLDecodeError):
+            return None
+        relative = f"Behaviour/{path.name}"
+        return {"title": str(table.get("title", "Commands")), "intro": str(table.get("intro", "")),
+                "commands": [{"command": str(c.get("command", "")), "also": str(c.get("also", "")),
+                              "does": str(c.get("does", "")), "stops": str(c.get("stops", "")),
+                              "rules": [str(r) for r in c.get("rules", [])]} for c in table.get("command", [])],
+                "notes": [{"title": str(n.get("title", "")), "text": [str(x) for x in n.get("text", [])],
+                           "rules": [str(r) for r in n.get("rules", [])]} for n in table.get("note", [])],
+                "url": f"{META_REPO}/blob/{META_BRANCH}/{relative}",
+                "edit_url": f"{META_REPO}/edit/{META_BRANCH}/{relative}"}
+
     def info(self) -> dict:
         folder = self.behaviour_dir
         if folder is None or not folder.is_dir():
@@ -76,6 +99,7 @@ class Behaviour:
             relative = f"Behaviour/{part}.feature"
             feature = parse(files[part].read_text(encoding="utf-8")[:FILE_LIMIT])
             feature.update({
+                "commands": self._commands(folder / f"{part}Commands.toml"),
                 "part": part, "what": WHAT.get(part, ""),
                 "scenario_count": sum(len(rule["scenarios"]) for rule in feature["rules"]),
                 "url": f"{META_REPO}/blob/{META_BRANCH}/{relative}",
