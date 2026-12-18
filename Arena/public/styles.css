@@ -1064,3 +1064,5 @@ details[open] > .site-disclosure > .site-chevron { transform: rotate(90deg); }
 .goal-purposes { list-style: none; margin: 0; padding: 7px 0 0; display: grid; gap: 6px; color: var(--muted); font-size: 1rem; line-height: 1.5; }
 .goal-purposes strong { color: var(--foreground); font-weight: 600; }
 @media (min-width: 48rem) { [data-view="goals"] .goal-purposes { margin-top: auto; } }
+/* The kinds of goal are always written Directions, Questions, Papers (and All), not in lower case like other chips. */
+#goal-kinds .filter-chip, .proposal-chip[data-help] .filter-chip, .goal-tags .kind-chip { text-transform: none; }

@@ -1,4 +1,4 @@
-// PhyslibArena: goals (questions, directions and papers) from the repository, a form to
+// PhyslibArena: goals (directions, questions and papers) from the repository, a form to
 // submit a question, a direction or a paper, and the maintainers' holding area.
 // User text is only ever set with textContent, never as HTML.
 
@@ -233,10 +233,10 @@ $("#moderate-remove-confirm").addEventListener("click", () => moderate("delete")
 
 // ------------------------------------------------------------ views
 
-// The goals: questions, directions and papers on one page. A chip narrows the list to one kind;
+// The goals: directions, questions and papers on one page. A chip narrows the list to one kind;
 // #directions and #papers open the page with that chip pressed.
 const KIND_OF_HASH = { questions: "question", directions: "direction", papers: "paper" };
-const KIND_TAG = { question: "questions", direction: "directions", paper: "papers" };
+const KIND_TAG = { question: "Questions", direction: "Directions", paper: "Papers" };
 const EMPTY = {
   question: "No questions yet. Submit one to suggest it.",
   direction: "No directions yet.",
@@ -436,7 +436,8 @@ function goalRow({ kind, item, title, href, more, credit, summary, tags, status,
     line.append(anchor, " ", element("span", new URL(reference).hostname, "link-host"));
     text.after(line);
   }
-  node.querySelector(".goal-tags").append(...[kind, ...tags].map((tag) => element("span", tag, "filter-chip")));
+  node.querySelector(".goal-tags").append(element("span", kind, "filter-chip kind-chip"),
+    ...tags.map((tag) => element("span", tag, "filter-chip")));
   const chip = node.querySelector(".status-chip");
   chip.textContent = status || "";
   chip.hidden = !status;
@@ -550,7 +551,7 @@ async function showGoals(only) {
     })),
   };
   for (const chip of document.querySelectorAll("#goal-kinds .filter-chip")) {
-    chip.setAttribute("aria-pressed", String(chip.dataset.kind === kind));
+    chip.setAttribute("aria-pressed", String(chip.dataset.kind === (kind || "")));
   }
   const shown = Object.entries(items).filter(([name]) => !kind || name === kind)
     .flatMap(([name, entries]) => entries.map((entry) => ({ ...entry, kind: KIND_TAG[name] })))
@@ -591,13 +592,13 @@ function evidenceContent(name, text, base) {
 
 // What each kind of entry's page says and has.
 const ENTRY = {
-  question: { tag: "question", back: ["#goals", "← All goals"], api: "questions", item: "question",
+  question: { tag: "Question", back: ["#goals", "← All goals"], api: "questions", item: "question",
               work: "Put your writer on this question. Run this where the writer is installed: it makes one step of progress on this question, checks it and uploads it.",
           moderate: "Edit, move or remove", description: "Description" },
-  direction: { tag: "direction", back: ["#directions", "← All directions"], api: "directions", item: "direction",
+  direction: { tag: "Direction", back: ["#directions", "← All directions"], api: "directions", item: "direction",
                work: "Put your writer on this direction. Run this where the writer is installed: it brings one part of the library in line with this direction, checks it and uploads it. Every writer also reads it, whatever it works on.",
                moderate: "Edit, move or remove", description: "Description" },
-  paper: { tag: "paper", back: ["#papers", "← All papers"], api: "papers", item: "paper",
+  paper: { tag: "Paper", back: ["#papers", "← All papers"], api: "papers", item: "paper",
            work: "Put your writer on this paper. Run this where the writer is installed: it links some of the paper's results to the library, checks it and uploads it.",
            moderate: "Remove this paper", description: "Abstract" },
 };
@@ -1119,7 +1120,7 @@ async function showReview() {
 // The stages a change goes through, in order, with the colour each is shown in.
 const STAGES = [
   { status: "holding", icon: "inbox", label: "In the holding area", hint: "submitted, waiting for a maintainer" },
-  { status: "working", icon: "pencil", label: "Being worked on", hint: "a writer has claimed the question, direction or paper" },
+  { status: "working", icon: "pencil", label: "Being worked on", hint: "a writer has claimed the direction, question or paper" },
   { status: "in_review", icon: "clock", label: "Waiting for review", hint: "uploaded, the reviewer hasn't voted yet" },
   { status: "sent_back", icon: "return", label: "Sent back", hint: "a check failed; a writer can revise it" },
   { status: "approved", icon: "check", label: "Approved", hint: "every check passed, merging" },
@@ -1293,7 +1294,7 @@ function showClaimsNow(changes) {
     item.append(head, line);
     return item;
   }));
-  if (!claims.length) $("#now-claims").append(emptyNode("No question, direction or paper is claimed right now."));
+  if (!claims.length) $("#now-claims").append(emptyNode("No direction, question or paper is claimed right now."));
 }
 
 // One event of a change's log, as a line: when, what, and what the message said.
@@ -1904,10 +1905,10 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") for (const menu of menus) menu.open = false;
 });
 
-// The chips on the Goals page: pressing one shows only that kind, pressing it again shows all.
+// The chips on the Goals page: "all", or only one kind. Pressing a kind's chip again also shows all.
 for (const chip of document.querySelectorAll("#goal-kinds .filter-chip")) {
   chip.addEventListener("click", () => {
-    location.hash = chip.getAttribute("aria-pressed") === "true" ? "goals" : chip.dataset.hash;
+    location.hash = chip.dataset.kind && chip.getAttribute("aria-pressed") === "true" ? "goals" : chip.dataset.hash;
   });
 }
 
