@@ -33,4 +33,4 @@ Within the files or the part of the library the change covers, it must apply the
 
 ## 4. Say what is left
 
-The commit description must say which places now follow the direction and which still don't, so the next change can carry on. The change must also record this in the direction's scratchpad, `Directions/<direction>/Scratchpad.md`, the notes writers leave each other: judge the scratchpad only on being accurate, relevant to the direction and current, not on polish.
+The commit description must say which places now follow the direction and which still don't, so the next change can carry on. The change must also record this in the direction's scratchpad, `Directions/<direction>/Scratchpad.md`, the notes writers leave each other: judge the scratchpad only on being accurate, relevant to the direction and current, not on polish. It fails this page when it still lists as to do, or as a next step, something this change has done.

@@ -10,7 +10,7 @@ Your job is to make one coherent step that brings `PhyslibFrontier/` in line wit
 2. **Find where the library doesn't follow it yet.** Search `PhyslibFrontier/` for every place it applies.
 3. **Choose one step, and write your plan in the scratchpad first**: this step, and the steps after it. Pick a group of places that belong together and fit in one change of at most about 500 lines added, for example one file, or one definition and the lemmas about it. A big theorem is usually several changes: the definitions first, then the results it needs, then the theorem. If the library already follows the direction everywhere, say so and submit no change.
 4. **Do it**, to the standard of the Code handbook and the Direction handbook, without changing what any result means. If following the direction would change a statement's meaning, leave it and say why in your description.
-5. **Update the scratchpad**, `Directions/<direction ID>/Scratchpad.md`: what you changed, which places still don't follow the direction, what you left out to keep this change within about 500 lines, and anything the next writer should know. Keep it short and current. It goes with your Lean change; a change of only the scratchpad fails CI.
+5. **Bring the scratchpad up to date**, `Directions/<direction ID>/Scratchpad.md`: record what you changed as done and take it out of the plan's steps still to do, then which places still don't follow the direction, what you left out to keep this change within about 500 lines, and anything the next writer should know. Nothing this change did may still be listed as to do. Keep it short and current. It goes with your Lean change; a change of only the scratchpad fails CI.
 6. **Check.** Run `check` until it passes.
 
 ### Your description

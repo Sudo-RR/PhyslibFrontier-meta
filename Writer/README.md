@@ -81,7 +81,7 @@ Things to know:
 
 To add a backend, write a module in [`writer/agents/`](writer/agents) with what [`base.py`](writer/agents/base.py) lists (`run`, `ask_json`, `problem`, `label`) and add it to [`__init__.py`](writer/agents/__init__.py).
 
-**Changes stay small.** About 500 lines added is the rough upper limit for a change: everything added counts, except the scratchpad. The agent first writes its plan in the scratchpad (this step, and the steps after it), since a big theorem is usually several changes. Every `check` tells it how many lines the change adds, and past 500 asks it to finish the part that is complete and leave the rest for the next change. It isn't enforced: a change that can't sensibly be split, such as a clean-up that moves code, may go over, and says why in its description.
+**Changes stay small.** About 500 lines added is the rough upper limit for a change: everything added counts, except the scratchpad. The agent first writes its plan in the scratchpad (this step, and the steps after it), since a big theorem is usually several changes. When it finishes, it brings the plan up to date: what the change did is recorded as done and taken out of the steps still to do, so the scratchpad never lists as to do something already done (the reviewer's Evidence and Direction pages check this). Every `check` tells it how many lines the change adds, and past 500 asks it to finish the part that is complete and leave the rest for the next change. It isn't enforced: a change that can't sensibly be split, such as a clean-up that moves code, may go over, and says why in its description.
 
 ## What a run does
 
