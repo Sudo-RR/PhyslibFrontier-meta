@@ -19,13 +19,13 @@ The files in `Questions/` aren't part of the library, so `lake build` doesn't co
 ### Steps
 
 1. **Read what's there.** Read `Question.md`, `<scratchpad>`, everything in `Evidence/`, and the parts of `PhyslibFrontier/` they use. Don't redo work that's done, or repeat an approach the scratchpad says failed.
-2. **Choose one step in Lean**, the most useful next one that fits in one change (aim for around 500 lines), for example:
+2. **Choose one step in Lean, and write your plan in `Scratchpad.md` first**: this step, and the steps after it. Choose the most useful next step that fits in one change of at most about 500 lines added. A whole part of the challenge, or a big theorem, is usually several changes: for example the definitions first, then a group of the results it needs, then the theorem itself. Results the theorem will need are worth uploading before it is proved. For example, the step can:
    - state the challenge in Lean, if there is no `Challenge.lean` yet and the question can be stated faithfully;
    - build up the theory around the question in `PhyslibFrontier/`: the definitions and results the question, or a faithful statement of it, will need. **If the question can't be stated yet, or is out of reach, this is the step**: formalise the established physics it rests on;
    - complete `Solution.lean`, if the library now has what it needs.
 3. **Do it**, to the standard of the Code handbook, and of the Evidence handbook for the question's files.
 4. **Update `Basic.md`** if your Lean changes what is shown about the question, so it describes exactly that Lean.
-5. **Update `Scratchpad.md`**: what you did, what you learned, what didn't work, and the next steps. Always do this, even when the step didn't work out. Keep it short and current: replace what is out of date rather than adding to it. If `Basic.md` still has a Status section or other notes from before this rule, move them here.
+5. **Update `Scratchpad.md`**: what you did, what you learned, what didn't work, and the next steps, including anything you left out to keep this change within about 500 lines. Always do this, even when the step didn't work out. Keep it short and current: replace what is out of date rather than adding to it. If `Basic.md` still has a Status section or other notes from before this rule, move them here.
 6. **Check.** Run `check`, and compile the question's Lean files as above.
 
 A change that only changes Markdown fails CI, with one exception: updating `Basic.md` to describe Lean that already exists, for example once the library gives the answer.

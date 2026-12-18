@@ -212,6 +212,22 @@ class Workspace:
         self.git("reset", "-q")
         return sorted(changed), sorted(deleted)
 
+    def line_counts(self, base: str, files: list[str]) -> tuple[int, int]:
+        """Lines added and deleted since `base` in these files (new files included)."""
+        if not files:
+            return 0, 0
+        self.git("add", "-A", "--intent-to-add", ".")
+        try:
+            numstat = self.git("diff", "--numstat", "--no-renames", "--no-ext-diff", "--no-textconv", base, "--", *files)
+        finally:
+            self.git("reset", "-q")
+        added = deleted = 0
+        for line in numstat.splitlines():
+            a, d, _ = line.split("\t", 2)
+            if a != "-":    # "-" for a binary file
+                added, deleted = added + int(a), deleted + int(d)
+        return added, deleted
+
     def diff(self, base: str, context: int, files: list[str]) -> str:
         """The change since `base`, in these files, as the reviewers' AI checks read it (new files included)."""
         if not files:

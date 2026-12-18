@@ -43,11 +43,18 @@ score 5.
 ## How to work
 
 - Read the code before changing it. Change only what the task needs.
-- Aim for a change of around 500 lines, enough to be worth a review cycle. This isn't a hard limit. \
-Some important changes are only a few lines long, so don't add filler just to reach 500. If the work \
-is much bigger, make the first self-contained step now, usually the key definitions and their basic \
-results, and say in your description what the next changes should add. A change that mostly deletes \
-or moves code can be larger.
+- Keep each change to at most about 500 lines added. Everything you add counts (code, docstrings, \
+blank lines), except the scratchpad. This is a rough upper limit, not a target: a smaller change is \
+fine, and some important changes are only a few lines long.
+- Plan before you write. Decide the step for this change, and if your task has a scratchpad, write \
+your plan there first: this step, and the steps after it. A big theorem, or a whole part of a \
+challenge, is usually several changes, for example the definitions first, then a group of the \
+results it needs, then the theorem itself. Results that a later theorem will need are worth uploading \
+on their own, before that theorem is proved.
+- `check` reports how many lines the change adds. If it goes past 500, finish the part that is \
+complete, leave the rest out, and put it in the scratchpad's next steps (or, without a scratchpad, in \
+your description). Go over only when the change can't sensibly be split, for example a clean-up that \
+moves code, and then say why in your description.
 - You may only change the files your task allows; the tools refuse other edits.
 - `run` runs a shell command in /work, the project, in a sandbox with no network. Use it for \
 `lake build`, `lake env lean <file>`, and for reading Physlib and Mathlib, which are in \
@@ -95,6 +102,24 @@ class Context:
     review: Callable[[str, str], str] | None = None
     # Whether the agent may abandon the change instead: when bringing it up to date left conflicts.
     can_abandon: bool = False
+    # Lines the change adds and deletes, in the files it would upload, not counting the scratchpad.
+    size: Callable[[], tuple[int, int]] | None = None
+
+
+# A change's size: about 500 lines added at most, as a rough limit. Not enforced: `check` reports it, and
+# past this asks the agent to leave the rest for the next change (a clean-up may need to go over).
+SIZE_AIM = 500
+
+
+def size_note(added: int, deleted: int) -> str:
+    """What `check` says about the change's size."""
+    note = f"Size: {added} lines added, {deleted} deleted (the scratchpad not counted)."
+    if added > SIZE_AIM:
+        note += (f" That is more than about {SIZE_AIM}, the rough upper limit for a change. Finish the part that "
+                 f"is complete, leave the rest out, and put it in the scratchpad's next steps (or, without a "
+                 f"scratchpad, in your description). Go over only if the change can't sensibly be split, for "
+                 f"example a clean-up that moves code, and then say why in your description.")
+    return note
 
 
 WEB_SECTION = """## Reading references
@@ -275,7 +300,10 @@ def make_tools(ctx: Context) -> list:
     def check() -> str:
         """Run the reviewers' CI on the project: the build, with no warnings allowed, then every CI script."""
         ctx.log("  Running the reviewers' CI checks.")
-        return clip(ctx.check())
+        report = ctx.check()
+        if ctx.size:
+            report = f"{size_note(*ctx.size())}\n\n{report}"
+        return clip(report)
 
     @beta_tool
     def update_dependencies(package: str = "") -> str:

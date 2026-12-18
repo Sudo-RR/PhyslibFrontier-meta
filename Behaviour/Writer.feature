@@ -208,3 +208,28 @@ Feature: What the writer does
       When the writer starts its next round
       Then it makes a new change for "q1"
       And the loop goes on to make the next change
+
+  Rule: The size of a change
+
+    About 500 lines added is the rough upper limit for a change. Everything added counts, except the
+    scratchpad. It isn't enforced: a clean-up that moves code may need to go over.
+
+    Scenario: Checking the change reports its size
+      Given my change adds 120 lines and deletes 10
+      When the agent runs check
+      Then it is told the change adds 120 lines and deletes 10
+      And it is not asked to leave anything out
+
+    Scenario: Past about 500 lines, the agent is asked to leave the rest for the next change
+      Given my change adds 640 lines and deletes 0
+      When the agent runs check
+      Then it is asked to leave the rest for the next change
+
+    Scenario: A change over the limit can still be submitted
+      Given my change adds 900 lines and deletes 0
+      When the agent submits it
+      Then it is submitted
+
+    Scenario: The scratchpad doesn't count toward the size
+      Given a change that adds 3 lines of Lean and 5 lines to its scratchpad
+      Then its size is 3 lines added

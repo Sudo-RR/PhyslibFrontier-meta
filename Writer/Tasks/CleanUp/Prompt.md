@@ -32,7 +32,7 @@ Rewriting or correcting a statement is allowed here, but say exactly what change
 
 ### Keep it reviewable
 
-Work on one file, or a few closely related declarations, per change. Aim for around 500 lines, but this isn't a hard limit. Deletions are easy to review, so a change that mostly deletes can be bigger; one that rewrites a lot should be smaller.
+Work on one file, or a few closely related declarations, per change, of at most about 500 lines added. This is a rough upper limit, not a hard one: deletions are easy to review, so a change that mostly deletes or moves code can go over, and then say why in your description. One that rewrites a lot should be smaller.
 
 When you delete or rename a declaration, update or remove every use in the project: search for it. Delete a file entirely if nothing worth keeping is left in it, and remove its import from `PhyslibFrontier.lean`. Your task may not change a question's Lean files in `Questions/`: if a declaration you would delete or rename is used there, keep it, and list it in your description.
 
