@@ -8,6 +8,9 @@ Core.feature. Every step in them is checked by a test against that part's real c
 
 <Part>Commands.toml, when there is one (WriterCommands.toml), is a table of that part's commands at a
 glance, shown above its scenarios; Writer/tests/test_commands.py checks it against the writer.
+
+Stages.toml places every rule under the stage of a change it is about (the Workflow page's stages), which
+is how the page is laid out. A rule it doesn't name is shown under "Other rules", so none is ever hidden.
 """
 
 from __future__ import annotations
@@ -88,6 +91,27 @@ class Behaviour:
                 "url": f"{META_REPO}/blob/{META_BRANCH}/{relative}",
                 "edit_url": f"{META_REPO}/edit/{META_BRANCH}/{relative}"}
 
+    @staticmethod
+    def _stages(path: Path, features: list[dict]) -> list[dict]:
+        """The stages of Stages.toml, each with its rules as {part, index} (the rule's place in its feature),
+        then "Other rules" for any rule no stage names. Names that match no rule are left out."""
+        where = {f"{feature['part']}: {rule['name']}": {"part": feature["part"], "index": index}
+                 for feature in features for index, rule in enumerate(feature["rules"])}
+        try:
+            table = tomllib.loads(path.read_text(encoding="utf-8")[:FILE_LIMIT]) if path.is_file() and not path.is_symlink() else {}
+        except (OSError, tomllib.TOMLDecodeError):
+            table = {}
+        stages, placed = [], set()
+        for stage in table.get("stage", []):
+            rules = [where[name] for name in map(str, stage.get("rules", [])) if name in where and name not in placed]
+            placed.update(name for name in map(str, stage.get("rules", [])) if name in where)
+            stages.append({"key": str(stage.get("key", "")), "name": str(stage.get("name", "")),
+                           "about": str(stage.get("about", "")), "rules": rules})
+        rest = [place for name, place in where.items() if name not in placed]
+        if rest:
+            stages.append({"key": "other", "name": "Other rules", "about": "", "rules": rest})
+        return stages
+
     def info(self) -> dict:
         folder = self.behaviour_dir
         if folder is None or not folder.is_dir():
@@ -107,6 +131,6 @@ class Behaviour:
                 "tests_url": f"{META_REPO}/blob/{META_BRANCH}/{part}/tests/test_behaviour.py",
             })
             features.append(feature)
-        return {"available": bool(features), "features": features,
+        return {"available": bool(features), "features": features, "stages": self._stages(folder / "Stages.toml", features),
                 "folder_url": f"{META_REPO}/tree/{META_BRANCH}/Behaviour",
                 "checks_url": f"{META_REPO}/actions/workflows/server-scripts.yml"}
