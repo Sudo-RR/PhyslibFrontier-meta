@@ -2220,8 +2220,11 @@ async function start() {
   const user = state.user;
   // Links to the Core and the mirror, as this Arena's server knows them.
   for (const node of document.querySelectorAll("[data-link]")) {
-    const href = node.dataset.link === "core" ? state.core_url : state.mirror_url;
-    if (typeof href === "string" && /^https?:\/\//.test(href)) node.href = href;
+    let href = node.dataset.link === "mirror" ? state.mirror_url : state.core_url;
+    if (typeof href !== "string" || !/^https?:\/\//.test(href)) continue;
+    // The library's files, in the Core's code browser (gitiles).
+    if (node.dataset.link === "core-code") href = new URL("plugins/gitiles/PhyslibFrontier/+/refs/heads/main/", href).href;
+    node.href = href;
   }
   $("#sign-in").hidden = Boolean(user) || !state.sign_in;
   const start = `/auth/github/start?return=${encodeURIComponent(location.hash || "#goals")}`;

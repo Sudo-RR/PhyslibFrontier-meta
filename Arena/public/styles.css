@@ -63,15 +63,23 @@ body { display: flex; flex-direction: column; min-height: 100vh; }
 .nav-menu > summary:hover, .nav-menu[open] > summary { color: var(--foreground); }
 .nav-menu.current > summary { color: var(--foreground); background: color-mix(in srgb, var(--foreground) 6%, transparent); }
 .nav-menu-list { position: absolute; top: 100%; left: 0; right: 0; z-index: 30; padding: 36px 0 52px;
-  border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--surface) 94%, transparent);
+  border-bottom: 1px solid var(--border); background: var(--surface);
   -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6);
   box-shadow: 0 30px 60px -30px rgb(0 0 0 / .35); animation: nav-menu-in .28s cubic-bezier(.32, .72, 0, 1); }
 @keyframes nav-menu-in { from { opacity: 0; transform: translateY(-6px); } }
+/* While a menu is open the header takes the menu's colour, so the two read as one panel (as on physlib.io):
+   the header's see-through white would otherwise show the dimmed page behind it. */
+.arena-header:has(.nav-menu[open]) { background: var(--surface); border-bottom-color: transparent; }
 .nav-menu-links { display: grid; grid-auto-flow: column; grid-template-rows: repeat(3, auto); justify-content: start; gap: 2px 56px; }
 .arena-header-links .nav-menu-links a { display: inline-flex; align-items: center; gap: 8px; min-height: 38px; padding: 0;
   border: 0; color: var(--foreground); font-size: 22px; font-weight: 500; letter-spacing: -.015em; }
 .arena-header-links .nav-menu-links a:hover, .arena-header-links .nav-menu-links a[aria-current] { color: var(--accent); background: none; }
 .arena-header-links .nav-menu-links a[hidden] { display: none; }
+/* A menu entry with a short grey line under it saying where it goes ("on Gerrit"). */
+.nav-menu-links a:has(.nav-sub), .phone-nav-item:has(.nav-sub) { flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; }
+.arena-header-links .nav-menu-links a:has(.nav-sub) { min-height: 0; padding-block: 6px; }
+.nav-title { display: inline-flex; align-items: center; gap: 8px; }
+.nav-sub { color: var(--muted); font-size: .9375rem; font-weight: 400; letter-spacing: 0; }
 .nav-out { flex: none; color: var(--muted); }
 .nav-scrim { position: fixed; inset: 0; z-index: 15; background: color-mix(in srgb, var(--slate) 22%, transparent);
   -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
