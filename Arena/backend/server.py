@@ -47,7 +47,6 @@ STATIC_FILES = {
     "/reviewer-key-encrypt.js": "reviewer-key-encrypt.js",   # encrypts a reviewer key in the browser
     "/styles.css": "styles.css",
     "/physlib-theme.css": "physlib-theme.css",
-    "/physlib-navbar.css": "physlib-navbar.css",
     "/physlib-navbar.js": "physlib-navbar.js",
     "/fonts/geist-latin.woff2": "fonts/geist-latin.woff2",
     "/fonts/geist-mono-latin.woff2": "fonts/geist-mono-latin.woff2",

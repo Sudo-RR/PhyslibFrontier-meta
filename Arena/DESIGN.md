@@ -1,6 +1,6 @@
 # Arena design and CSS
 
-The Arena shares Physlib's typography, colours and footer. Keep it plain: one page with a few views, switched by the address's `#fragment`.
+The Arena shares physlib.io's typography, colours and footer: Geist for text, STIX Two Text for page titles and section headings (`--serif`), the paper page and ink text, white cards with `--radius-lg` corners, and the dark footer sheet. Keep it plain: one page with a few views, switched by the address's `#fragment`.
 
 | File | Holds |
 | --- | --- |

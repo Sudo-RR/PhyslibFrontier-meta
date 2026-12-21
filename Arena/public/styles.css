@@ -1,21 +1,25 @@
 @import url("physlib-theme.css");
 
-html { scroll-padding-top: 66px; }
+html { scroll-padding-top: 72px; }
+/* The footer stays at the foot of the window on a short page. */
+body { display: flex; flex-direction: column; min-height: 100vh; }
+.arena-main { flex: 1 0 auto; }
 /* Shown on every page while the project is experimental. */
 .experimental-banner { position: relative; z-index: 16; border-bottom: 1px solid color-mix(in oklch, var(--warning) 35%, transparent); background: color-mix(in oklch, var(--warning) 12%, var(--background)); color: var(--foreground); }
 .experimental-banner p { margin-block: 0; padding-block: 7px; font-size: 0.875rem; line-height: 1.4; text-align: center; }
 .experimental-banner strong { color: var(--warning); }
-.arena-header { position: sticky; top: 0; z-index: 20; border-bottom: 1px solid var(--border); background: var(--background); }
-.arena-header-inner { display: flex; align-items: center; gap: clamp(8px, 2.2vw, 23px); min-height: 55px; }
+.arena-header { position: sticky; top: 0; z-index: 20; border-bottom: 1px solid color-mix(in srgb, var(--foreground) 10%, transparent);
+  background: var(--header-surface); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+.arena-header-inner { display: flex; align-items: center; gap: clamp(8px, 2.2vw, 23px); min-height: 62px; }
 .arena-wordmark {
   color: var(--foreground);
-  font: 550 22px/1 var(--font-sans);
+  font: 600 1.375rem/1 var(--font-sans);
   letter-spacing: -.04em;
   text-decoration: none;
   white-space: nowrap;
 }
 .arena-wordmark-lib {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  font-family: var(--mono);
   color: var(--wordmark-accent);
 }
 .arena-wordmark-suffix {
@@ -25,6 +29,9 @@ html { scroll-padding-top: 66px; }
   letter-spacing: .075em;
 }
 .arena-header-auth { min-width: 0; }
+.arena-header-auth .button { min-height: 0; padding: .35rem .85rem; border: 1px solid color-mix(in srgb, var(--foreground) 32%, transparent);
+  border-radius: var(--radius-pill); background: none; color: var(--foreground); font-weight: 400; }
+.arena-header-auth .button:hover { opacity: 1; border-color: var(--foreground); }
 .arena-header-auth .arena-account { display: flex; align-items: center; gap: 8px; }
 .arena-header-auth #account-login { min-width: 0; }
 .arena-header-auth .arena-profile { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -34,38 +41,39 @@ html { scroll-padding-top: 66px; }
   padding-inline: 12px;
 }
 /* The tabs sit beside the wordmark, as on physlib.io; the account and theme buttons at the right. */
-.arena-header-links { display: flex; align-items: stretch; gap: clamp(9px, 2vw, 22px); align-self: stretch; margin-inline: clamp(8px, 2vw, 18px) auto; }
+.arena-header-links { display: flex; align-items: center; gap: .25rem; align-self: stretch; margin-inline: clamp(4px, 1.4vw, 14px) auto; }
 .arena-header-links a {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
-  padding-inline: 2px;
-  border-block: 2px solid transparent;
+  min-height: 36px;
+  padding: .4rem .7rem;
+  border-radius: var(--radius-pill);
   color: var(--muted);
   text-decoration: none;
+  transition: color .25s, background-color .25s;
 }
-.arena-header-links a:is(:hover, [aria-current]) { color: var(--accent); }
-.arena-header-links a[aria-current] { border-bottom-color: var(--accent); }
+.arena-header-links a:hover { color: var(--foreground); }
+.arena-header-links a[aria-current] { color: var(--foreground); background: color-mix(in srgb, var(--foreground) 6%, transparent); }
 /* Header menus, as on physlib.io: a tab opens its links in a panel across the page, under the header,
    over a blurred backdrop (details/summary, so they work without the script too). */
 .nav-menu { display: flex; align-items: stretch; }
-.nav-menu > summary { display: inline-flex; align-items: center; min-height: 44px; padding-inline: 2px;
-  border-block: 2px solid transparent; color: var(--muted); cursor: pointer; list-style: none; user-select: none; }
+.nav-menu > summary { display: inline-flex; align-items: center; min-height: 36px; padding: .4rem .7rem; border-radius: var(--radius-pill);
+  color: var(--muted); cursor: pointer; list-style: none; user-select: none; transition: color .25s, background-color .25s; }
 .nav-menu > summary::-webkit-details-marker { display: none; }
 .nav-menu > summary:hover, .nav-menu[open] > summary { color: var(--foreground); }
-.nav-menu.current > summary { color: var(--accent); border-bottom-color: var(--accent); }
+.nav-menu.current > summary { color: var(--foreground); background: color-mix(in srgb, var(--foreground) 6%, transparent); }
 .nav-menu-list { position: absolute; top: 100%; left: 0; right: 0; z-index: 30; padding: 36px 0 52px;
-  border-bottom: 1px solid var(--border); background: color-mix(in oklch, var(--background) 94%, transparent);
+  border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--surface) 94%, transparent);
   -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6);
   box-shadow: 0 30px 60px -30px rgb(0 0 0 / .35); animation: nav-menu-in .28s cubic-bezier(.32, .72, 0, 1); }
 @keyframes nav-menu-in { from { opacity: 0; transform: translateY(-6px); } }
 .nav-menu-links { display: grid; grid-auto-flow: column; grid-template-rows: repeat(3, auto); justify-content: start; gap: 2px 56px; }
 .arena-header-links .nav-menu-links a { display: inline-flex; align-items: center; gap: 8px; min-height: 38px; padding: 0;
   border: 0; color: var(--foreground); font-size: 22px; font-weight: 500; letter-spacing: -.015em; }
-.arena-header-links .nav-menu-links a:hover, .arena-header-links .nav-menu-links a[aria-current] { color: var(--accent); }
+.arena-header-links .nav-menu-links a:hover, .arena-header-links .nav-menu-links a[aria-current] { color: var(--accent); background: none; }
 .arena-header-links .nav-menu-links a[hidden] { display: none; }
 .nav-out { flex: none; color: var(--muted); }
-.nav-scrim { position: fixed; inset: 0; z-index: 15; background: color-mix(in oklch, var(--background) 22%, transparent);
+.nav-scrim { position: fixed; inset: 0; z-index: 15; background: color-mix(in srgb, var(--slate) 22%, transparent);
   -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
 .nav-scrim[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { .nav-menu-list { animation: none; } }
@@ -74,7 +82,7 @@ html { scroll-padding-top: 66px; }
 .nav-burger { display: none; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; background: none; color: var(--foreground); cursor: pointer; }
 .phone-nav { position: fixed; inset: 0; z-index: 50; overflow-y: auto; background: var(--background); }
 .phone-nav[hidden] { display: none; }
-.phone-nav-head { display: flex; align-items: center; justify-content: space-between; min-height: 55px; }
+.phone-nav-head { display: flex; align-items: center; justify-content: space-between; min-height: 62px; }
 .phone-nav-close { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; background: none; color: var(--foreground); cursor: pointer; }
 .phone-nav-body { display: grid; padding-block: 20px 40px; }
 .phone-nav-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 50px; padding: 0;
@@ -96,20 +104,18 @@ html { scroll-padding-top: 66px; }
   place-items: center;
   padding: 0;
   border: 0;
-  border-radius: var(--radius);
-  color: #18181b;
+  border-radius: var(--radius-pill);
+  color: var(--muted);
   background: transparent;
 }
-.arena-theme:hover { background: #ebebec; }
-[data-theme="dark"] .arena-theme { color: #fcfcfc; }
-[data-theme="dark"] .arena-theme:hover { background: #27272a; }
+.arena-theme:hover { color: var(--foreground); background: color-mix(in srgb, var(--foreground) 6%, transparent); }
 .arena-theme svg { width: 20px; height: 20px; }
-.arena-main { padding-top: 43px; padding-bottom: 56px; min-height: 70vh; }
+.arena-main { padding-top: clamp(2.5rem, 5vw, 4rem); padding-bottom: calc(clamp(4rem, 8vw, 7rem) + var(--radius-sheet)); min-height: 70vh; }
 
 /* ---- Pages ---------------------------------------------------------- */
-/* Page titles as on physlib.io's editorial pages. */
-.view-title { margin: 0 0 8px; color: var(--foreground); font: 500 clamp(1.75rem, 3.5vw, 2.25rem)/1.06 var(--font-sans); letter-spacing: -.04em; }
-.view-lead { max-width: 62ch; margin: 0 0 28px; color: var(--muted); }
+/* Page titles as on physlib.io's pages: its serif, at regular weight. */
+.view-title { margin: 0 0 12px; color: var(--foreground); font: 400 clamp(2.25rem, 4.4vw, 3.25rem)/1.06 var(--serif); letter-spacing: -.022em; overflow-wrap: anywhere; }
+.view-lead { max-width: 42rem; margin: 0 0 28px; color: var(--muted); font-size: clamp(1.0625rem, 1.4vw, 1.1875rem); line-height: 1.5; }
 /* ---- Goals: the title and filters, the list, and what is in progress beside it ---- */
 .arena-intro { display: flex; justify-content: space-between; align-items: end; flex-wrap: wrap; gap: 12px; padding-bottom: 21px; border-bottom: 1px solid var(--border); }
 .arena-intro .page-title-editorial { margin-bottom: 0; }
@@ -204,18 +210,18 @@ html { scroll-padding-top: 66px; }
 
 .form { display: grid; gap: 18px; max-width: 46rem; }
 .form label { display: grid; gap: 6px; font-weight: 550; }
-.form input:not([type=radio]), .form textarea { padding: 8px 10px; border: 1px solid var(--filter-border); border-radius: var(--radius); background: var(--background); color: var(--foreground); font: inherit; font-weight: 400; }
+.form input:not([type=radio]), .form textarea { padding: 8px 10px; border: 1px solid var(--filter-border); border-radius: var(--radius-md); background: var(--surface); color: var(--foreground); font: inherit; font-weight: 400; }
 .form textarea { resize: vertical; }
 .form .kind { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; }
 .form .kind legend { margin-bottom: 8px; font-weight: 550; }
 .form .kind label { display: block; font-weight: 400; }
 
 /* ---- Propose a goal: the dialog of physlib-arena.com ---------------- */
-dialog { width: min(540px, calc(100% - 24px)); max-height: calc(100% - 32px); color: var(--foreground); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; overflow: auto; }
-dialog::backdrop { background: rgb(0 0 0 / .38); }
+dialog { width: min(540px, calc(100% - 24px)); max-height: calc(100% - 32px); color: var(--foreground); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 22px; overflow: auto; box-shadow: var(--shadow-lg); }
+dialog::backdrop { background: color-mix(in srgb, var(--slate) 50%, transparent); }
 dialog [hidden] { display: none; }
 .dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 7px; }
-dialog h2 { margin: 0; font-size: 22px; letter-spacing: -.04em; }
+dialog h2 { margin: 0; font: 400 1.5rem/1.2 var(--serif); letter-spacing: -.01em; }
 dialog p { color: var(--muted); font-size: .8125rem; margin: 7px 0; }
 dialog label { display: block; margin-top: 8px; font-size: .8125rem; }
 dialog input:not([type=radio], [type=checkbox]), dialog textarea { display: block; width: 100%; margin-top: 4px; }
@@ -383,31 +389,33 @@ dialog .sign-in-note { margin: 0 auto 0 0; color: var(--muted); font-size: .75re
   display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 14px;
   min-height: clamp(20rem, 48vh, 30rem);
   padding: clamp(2rem, 5.5vw, 4.5rem) clamp(1.25rem, 6vw, 5rem);
-  border: 1px solid var(--border); border-radius: var(--radius);
-  background: color-mix(in srgb, var(--accent) 1.25%, var(--surface));
+  border: 1px solid var(--border); border-radius: var(--radius-lg);
+  background: var(--surface);
 }
 .landing-hero::before {
   position: absolute; z-index: -1; inset: 0; content: "";
-  background-image: linear-gradient(to right, var(--border) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--border) 1px, transparent 1px);
+  background-image: linear-gradient(to right, color-mix(in srgb, var(--border) 65%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--border) 65%, transparent) 1px, transparent 1px);
   background-size: 32px 32px;
   mask-image: linear-gradient(100deg, transparent 42%, #000 100%);
 }
 /* The same grid on a canvas, which ripples under the pointer (landing-ripple.js). */
 .landing-hero:has(.landing-ripple:not([hidden]))::before { content: none; }
 .landing-ripple { position: absolute; z-index: -1; inset: 0; width: 100%; height: 100%; color: var(--accent); }
+/* The grid's lines (read by landing-ripple.js as --border): fainter than the page's borders. */
+.landing-hero { --hero-line: color-mix(in srgb, var(--border) 65%, var(--surface)); }
+.landing-ripple { --border: var(--hero-line); }
 /* The same colours as before, mixed with the page instead of see-through, so the ripple's digits stay behind the text. */
-.landing-hero h1 { max-width: 18ch; margin: 0; color: color-mix(in oklab, var(--accent) 60%, var(--background));
-  font: 620 clamp(2rem, 5.5vw, 4.5rem)/1.06 var(--mono); letter-spacing: -.045em; text-wrap: balance; }
-.landing-hero p { max-width: 55ch; margin: 0; font-size: clamp(1rem, 1.85vw, 1.16rem); color: color-mix(in oklab, var(--foreground) 60%, var(--background)); }
-[data-theme="dark"] .landing-hero p { color: color-mix(in oklab, var(--foreground) 55%, var(--background)); }
+.landing-hero h1 { max-width: 16ch; margin: 0; color: var(--foreground);
+  font: 400 clamp(2.75rem, 6.5vw, 5rem)/1.02 var(--serif); letter-spacing: -.025em; text-wrap: balance; }
+.landing-hero p { max-width: 42rem; margin: 0; font-size: clamp(1.125rem, 1.6vw, 1.3125rem); line-height: 1.5; color: var(--muted); }
 .landing-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
 .landing .run-writer { margin: 0; }
 
 /* ---- Running a writer ---------------------------------------------- */
-.run-writer { margin: 0 0 28px; padding: 18px 20px; border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); border-radius: var(--radius);
-  background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
-.run-writer h2 { margin: 0 0 6px; font-size: 1.05rem; }
+.run-writer { margin: 0 0 28px; padding: clamp(18px, 2.5vw, 28px) clamp(18px, 3vw, 32px); border: 1px solid var(--border); border-radius: var(--radius-lg);
+  background: var(--surface); }
+.run-writer h2 { margin: 0 0 8px; font-size: 1.125rem; font-weight: 600; letter-spacing: -.01em; }
 .run-writer p { margin: 0 0 12px; max-width: 75ch; }
 .run-writer p:last-child { margin-bottom: 0; }
 .run-writer-steps { display: grid; gap: 8px; margin: 0 0 12px; padding-left: 1.4em; }
@@ -415,7 +423,7 @@ dialog .sign-in-note { margin: 0 auto 0 0; color: var(--muted); font-size: .75re
 .run-writer-steps li > code { display: inline-block; max-width: calc(100% - 4.5rem); padding: 6px 10px; border-radius: var(--radius);
   background: var(--surface-secondary); font-family: var(--mono); font-size: .85rem; overflow-wrap: anywhere; vertical-align: middle; }
 .run-writer .copy { margin-left: 8px; font-size: .85rem; vertical-align: middle; }
-.run-reviewer { margin-top: 16px; padding-top: 16px; border-top: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); }
+.run-reviewer { margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--border); }
 .run-reviewer-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 
 /* ---- Papers ---------------------------------------------------------- */
@@ -469,7 +477,7 @@ dialog .sign-in-note { margin: 0 auto 0 0; color: var(--muted); font-size: .75re
 .arena-guide .page-intro-editorial { max-width: 42rem; }
 .arena-guide .page-section-editorial { padding-top: 2.5rem; }
 .arena-guide .page-section-heading { gap: .75rem; margin-bottom: 1.5rem; }
-.arena-guide .page-section-heading h2 { font-size: 1.5rem; line-height: 2rem; }
+.arena-guide .page-section-heading h2 { font-size: clamp(1.5rem, 2.4vw, 1.875rem); line-height: 1.15; }
 .arena-guide .page-section-heading > span { font-size: var(--text-base); line-height: 1.25rem; }
 .arena-guide .prose-physlib :is(p, li) { color: var(--guide-text); font-size: var(--text-base); line-height: 1.625; letter-spacing: -.01em; text-align: start; }
 .arena-guide .prose-physlib > :first-child { margin-top: 0; }
@@ -714,23 +722,23 @@ details[open] > .site-disclosure > .site-chevron { transform: rotate(90deg); }
 .arena-guide .run-writer-steps li > code { flex: 1 1 auto; min-width: 0; max-width: none; padding: .5rem 0; background: none; overflow-wrap: anywhere; }
 .arena-guide .run-writer-steps .copy { flex: none; margin: 0; color: var(--accent); font: 500 .6875rem/1 var(--mono); }
 .arena-guide .prose-physlib p:has(> a.button) { margin: .75rem 0 0; }
-/* Chips are square everywhere, as on physlib.io. */
-.filter-chip, .site-tag, .pill, .vote, .relation, .goal-tags > *, .kind-tag, .tag { border-radius: 0; }
+/* Chips and tags have physlib.io's small rounded corners. */
+.filter-chip, .site-tag, .pill, .vote, .relation, .goal-tags > *, .kind-tag, .tag { border-radius: var(--radius); }
 
-/* One scheme for the whole site: square panels with a hairline border, and notes
+/* One scheme for the whole site: panels with a hairline border and physlib.io's rounded corners, and notes
    in the same yellow as the "needs attention" status rather than a separate amber. */
-.pipeline, dialog, .human-written { border-radius: 0; box-shadow: none; border: 1px solid var(--border); }
+.pipeline, .human-written { border-radius: var(--radius-md); box-shadow: none; border: 1px solid var(--border); }
+dialog { border: 1px solid var(--border); }
 [data-theme="dark"] .pipeline, [data-theme="dark"] .goal-side { box-shadow: none; }
 .human-written { border-left: 3px solid var(--status-yellow-edge); background: color-mix(in oklab, var(--status-yellow) 14%, var(--surface)); }
 .experimental-banner { border-bottom-color: var(--border); background: color-mix(in oklab, var(--status-yellow) 14%, var(--background)); }
 .experimental-banner strong { color: var(--foreground); }
 
 /* ---- Type: one scale for every page -----------------------------------
-   Geist for everything a person reads; Geist Mono, the face of the wordmark,
-   only for what the system reports: counts, times and identifiers. */
-.view-title, .page-title-editorial, .paper-title { margin: 0 0 .5rem; color: var(--foreground); font: 500 2.25rem/1.06 var(--font-sans); letter-spacing: -.04em; }
-@media (min-width: 900px) { .view-title, .page-title-editorial { font-size: 3rem; } }
-.view-lead, .arena-intro p { color: var(--muted); font-size: 1rem; line-height: 1.5; }
+   As on physlib.io: STIX Two Text for page titles, Geist for everything else a person reads;
+   Geist Mono, the face of the wordmark, only for what the system reports: counts, times and identifiers. */
+.view-title, .page-title-editorial, .paper-title { margin: 0 0 .75rem; color: var(--foreground); font: 400 clamp(2.5rem, 5vw, 3.75rem)/1.04 var(--serif); letter-spacing: -.022em; }
+.view-lead, .arena-intro p { color: var(--muted); font-size: clamp(1.0625rem, 1.4vw, 1.1875rem); line-height: 1.5; }
 .section-title { font: 640 .9375rem/1.4 var(--font-sans); letter-spacing: -.015em; }
 .goal-row h3, .activity-change-head a, .activity-title, .item-title { font: 550 1.0625rem/1.45 var(--font-sans); letter-spacing: -.012em; }
 .stage-count { font: 500 1.75rem/1.15 var(--mono); letter-spacing: -.04em; }
@@ -997,13 +1005,11 @@ details[open] > .site-disclosure > .site-chevron { transform: rotate(90deg); }
 /* On the Goals list, the comment count opens a row in place; the title opens the entry's page. */
 .goal-comments-toggle { padding: 0; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .goal-comments-toggle:is(:hover, :focus-visible) { color: var(--foreground); text-decoration: underline; }
-/* The goal page's panel headers in Physlib's brand blue, the lighter blue of its links and wordmark. */
-.goal-panel > h2, .goal-panel > summary { border-bottom-color: var(--brand-blue); background: var(--brand-blue); color: #fff; }
-.goal-panel > h2 a, .goal-panel > h2 .panel-toggle, .goal-panel > h2 .muted { color: #fff; }
-.goal-panel > h2 .muted { opacity: .8; }
+/* The goal page's panels: physlib.io's white cards, the heading in ink over a hairline. */
+.goal-panel { border-radius: var(--radius-lg); }
+.goal-panel > h2, .goal-panel > summary { padding: 14px 18px; background: none; color: var(--foreground); font-size: 1rem; font-weight: 600; letter-spacing: -.01em; }
+.goal-panel > h2 .panel-toggle { color: var(--accent); }
 .goal-panel > h2 .panel-toggle:is(:hover, :focus-visible) { text-decoration: underline; }
-.goal-scratchpad > summary span:first-child::before { color: #fff; }
-.goal-scratchpad > summary .muted { color: #fff; opacity: .8; }
 /* The title gets the full width; the actions sit on their own row below it. */
 .goal-head { flex-direction: column; align-items: stretch; gap: 14px; }
 .goal-head-text { flex: none; }
@@ -1207,7 +1213,8 @@ a.work-item-title:hover { color: var(--accent); text-decoration: underline; text
 @media (max-width: 1150px) { .work-board { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 680px) { .work-board { grid-template-columns: minmax(0, 1fr); } }
 .work-filter { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-.work-filter .filter-chip { padding: 4px 9px; font-size: 12px; text-transform: none; }
+.work-filter .filter-chip { padding: 4px 10px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); color: var(--foreground); font-size: 12px; text-transform: none; cursor: pointer; }
+.work-filter .filter-chip:hover { border-color: color-mix(in srgb, var(--foreground) 45%, transparent); }
 .work-item-text { margin: 0; color: var(--foreground); font-size: 12.5px; line-height: 1.45; }
 .change-number { margin-inline-end: 2px; color: var(--muted); font-family: var(--mono); font-size: .92em; }
 
@@ -1253,3 +1260,36 @@ a.work-item-title:hover { color: var(--accent); text-decoration: underline; text
 .ways-to-help a span { color: var(--muted); font-size: 12px; line-height: 1.4; }
 .ways-to-help a:hover strong { text-decoration: underline; text-underline-offset: 3px; }
 .progress-head { align-items: flex-start; }
+
+/* ---- Footer: physlib.io's ------------------------------------------- */
+/* A dark sheet with rounded top corners that slides over the page above it, as on every page of
+   physlib.io (physlib-community/physlib-web-demo, src/styles/site.css and bands.css, Apache-2.0). */
+.site-foot { position: relative; z-index: 1; margin-top: calc(-1 * var(--radius-sheet)); border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+  background: var(--slate); color: var(--chalk); --line: var(--line-dark); }
+.site-footer { max-width: var(--site-max-width); margin-inline: auto; padding: clamp(3rem, 6vw, 4.5rem) clamp(1.25rem, 4vw, 3rem) 2rem;
+  color: var(--chalk-muted); font-size: .875rem; }
+.site-footer a { color: inherit; text-decoration: none; }
+.site-footer a:hover { color: var(--chalk); }
+.site-footer-map { display: grid; grid-template-columns: 1.6fr repeat(7, 1fr); gap: 2.5rem 1.5rem; }
+.site-footer-wordmark { font: 600 1.375rem/1 var(--font-sans); letter-spacing: -.04em; color: var(--chalk) !important; }
+.site-footer-lib { font-family: var(--mono); color: var(--lib-blue); }
+.site-footer-map p { max-width: 15rem; margin-top: .9rem; }
+.site-footer-map h2 { margin: 0; font: 500 .875rem/1.3 var(--font-sans); color: var(--chalk); }
+.site-footer-map h3 { margin: 0; font: 500 .875rem/1.3 var(--font-sans); color: color-mix(in srgb, var(--chalk) 82%, transparent); }
+.site-footer-map ul { display: grid; gap: .55rem; margin: 1rem 0 0; padding: 0; list-style: none; }
+.site-footer-group { margin-top: 1.1rem; }
+.site-footer-group + .site-footer-group { margin-top: 1.6rem; }
+.site-footer-group ul { margin-top: .5rem; }
+.site-footer-note { margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid var(--line-dark); }
+.site-footer-note a { text-decoration: underline; text-underline-offset: .2em; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 900px) {
+  .site-footer-map { display: block; columns: 2; column-gap: 2rem; }
+  .site-footer-map > div { break-inside: avoid; padding-bottom: 2.25rem; }
+  .site-footer-map > div:first-child { column-span: all; }
+  .site-footer-map > div:first-child ul { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; }
+  .site-footer-map p { max-width: none; }
+  .site-footer-note { margin-top: .75rem; }
+}
+/* In dark mode the page is slate too, so the footer sheet is a shade darker, with an edge. */
+[data-theme="dark"] .site-foot { background: #070d16; box-shadow: 0 -1px 0 var(--line-dark); }
