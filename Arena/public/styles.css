@@ -654,8 +654,6 @@ details[open] > .site-disclosure > .site-chevron { transform: rotate(90deg); }
 /* The sort label keeps the width of its longest choice, so choosing another does not shift the filter tabs. */
 .goal-order summary { min-width: 3.625rem; justify-content: flex-end; }
 
-.goal-folders { margin: 0 0 1rem; padding: 0; border: 0; }
-.goal-folders[hidden] { display: none; }
 
 /* Goal rows: the remaining rules of physlib-arena.com that this page lacked. */
 .goal-vote { gap: 0; }
@@ -873,7 +871,6 @@ details[open] > .site-disclosure > .site-chevron { transform: rotate(90deg); }
 .moderate-danger { color: var(--background); background: var(--danger); border-color: var(--danger); }
 .moderate-danger:hover { filter: brightness(1.1); }
 .moderate-link { font-size: 13px; }
-.goal-folders .moderate-link { display: inline-block; margin-top: 8px; }
 
 /* Evidence: Basic.md as Markdown, and the Lean files highlighted. */
 .evidence-md { max-width: 880px; }
@@ -1115,3 +1112,144 @@ details[open] > .site-disclosure > .site-chevron { transform: rotate(90deg); }
   .commands-table .command-cell { width: auto; }
 }
 .commands-note + .commands-note { margin-top: 18px; }
+
+/* ---- Progress: goals waiting for work, being worked on, under review, and recently merged ---- */
+/* Plain status words, one accent for what is happening now, finished things quiet, nothing told by
+   colour alone, and no empty boxes. */
+.progress-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 32px; }
+.progress-head .view-lead { max-width: 44rem; margin-bottom: 0; }
+.progress-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.progress-search { display: flex; align-items: center; gap: 8px; min-width: min(100%, 300px); padding: 0 10px;
+  border: 1px solid var(--border); border-radius: .5rem; background: var(--surface); color: var(--muted); }
+.progress-search:focus-within { border-color: var(--accent); }
+.progress-search input { flex: 1; min-width: 0; padding: 9px 0; border: 0; background: transparent; font-size: 14px; outline: none; }
+.progress-status { margin: 16px 0 0; color: var(--muted); font-size: 13.5px; }
+.status-word { font-weight: 500; }
+.status-word.quiet { font-weight: 400; color: var(--muted); }
+.question-parts { display: flex; flex-wrap: wrap; gap: 2px 10px; color: var(--muted); font-size: 12.5px; }
+.question-part { display: inline-flex; align-items: center; gap: 4px; }
+.question-part.done { color: var(--foreground); }
+.row-vote { display: flex; flex: none; align-items: center; gap: 1px; }
+.row-vote-button { padding: 1px 4px; border: 0; border-radius: 4px; background: transparent; color: var(--muted); font-size: 9px; line-height: 1.6; cursor: pointer; }
+.row-vote-button:hover { color: var(--foreground); background: var(--surface-secondary); }
+.row-vote-button[aria-pressed="true"] { color: var(--accent); }
+.row-vote-score { min-width: 1.2em; font: 600 12px/1 var(--mono); text-align: center; }
+.goal-finished { margin-top: 18px; }
+.goal-finished > summary { padding: 8px 2px; color: var(--muted); font-size: 14px; font-weight: 500; cursor: pointer; }
+
+/* Changes in progress: each with its steps and whose turn it is. */
+.steps-line { display: flex; flex-wrap: wrap; gap: 4px 0; margin: 6px 0 2px; padding: 0; list-style: none; font-size: 12.5px; }
+.steps-line li { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); }
+.steps-line li + li::before { content: ""; width: 12px; height: 1px; margin: 0 6px; background: var(--border); }
+.step-mark { display: inline-grid; place-items: center; width: 16px; height: 16px; border: 1px solid var(--border); border-radius: 50%; font-size: 10px; }
+.steps-line .step-done { color: var(--foreground); }
+.steps-line .step-done .step-mark { border-color: var(--foreground); }
+.steps-line .step-now { color: var(--accent); font-weight: 600; }
+.steps-line .step-now .step-mark { border-color: var(--accent); background: var(--accent); }
+.steps-line .step-stopped { color: var(--foreground); font-weight: 600; }
+.steps-line .step-stopped .step-mark { border-color: var(--foreground); }
+
+/* What happened: a dated digest, a sentence per change; open one for its steps. */
+.history-details > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; padding: 8px 4px; cursor: pointer; list-style: none; font-size: 13.5px; line-height: 1.4; }
+.history-details > summary::-webkit-details-marker { display: none; }
+.history-details > summary:hover { background: var(--surface-secondary); }
+.history-details > summary .icon { align-self: center; color: var(--muted); }
+.history-details > summary a { color: var(--foreground); text-decoration: none; overflow-wrap: anywhere; }
+.history-details > summary a:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.history-steps { margin: 0 0 12px; padding: 4px 0 0 18px; }
+
+/* The legend: what each word means, and when the page was last brought up to date. */
+.progress-legend { margin-top: 44px; padding-top: 16px; border-top: 1px solid var(--border); }
+.progress-legend dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px 24px; margin: 0; }
+.progress-legend dt { font-size: 13px; font-weight: 600; }
+.progress-legend dd { margin: 2px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+
+@media (max-width: 760px) {
+  .progress-actions { width: 100%; }
+  .progress-search { flex: 1; min-width: 0; }
+}
+
+/* The work board: goals waiting for work, changes being written, under review, and recently merged. */
+.work-board { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.1fr); gap: 16px; align-items: start; margin-top: 24px; }
+.work-column { min-width: 0; padding: 12px; border-radius: .75rem; background: var(--surface-secondary); }
+.work-column-head { padding: 0 2px 10px; }
+.work-column-head h2 { display: flex; align-items: baseline; gap: 8px; margin: 0; font-size: 1rem; font-weight: 600; }
+.work-count { color: var(--muted); font: 500 12px/1 var(--mono); }
+.work-column-head p { margin: 3px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.4; }
+.work-items { display: grid; gap: 8px; }
+.work-item { display: grid; gap: 3px; min-width: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: .5rem; background: var(--surface); }
+.work-item[hidden] { display: none; }
+.work-item.live { border-color: color-mix(in oklab, var(--accent) 45%, var(--border)); }
+.work-item.proposed { border-style: dashed; background: transparent; }
+.work-item-top { display: flex; align-items: flex-start; gap: 8px; }
+.work-item-title { flex: 1; min-width: 0; color: var(--foreground); font-size: 14px; font-weight: 550; line-height: 1.35; text-decoration: none; overflow-wrap: anywhere; }
+a.work-item-title:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.work-item > a:not(.work-item-title) { color: var(--muted); font-size: 12.5px; text-decoration: none; overflow-wrap: anywhere; }
+.work-item > a:not(.work-item-title):hover { color: var(--accent); }
+.work-item-meta { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.work-item-meta a { color: var(--muted); text-decoration: none; }
+.work-item-meta a:hover { color: var(--accent); }
+.work-item-now { justify-self: start; margin: 2px 0 0; padding: 2px 8px; border-radius: 4px; background: var(--accent-tint); color: var(--accent); font-size: 12.5px; line-height: 1.4; }
+.kind-tag { justify-self: start; color: var(--muted); font: 600 10px/1.3 var(--mono); letter-spacing: .07em; text-transform: uppercase; }
+.work-empty { margin: 0; padding: 14px 12px; border: 1px dashed var(--border); border-radius: .5rem; color: var(--muted); font-size: 13px; line-height: 1.45; }
+.work-day { margin: 6px 2px 0; color: var(--muted); font-size: 12px; font-weight: 600; }
+.work-day:first-child { margin-top: 0; }
+.work-item.merged { padding: 0; }
+.work-item.merged .history-details > summary { display: grid; gap: 3px; padding: 10px 12px; font-size: 13.5px; }
+.work-item.merged .history-details > summary:hover { background: var(--surface-secondary); border-radius: .5rem; }
+.work-item-subject { color: var(--foreground); line-height: 1.35; text-decoration: none; overflow-wrap: anywhere; }
+.work-item-subject:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.work-item.merged .history-steps { margin: 0 12px 10px; }
+.work-column .steps-line { gap: 4px 8px; font-size: 11.5px; }
+.work-column .steps-line li + li::before { display: none; }
+.work-column .step-mark { width: 14px; height: 14px; font-size: 9px; }
+.finished-items { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); margin-top: 8px; }
+@media (max-width: 1150px) { .work-board { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 680px) { .work-board { grid-template-columns: minmax(0, 1fr); } }
+.work-filter { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.work-filter .filter-chip { padding: 4px 9px; font-size: 12px; text-transform: none; }
+.work-item-text { margin: 0; color: var(--foreground); font-size: 12.5px; line-height: 1.45; }
+.change-number { margin-inline-end: 2px; color: var(--muted); font-family: var(--mono); font-size: .92em; }
+
+/* Colour: one calm colour per column, from the site's status family, as a thin edge, a dot by the
+   heading, the edge of live items and the change numbers. The words always say the same. */
+.work-column { --col: color-mix(in oklab, var(--foreground) 38%, var(--background)); border-top: 3px solid var(--col);
+  background: color-mix(in oklab, var(--col) 5%, var(--surface-secondary)); }
+.col-working { --col: var(--status-violet); }
+.col-review { --col: var(--status-blue); }
+.col-merged { --col: var(--status-teal); }
+.work-column-head h2::before { content: ""; flex: none; align-self: center; width: 8px; height: 8px; border-radius: 50%; background: var(--col); }
+.work-item.live { border-color: color-mix(in oklab, var(--col) 35%, var(--border)); border-inline-start: 3px solid var(--col); }
+.work-item-now { background: color-mix(in oklab, var(--col) 12%, var(--surface)); color: color-mix(in oklab, var(--col) 75%, var(--foreground)); }
+.work-column .steps-line .step-now { color: var(--col); }
+.work-column .steps-line .step-now .step-mark { border-color: var(--col); background: var(--col); }
+.work-column .steps-line .step-done .step-mark { border-color: var(--col); color: var(--col); }
+.col-merged .change-number, .col-review .change-number, .col-working .change-number { color: color-mix(in oklab, var(--col) 80%, var(--foreground)); font-weight: 600; }
+.work-item:hover { border-color: color-mix(in oklab, var(--col) 40%, var(--border)); }
+.col-waiting .kind-tag { color: color-mix(in oklab, var(--foreground) 55%, var(--background)); }
+.work-filter .filter-chip[aria-pressed="true"] { border-color: var(--foreground); background: var(--foreground); color: var(--background); }
+.work-empty { border-color: color-mix(in oklab, var(--col) 30%, var(--border)); background: color-mix(in oklab, var(--col) 4%, transparent); }
+.progress-purposes { max-width: 46rem; margin: 10px 0 0; }
+.work-on { margin-top: 2px; }
+.work-on-button { padding: 0; font-size: 12.5px; }
+.work-on-button::after { content: " →"; }
+.work-on-button[aria-expanded="true"]::after { content: " ↓"; }
+.work-on-panel { display: grid; gap: 4px; margin-top: 6px; padding: 8px 10px; border-radius: 4px; background: var(--surface-secondary); }
+.work-on-panel[hidden] { display: none; }
+.work-on-panel code { color: var(--foreground); font-size: 11.5px; line-height: 1.5; overflow-wrap: anywhere; user-select: all; }
+.work-on-note { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.work-search { min-width: 0; margin-top: 8px; padding: 0 8px; }
+.work-search input { padding: 6px 0; font-size: 13px; }
+.work-help { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 8px !important; font-size: 12.5px; }
+.work-help a:first-child { font-weight: 600; color: var(--col); }
+.work-help a:last-child { color: var(--muted); }
+/* Ways to help, beside the descriptions at the top of the workflow. */
+.ways-to-help { flex: 0 1 340px; min-width: min(100%, 280px); padding: 14px 16px; border: 1px solid var(--border); border-radius: .75rem; background: var(--surface); }
+.ways-to-help h2 { margin: 0 0 6px; font-size: .9375rem; font-weight: 600; }
+.ways-to-help ul { display: grid; margin: 0; padding: 0; list-style: none; }
+.ways-to-help li + li { border-top: 1px solid var(--border); }
+.ways-to-help a { display: grid; gap: 1px; padding: 7px 0; color: var(--foreground); text-decoration: none; }
+.ways-to-help a strong { display: inline-flex; align-items: center; gap: 4px; font-size: 13.5px; font-weight: 600; color: var(--accent); }
+.ways-to-help a span { color: var(--muted); font-size: 12px; line-height: 1.4; }
+.ways-to-help a:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+.progress-head { align-items: flex-start; }

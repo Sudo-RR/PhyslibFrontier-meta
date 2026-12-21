@@ -233,16 +233,6 @@ $("#moderate-remove-confirm").addEventListener("click", () => moderate("delete")
 
 // ------------------------------------------------------------ views
 
-// The goals: directions, questions and papers on one page. A chip narrows the list to one kind;
-// #directions and #papers open the page with that chip pressed.
-const KIND_OF_HASH = { questions: "question", directions: "direction", papers: "paper" };
-const KIND_TAG = { question: "Questions", direction: "Directions", paper: "Papers" };
-const EMPTY = {
-  question: "No questions yet. Submit one to suggest it.",
-  direction: "No directions yet.",
-  paper: "No papers yet. Submit one by its arXiv ID.",
-};
-
 // "Proposed by @name on PhyslibArena, 2026-12-12. Approved by @other." as the two short
 // facts a row has room for; the whole line shows when the row is open.
 function creditFacts(credit) {
@@ -331,247 +321,6 @@ function discussion(section, item, onCount = () => {}) {
   return load;
 }
 
-function goalRow({ kind, item, title, href, more, credit, summary, tags, status, statusKey, reference, activity = [] }, votes) {
-  const node = $("#goal-row-template").content.firstElementChild.cloneNode(true);
-  const score = node.querySelector(".vote-score");
-  const buttons = [...node.querySelectorAll(".vote-button")];
-  const showVote = (total, mine) => {
-    score.textContent = total;
-    for (const button of buttons) button.setAttribute("aria-pressed", String(Number(button.dataset.vote) === mine));
-  };
-  showVote(votes.votes[item] || 0, votes.mine[item] || 0);
-  node.querySelector(".goal-vote").setAttribute("aria-label", `Vote on ${title}`);
-  for (const button of buttons) {
-    button.setAttribute("aria-label", `${button.title} ${title}`);
-    button.addEventListener("click", async () => {
-      if (!state.user) return $("#access-dialog").showModal();
-      // Pressing the vote you already gave takes it back.
-      const value = button.getAttribute("aria-pressed") === "true" ? 0 : Number(button.dataset.vote);
-      try {
-        const result = await api("/api/votes", { item, value });
-        showVote(result.votes, result.value);
-      } catch (error) {
-        notice(error.message);
-      }
-    });
-  }
-  // A maintainer files the entry under Physlib folders, with the chips of the proposal dialog.
-  if (state.user?.maintainer) {
-    const filing = node.querySelector(".goal-folders");
-    filing.hidden = false;
-    if (!item.startsWith("paper/")) {
-      const moderate = element("a", "Edit, move or remove", "moderate-link");
-      moderate.href = `#moderate/${item}`;
-      filing.append(moderate);
-    }
-    const filed = new Set(votes.folders?.[item] || []);
-    for (const input of document.querySelectorAll('#submit-form input[name="folder"]')) {
-      const chip = element("button", input.value, "filter-chip");
-      chip.type = "button";
-      chip.setAttribute("aria-pressed", String(filed.has(input.value)));
-      chip.addEventListener("click", async () => {
-        filed.has(input.value) ? filed.delete(input.value) : filed.add(input.value);
-        try {
-          await api("/api/folders", { item, folders: [...filed] });
-          await showGoals(goalOrder.only);
-        } catch (error) {
-          notice(error.message);
-        }
-      });
-      filing.querySelector(".site-filter-row").append(chip);
-    }
-  }
-  // The title opens the entry in place: all of its text, and a way on to the rest.
-  const details = node.querySelector(".goal-details");
-  const more_ = node.querySelector(".goal-more");
-  // The comment count opens the row in place, for its discussion; the title opens the entry's own page.
-  const count = element("button", "", "text-button goal-comments-toggle");
-  count.type = "button";
-  count.setAttribute("aria-expanded", "false");
-  let comments = 0;
-  const showCount = (n) => {
-    comments = n;
-    count.textContent = `${n} comment${n === 1 ? "" : "s"} ${node.classList.contains("goal-open") ? "▴" : "▾"}`;
-  };
-  const loadComments = discussion(node.querySelector(".directions"), item, showCount);
-  const setOpen = (open) => {
-    node.classList.toggle("goal-open", open);
-    for (const control of node.querySelectorAll("[aria-expanded]")) control.setAttribute("aria-expanded", String(open));
-    details.hidden = !open;
-    showCount(comments);
-    if (open) loadComments().catch((error) => notice(error.message));
-  };
-  count.addEventListener("click", () => setOpen(!node.classList.contains("goal-open")));
-  let toggle;
-  if (href) {
-    toggle = element("a", title, "goal-title");
-    toggle.href = href;
-  } else {                                  // an entry without a page of its own: its title opens the row
-    toggle = element("button", title, "goal-title");
-    toggle.type = "button";
-    toggle.setAttribute("aria-expanded", "false");
-    toggle.addEventListener("click", () => setOpen(!node.classList.contains("goal-open")));
-  }
-  // Who proposed it and when sit beside the title, so the chips below keep to one line.
-  node.querySelector("h3").append(toggle, ...activity.map((fact) => element("span", fact, "goal-byline")));
-  if (more) {
-    const heading = element("header", undefined, "discussion-heading");
-    const target = href || more.href;
-    const open = target.startsWith("#") ? element("a", `${more.label} →`) : link(`${more.label} →`, target);
-    if (target.startsWith("#")) open.href = target;
-    heading.append(element("h4", more.heading), open);
-    more_.append(heading);
-    if (more.text) more_.append(element("p", more.text));
-  }
-  if (credit) more_.append(element("p", credit, "goal-credit"));
-  const text = node.querySelector(".goal-summary");
-  text.textContent = summary || "";
-  text.hidden = !summary;
-  typeset(text);
-  if (reference) {
-    const line = element("p", undefined, "goal-reference");
-    const anchor = element("a", `${reference} ↗`);
-    anchor.href = reference;
-    anchor.rel = "noopener nofollow";
-    line.append(anchor, " ", element("span", new URL(reference).hostname, "link-host"));
-    text.after(line);
-  }
-  node.querySelector(".goal-tags").append(element("span", kind, "filter-chip kind-chip"),
-    ...tags.map((tag) => element("span", tag, "filter-chip")));
-  const chip = node.querySelector(".status-chip");
-  chip.classList.toggle("finished", statusKey === "finished");
-  chip.textContent = status || "";
-  chip.hidden = !status;
-  showCount(votes.comments[item] || 0);
-  node.querySelector(".goal-activity-text").replaceWith(count);
-  node.dataset.search = [title, summary, credit, status, ...activity, ...tags].join(" ").toLowerCase();
-  node.dataset.status = statusKey || status || "";
-  node.dataset.tags = tags.join("|");
-  return node;
-}
-
-// Beside the list: the holding area and the changes still in the pipeline, under the
-// Activity page's own stage names, from the same data.
-async function showGoalSide() {
-  const { changes, submissions } = await api("/api/activity");
-  const entries = {
-    holding: submissions.filter((submission) => submission.status === "pending")
-      .map((submission) => ({ title: submissionWords(submission) })),
-  };
-  for (const status of ["working", "in_review", "sent_back"]) {
-    entries[status] = changes.filter((change) => change.status === status)
-      .map((change) => ({ title: change.subject, href: change.url, note: `${change.author} · ${change.status_text}` }));
-  }
-  $("#goal-side-stages").replaceChildren(...STAGES.filter((stage) => entries[stage.status]).map((stage) => {
-    const items = entries[stage.status];
-    const section = element("section", undefined, `side-stage status-${stage.status}`);
-    // The holding area is where maintainers approve proposals, so for them its name leads there.
-    const heading = element("h3");
-    heading.append(icon(stage.icon), stage.status === "holding" && state.user?.maintainer ? link(stage.label, "#review") : stage.label);
-    heading.append(element("span", String(items.length), "goal-side-count"));
-    section.append(heading);
-    // An empty stage is one line; its explanation is on the Activity page.
-    if (!items.length) {
-      section.classList.add("side-stage-empty");
-      return section;
-    }
-    const list = element("ul");
-    list.append(...items.map(({ title, href, note }) => {
-      const item = element("li");
-      item.append(href ? link(title, href) : element("span", title));
-      // "Sent back: Code review" under a "Sent back" heading only needs the reason.
-      if (note) item.append(element("small", note.replace(`${stage.label}: `, "")));
-      return item;
-    }));
-    section.append(list);
-    return section;
-  }));
-}
-
-function filterGoalRows() {
-  const words = $("#goal-search").elements.q.value.toLowerCase().split(/\s+/).filter(Boolean);
-  const rows = [...document.querySelectorAll("#goal-list .goal-row")];
-  let shown = 0;
-  for (const row of rows) {
-    const chosen = (facet) => [...document.querySelectorAll(`#goal-filters [data-facet="${facet}"][aria-pressed="true"]`)].map((chip) => chip.value);
-    const status = chosen("status");
-    const folder = chosen("folder");
-    row.hidden = !words.every((word) => row.dataset.search.includes(word))
-      || (status.length > 0 && !status.includes(row.dataset.status))
-      || (folder.length > 0 && !folder.some((name) => row.dataset.tags.split("|").includes(name)));
-    if (!row.hidden) shown++;
-  }
-  $("#goal-count").textContent = rows.length ? `${shown} ${shown === 1 ? "goal" : "goals"}` : "";
-}
-
-// How the list is sorted: by comments, by upvotes or by date, most first unless switched.
-const goalOrder = { by: "comments", direction: 1, only: undefined };
-function sortValue(entry, votes) {
-  if (goalOrder.by === "comments") return votes.comments[entry.item] || 0;
-  if (goalOrder.by === "recent") return Date.parse(/\d{4}-\d{2}-\d{2}/.exec(entry.credit || "")?.[0] || "") || 0;
-  return votes.votes[entry.item] || 0;
-}
-
-// A goal's status, from its Status file on the Core: ongoing, or finished (writers no longer work on it).
-function goalStatus(status) {
-  return status === "finished" ? { status: "Finished", statusKey: "finished" } : { status: "Ongoing", statusKey: "ongoing" };
-}
-
-async function showGoals(only) {
-  goalOrder.only = only;
-  const kind = KIND_OF_HASH[only];
-  const list = $("#goal-list");
-  showGoalSide().catch(() => {});
-  const [questions, directions, papers, votes] = await Promise.all([
-    api("/api/questions"), api("/api/directions"), api("/api/papers"), api("/api/votes")]);
-  const items = {
-    question: questions.questions.map((question) => {
-      const { body, credit } = parts(question.text || "");
-      const evidence = Object.entries(question.evidence).filter(([, present]) => present).map(([name]) => name);
-      const chosen = facets(body);
-      return { item: `question/${question.id}`, title: question.title, href: `#question/${question.id}`, summary: chosen.summary, reference: chosen.reference, credit,
-               tags: [...chosen.tags, ...(evidence.length ? evidence : ["no evidence yet"])],
-               ...goalStatus(question.status), activity: creditFacts(credit),
-               more: { heading: "Evidence", label: "Open the question's page",
-                       text: evidence.length ? `Evidence so far: ${evidence.join(", ")}` : "No evidence yet" } };
-    }),
-    direction: directions.directions.map((direction) => {
-      const { body, credit } = parts(direction.text);
-      const chosen = facets(body);
-      return { item: `direction/${direction.id}`, title: direction.title, href: `#direction/${direction.id}`,
-               more: { heading: "Direction", label: "Open the direction's page" },
-               summary: chosen.summary, reference: chosen.reference, credit, tags: chosen.tags,
-               ...goalStatus(direction.status), activity: creditFacts(credit) };
-    }),
-    paper: papers.papers.map((paper) => ({
-      item: `paper/${paper.id}`,
-      title: paper.title,
-      href: `#paper/${paper.id}`,
-      summary: paper.abstract,
-      tags: [paper.links ? `${paper.links} result${paper.links === 1 ? "" : "s"}` : "no results linked yet"],
-      ...goalStatus(paper.status),
-      activity: [paperByline(paper)],
-      more: { heading: "Results", label: "Open the paper's page",
-              text: paper.links ? relationCounts(paper.relations) : "no results linked yet" },
-    })),
-  };
-  for (const chip of document.querySelectorAll("#goal-kinds .filter-chip")) {
-    chip.setAttribute("aria-pressed", String(chip.dataset.kind === (kind || "")));
-  }
-  const shown = Object.entries(items).filter(([name]) => !kind || name === kind)
-    .flatMap(([name, entries]) => entries.map((entry) => ({ ...entry, kind: KIND_TAG[name] })))
-    // Sorted as the reader chose; entries that tie keep their order.
-    .sort((a, b) => goalOrder.direction * (sortValue(b, votes) - sortValue(a, votes)))
-    .map((entry) => goalRow({ ...entry, tags: [...(votes.folders?.[entry.item] || []), ...entry.tags] }, votes));
-  // What each kind of goal is for: all three, or only the kind shown.
-  for (const purpose of document.querySelectorAll("#goal-purposes li")) purpose.hidden = Boolean(kind) && purpose.dataset.kind !== kind;
-  list.replaceChildren(...shown);
-  if (!shown.length) list.append(element("p", kind ? EMPTY[kind] : EMPTY.question, "goal-list-empty"));
-  filterGoalRows();
-  const error = questions.error || directions.error || papers.error;
-  if (error) notice(error);
-}
-
 // A question's page: the question, its evidence file by file, how far it has got, the changes made for it,
 // and the writers' scratchpad.
 const EVIDENCE = [
@@ -597,13 +346,13 @@ function evidenceContent(name, text, base) {
 
 // What each kind of entry's page says and has.
 const ENTRY = {
-  question: { tag: "Question", back: ["#goals", "← All goals"], api: "questions", item: "question",
+  question: { tag: "Question", back: ["#workflow", "← Workflow"], api: "questions", item: "question",
               work: "Put your writer on this question. Run this where the writer is installed: it makes one step of progress on this question, checks it and uploads it.",
           moderate: "Edit, move or remove", description: "Description" },
-  direction: { tag: "Direction", back: ["#directions", "← All directions"], api: "directions", item: "direction",
+  direction: { tag: "Direction", back: ["#workflow", "← Workflow"], api: "directions", item: "direction",
                work: "Put your writer on this direction. Run this where the writer is installed: it brings one part of the library in line with this direction, checks it and uploads it. Every writer also reads it, whatever it works on.",
                moderate: "Edit, move or remove", description: "Description" },
-  paper: { tag: "Paper", back: ["#papers", "← All papers"], api: "papers", item: "paper",
+  paper: { tag: "Paper", back: ["#workflow", "← Workflow"], api: "papers", item: "paper",
            work: "Put your writer on this paper. Run this where the writer is installed: it links some of the paper's results to the library, checks it and uploads it.",
            moderate: "Remove this paper", description: "Abstract" },
 };
@@ -624,7 +373,32 @@ async function showEntry(kind, id) {
     $("#goal-progress").textContent = progress;
     $("#goal-progress").className = `goal-progress progress-${progressKey}`;
   }
-  $("#goal-tags").replaceChildren(...tags.map((tag) => element("span", tag, "filter-chip")));
+  // The Physlib folders a maintainer filed it under, as tags; a maintainer files it here too.
+  const item = `${about.item}/${id}`;
+  const votes = await api("/api/votes").catch(() => ({ folders: {} }));
+  const filed = new Set(votes.folders?.[item] || []);
+  const showTags = () => $("#goal-tags").replaceChildren(...[...filed, ...tags].map((tag) => element("span", tag, "filter-chip")));
+  showTags();
+  const filing = $("#goal-folders");
+  filing.hidden = !state.user?.maintainer;
+  if (state.user?.maintainer) {
+    filing.querySelector(".site-filter-row").replaceChildren(...[...document.querySelectorAll('#submit-form input[name="folder"]')].map((input) => {
+      const chip = element("button", input.value, "filter-chip");
+      chip.type = "button";
+      chip.setAttribute("aria-pressed", String(filed.has(input.value)));
+      chip.addEventListener("click", async () => {
+        filed.has(input.value) ? filed.delete(input.value) : filed.add(input.value);
+        try {
+          await api("/api/folders", { item, folders: [...filed] });
+          chip.setAttribute("aria-pressed", String(filed.has(input.value)));
+          showTags();
+        } catch (error) {
+          notice(error.message);
+        }
+      });
+      return chip;
+    }));
+  }
   $("#entry-description-heading").textContent = about.description;
   $("#entry-description-panel").hidden = !summary;
   const description = $("#goal-text");
@@ -813,10 +587,10 @@ function showSubmit() {
   form.toggleAttribute("data-locked", locked);
   form.querySelector("button[type=submit]").disabled = locked;
   $("#submit-status").hidden = true;
-  // The form opens over the Goals page, which is where a submission ends up.
+  // The form opens over the goals, which is where a submission ends up.
   const dialog = $("#submit-dialog");
   if (!dialog.open) dialog.showModal();
-  return showGoals();
+  return showProgress();
 }
 
 function statusText(submission) {
@@ -1167,10 +941,6 @@ function statusPill(status, text) {
 
 // The reviewer's stages, as its progress notes name what comes next.
 const REVIEW_STEPS = ["Security check", "Dependencies", "Build and CI", "Code review", "Verdict"];
-let activityFilter = null;
-let activityTimer = null;
-let activityShown = 40;
-let goalTitles = null;
 
 function ago(seconds) {
   const minutes = Math.round((Date.now() / 1000 - seconds) / 60);
@@ -1188,29 +958,6 @@ function when(seconds) {
   return node;
 }
 
-// A deadline: "14:30 (in 42 min)", in the viewer's time.
-function until(seconds) {
-  const minutes = Math.round((seconds - Date.now() / 1000) / 60);
-  const clock = new Date(seconds * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  const left = minutes <= 0 ? "now" : minutes < 60 ? `in ${minutes} min` : `in ${Math.floor(minutes / 60)} h ${minutes % 60} min`;
-  const node = element("time", `${clock} (${left})`, "deadline");
-  node.dateTime = new Date(seconds * 1000).toISOString();
-  return node;
-}
-
-function voteChip(name, value) {
-  const words = value > 0 ? "passed" : value < 0 ? "failed" : "not yet";
-  const chip = element("span", undefined, `vote ${value > 0 ? "vote-ok" : value < 0 ? "vote-bad" : "vote-wait"}`);
-  chip.append(icon(value > 0 ? "check" : value < 0 ? "x" : "dot", words), document.createTextNode(name));
-  chip.title = `${name}: ${words}`;
-  return chip;
-}
-
-function submissionWords(submission) {
-  const what = { question: "A question", direction: "A direction", paper: "A paper" }[submission.kind] || "Something";
-  return submission.title ? `${what}: ${submission.title}` : `${what} from @${submission.author}`;
-}
-
 // Which of REVIEW_STEPS the reviewer is on, from its latest note.
 function reviewStep(progress) {
   const text = progress.text || "";
@@ -1218,88 +965,6 @@ function reviewStep(progress) {
   if (/Next: downloading the dependencies/.test(text)) return 1;
   if (/Next: the build/.test(text)) return 2;
   return 0;
-}
-
-function showReviewerNow(changes) {
-  const box = $("#now-reviewer");
-  const current = changes.find((c) => c.progress);
-  const waiting = changes.filter((c) => c.status === "in_review" && !c.progress).sort((a, b) => a.updated - b.updated);
-  const parts = [];
-  if (current) {
-    const step = reviewStep(current.progress);
-    const head = element("p", undefined, "now-line");
-    const busy = element("span", undefined, "now-state now-busy");
-    busy.append(icon("search"), document.createTextNode("Reviewing "));
-    head.append(busy, link(current.subject, current.url));
-    const steps = element("ol", undefined, "reviewer-steps");
-    steps.setAttribute("aria-label", "Stages of the review");
-    steps.append(...REVIEW_STEPS.map((name, index) => {
-      const item = element("li", undefined, index < step ? "step-done" : index === step ? "step-now" : "step-next");
-      item.append(icon(index < step ? "check" : index === step ? "search" : "dot",
-                       index < step ? "done" : index === step ? "now" : "next"), document.createTextNode(name));
-      if (index === step) item.setAttribute("aria-current", "step");
-      return item;
-    }));
-    const meta = element("p", `Patch set ${current.patch_set} · ${current.kind} · ${current.author || "someone"} · started `, "activity-meta");
-    meta.append(when(current.progress.started), document.createTextNode(" · last note "), when(current.progress.at));
-    parts.push(head, steps, meta);
-  } else {
-    parts.push(element("p", waiting.length ? "About to start: it looks for new changes every minute." : "Idle: nothing is waiting for review.", "now-line now-idle"));
-  }
-  if (waiting.length) {
-    const queue = element("div", undefined, "now-queue");
-    queue.append(element("p", `Waiting: ${waiting.length} change${waiting.length === 1 ? "" : "s"}, oldest first`, "now-subtitle"));
-    const list = element("ol");
-    list.append(...waiting.slice(0, 5).map((c) => { const item = element("li"); item.append(link(c.subject, c.url)); return item; }));
-    queue.append(list);
-    parts.push(queue);
-  }
-  box.replaceChildren(...parts);
-}
-
-function claimWords(claim) {
-  const left = claim.more_time_left;
-  switch (claim.state) {
-    case "working": return ["Writing", claim.lapsed ? "the claim has lapsed and is being released" : "claim until", `${left} extension${left === 1 ? "" : "s"} left`];
-    case "in_review": return ["In review", "", ""];
-    case "sent_back": return ["Sent back", claim.lapsed ? "the writer didn't start revising in time" : "writer has until", `${claim.revisions_left} revision${claim.revisions_left === 1 ? "" : "s"} left`];
-    case "blocked": return ["Blocked by the security check", claim.lapsed ? "lapsed" : "lapses", ""];
-    case "approved": return ["Approved, merging", "", ""];
-    case "needs_person": return ["Waiting for a person", "", ""];
-    case "out_of_revisions": return ["Out of revisions, being abandoned", "", ""];
-    case "conflict": return ["Approved, but can't merge", claim.lapsed ? "the writer didn't start updating it in time" : "writer has until", `${claim.updates_left} update${claim.updates_left === 1 ? "" : "s"} left`];
-    case "out_of_updates": return ["Out of updates, being abandoned", "", ""];
-    default: return [claim.state, "", ""];
-  }
-}
-
-function showClaimsNow(changes) {
-  const claims = changes.filter((c) => c.claim && c.claim.state !== "closed")
-    .sort((a, b) => (a.claim.deadline || Infinity) - (b.claim.deadline || Infinity));
-  $("#now-claims").replaceChildren(...claims.map((c) => {
-    const [state, deadlineWords, extra] = claimWords(c.claim);
-    const item = element("li", undefined, `now-claim status-${c.status}`);
-    // What the claim holds: a question, a direction or a paper, with its page here. (Claims from
-    // before questions were renamed call a question a "goal".)
-    const kind = c.claim.kind === "goal" ? "question" : c.claim.kind, id = c.claim.item;
-    const title = (kind && goalTitles?.[`${kind}/${id}`]) || id || c.subject;
-    const head = element("p", undefined, "now-claim-head");
-    const symbol = { working: "pencil", in_review: "clock", sent_back: "return", blocked: "x", approved: "check",
-                     out_of_revisions: "x", conflict: "return", out_of_updates: "x" }[c.claim.state] || "dot";
-    const word = { question: "Question", direction: "Direction", paper: "Paper" }[kind];
-    if (word) head.append(icon(symbol, state), element("span", `${word}:`, "now-claim-kind"), link(title, `#${kind}/${id}`));
-    else head.append(icon(symbol, state), element("span", title));
-    const line = element("p", `${c.author || "A writer"} · ${state}`, "activity-meta");
-    if (deadlineWords) {
-      line.append(document.createTextNode(" · "), icon("hourglass"), document.createTextNode(` ${deadlineWords}`));
-      if (c.claim.deadline && !c.claim.lapsed) line.append(document.createTextNode(" "), until(c.claim.deadline));
-    }
-    if (extra) line.append(document.createTextNode(` · ${extra}`));
-    line.append(document.createTextNode(" · "), link(`change ${c.number}`, c.url));
-    item.append(head, line);
-    return item;
-  }));
-  if (!claims.length) $("#now-claims").append(emptyNode("No direction, question or paper is claimed right now."));
 }
 
 // One event of a change's log, as a line: when, what, and what the message said.
@@ -1316,109 +981,6 @@ function logEntry(event, withSubject) {
     item.append(detail);
   }
   return item;
-}
-
-async function showActivity() {
-  const data = await api("/api/activity");
-  if (!goalTitles) {
-    // Titles of questions, directions and papers, by "question/<id>", "direction/<id>" or "paper/<id>".
-    const titles = async (path, key, kind) => {
-      try { return (await api(path))[key].map((entry) => [`${kind}/${entry.id}`, entry.title]); } catch { return []; }
-    };
-    goalTitles = Object.fromEntries((await Promise.all([titles("/api/questions", "questions", "question"),
-      titles("/api/directions", "directions", "direction"), titles("/api/papers", "papers", "paper")])).flat());
-  }
-  showReviewerNow(data.changes);
-  showClaimsNow(data.changes);
-  const holding = data.submissions.filter((s) => s.status === "pending");
-  const counts = Object.fromEntries(STAGES.map((stage) => [stage.status, 0]));
-  counts.holding = holding.length;
-  for (const change of data.changes) counts[change.status] = (counts[change.status] || 0) + 1;
-
-  // The stages, as cards; clicking one shows only its changes.
-  $("#activity-summary").replaceChildren(...STAGES.map((stage) => {
-    const card = element("button", undefined, `stage status-${stage.status}`);
-    card.type = "button";
-    card.setAttribute("aria-pressed", String(activityFilter === stage.status));
-    const top = element("span", undefined, "stage-top");
-    top.append(element("span", String(counts[stage.status] || 0), "stage-count"), icon(stage.icon));
-    card.append(top,
-                element("span", stage.label, "stage-label"), element("span", stage.hint, "stage-hint"));
-    card.addEventListener("click", () => {
-      activityFilter = activityFilter === stage.status ? null : stage.status;
-      showActivity().catch((error) => notice(error.message));
-    });
-    return card;
-  }));
-
-  // The changes, and the submissions still in the holding area, newest activity first. Each change's
-  // log opens under it; which ones are open survives the page's updates.
-  const open = new Set([...document.querySelectorAll("#activity-changes details[open]")].map((d) => d.dataset.number));
-  const rows = [
-    ...holding.map((s) => ({ status: "holding", at: s.created_at, submission: s })),
-    ...data.changes.map((c) => ({ status: c.status, at: c.updated, change: c })),
-  ].filter((row) => !activityFilter || row.status === activityFilter).sort((a, b) => b.at - a.at);
-  const stage = STAGES.find((s) => s.status === activityFilter);
-  $("#activity-filter").textContent = stage ? `— ${stage.label.toLowerCase()} only (click the card again for all)` : "";
-  $("#activity-changes").replaceChildren(...rows.map((row) => {
-    const item = element("li", undefined, `activity-change status-${row.status}`);
-    const head = element("div", undefined, "activity-change-head");
-    if (row.change) {
-      const c = row.change;
-      head.append(statusPill(c.status, c.status_text), link(c.subject, c.url));
-      const meta = [c.kind, c.author, c.patch_set > 1 && !c.claim ? `revised (patch set ${c.patch_set})` : null].filter(Boolean);
-      const line = element("p", meta.join(" · ") + " · ", "activity-meta");
-      line.append(when(c.updated));
-      const votes = element("div", undefined, "votes");
-      votes.append(...Object.entries(c.votes).map(([name, value]) => voteChip(name, value)));
-      item.append(head, line, votes);
-      const latest = c.events[c.events.length - 1];
-      if (latest) {
-        const log = element("details", undefined, "change-log");
-        log.dataset.number = String(c.number);
-        log.open = open.has(String(c.number));
-        const summary = element("summary");
-        summary.append(element("span", `Latest: ${latest.text}`, "change-log-latest"),
-                       element("span", `Log · ${c.events.length}`, "change-log-count"));
-        const entries = element("ol", undefined, "activity-feed change-log-entries");
-        entries.append(...c.events.map((event) => logEntry(event, false)));
-        log.append(summary, entries);
-        item.append(log);
-      }
-    } else {
-      const s = row.submission;
-      head.append(statusPill("holding", "In the holding area"),
-                  element("span", submissionWords(s), "activity-title"));
-      const line = element("p", `submitted by @${s.author} on the Arena · `, "activity-meta");
-      line.append(when(s.created_at));
-      item.append(head, line);
-    }
-    return item;
-  }));
-  if (!rows.length) $("#activity-changes").append(emptyNode(activityFilter ? "Nothing at this stage." : "Nothing in the last 30 days."));
-
-  // The whole log, newest first: submissions, approvals, claims, uploads, the reviewer's progress, merges.
-  const events = [];
-  for (const s of data.submissions) {
-    events.push({ at: s.created_at, kind: "submitted", text: `${submissionWords(s)} — submitted by @${s.author}` });
-    if (s.status === "approved" && s.decided_at) {
-      events.push({ at: s.decided_at, kind: "approved", text: `Approved by @${s.decided_by}, opened as a change`, href: s.change_url });
-    } else if (s.status === "rejected" && s.decided_at) {
-      events.push({ at: s.decided_at, kind: "abandoned", icon: "x", text: `${submissionWords(s)} — not taken up by a maintainer` });
-    }
-  }
-  for (const c of data.changes) {
-    c.events.forEach((e, order) => events.push({ ...e, order, subject: c.subject, href: c.url }));
-  }
-  // Newest first; events of one change in the same second keep their order, reversed.
-  events.sort((a, b) => b.at - a.at || (b.order ?? 0) - (a.order ?? 0));
-  $("#activity-feed").replaceChildren(...events.slice(0, activityShown).map((e) => logEntry(e, true)));
-  if (!events.length) $("#activity-feed").append(emptyNode("No events in the last 30 days."));
-  const more = $("#activity-more");
-  more.hidden = events.length <= activityShown;
-  more.textContent = `Show more (${events.length - activityShown} older)`;
-  more.onclick = () => { activityShown += 60; showActivity().catch((error) => notice(error.message)); };
-  $("#activity-updated").textContent = `Updated ${new Date().toLocaleTimeString()}. ${data.error || ""}`;
 }
 
 function kindName(submission) {
@@ -1907,18 +1469,515 @@ function behaviourCommands(feature, ruleIds) {
   return section;
 }
 
+// ------------------------------------------------------------ progress
+
+// One page for every goal and the work on it (#workflow), laid out as projects that readers could
+// follow have done it: the goals as rows, each with a plain status word and, only when something is
+// happening, a line saying what; the changes in progress, each with its steps; and a digest of what
+// happened, day by day. Everything comes from the repository, Gerrit and the reviewer (never set by
+// hand), from /api/activity, /api/questions, /api/directions, /api/papers and /api/votes, and it
+// updates every 30 seconds while it is open.
+
+const GOAL_KINDS = [
+  { kind: "direction", title: "Directions", purpose: "Formalize established physics that will be generally useful." },
+  { kind: "question", title: "Questions", purpose: "Answer questions physicists want answered, with the evidence in Lean." },
+  { kind: "paper", title: "Papers", purpose: "Get research papers' results into the library, and establish they are correct." },
+];
+const LIVE = new Set(["working", "in_review", "sent_back", "approved"]);
+const STEPS = ["Security check", "Build", "Review", "Merged"];
+const DAY = 24 * 60 * 60;
+let progressTimer = null;
+let progressData = null;
+
+// The goal a change is for, as "question/<id>", "direction/<id>" or "paper/<id>". (Claims from before
+// questions were renamed call a question a "goal".)
+function changeGoal(change) {
+  if (change.question) return `question/${change.question}`;
+  if (change.direction) return `direction/${change.direction}`;
+  if (change.paper) return `paper/${change.paper}`;
+  if (change.claim?.item) return `${change.claim.kind === "goal" ? "question" : change.claim.kind}/${change.claim.item}`;
+  return null;
+}
+
+// A change the Arena itself made: adding, editing, moving or removing a goal a maintainer decided on.
+function isHousekeeping(change) {
+  return /^(add|edit|remove)-|-to-/.test(change.task || "");
+}
+
+// A claim let go before anything was uploaded: it holds no work, so the page leaves it out.
+function isReleasedClaim(change) {
+  return change.status === "abandoned" && !change.events.some((event) => event.kind === "upload");
+}
+
+function plural(n, word) {
+  return `${n} ${word}${n === 1 ? "" : "s"}`;
+}
+
+function duration(seconds) {
+  const minutes = Math.max(0, Math.round((Date.now() / 1000 - seconds) / 60));
+  return minutes < 60 ? `${minutes} min` : minutes < 60 * 24 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min`
+    : plural(Math.round(minutes / 60 / 24), "day");
+}
+
+// Which of STEPS a change has reached (0 to 3), and whether the review stopped there.
+function changeStep(change) {
+  if (change.status === "approved" || change.status === "merged") return { at: 3, stopped: false };
+  if (change.status === "sent_back") {
+    const votes = change.votes || {};
+    return { at: votes["Security check"] < 0 ? 0 : votes.CI < 0 ? 1 : 2, stopped: true };
+  }
+  if (change.status === "in_review" && change.progress) {
+    return { at: [0, 1, 1, 2][reviewStep(change.progress)] ?? 0, stopped: false };
+  }
+  return { at: 0, stopped: false };
+}
+
+// Why a change was sent back, in one sentence from the reviewer's verdict.
+function sentBackReason(change) {
+  const verdict = [...change.events].reverse().find((event) => event.kind === "sent_back");
+  const text = verdict?.detail || "";
+  const reason = /Security check: (?:blocked|failed)[^.]*\.|`[^`]+` failed[^.]*\.|CI: failed[^.]*\.|Code review: [^.]*\./.exec(text);
+  return reason ? reason[0] : change.status_text;
+}
+
+// Why a change was closed without merging, in a few words.
+function closedReason(change) {
+  const last = change.events[change.events.length - 1];
+  const text = last?.detail || "";
+  if (/at most \d+ patch sets/.test(text)) return "it was sent back too many times";
+  if (/claim[^.]*lapsed/.test(text)) return "its writer's time ran out";
+  return "";
+}
+
+// What is happening on a goal now, in one line: who, doing what, for how long.
+function nowNote(change) {
+  const who = change.author || "A writer";
+  if (change.status === "working") {
+    const until = change.claim?.deadline && !change.claim.lapsed
+      ? ` · until ${new Date(change.claim.deadline * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "";
+    return `Being written by ${who} · ${duration(change.created)}${until}`;
+  }
+  if (change.status === "in_review") {
+    return change.progress ? `Change in review: ${STEPS[changeStep(change).at].toLowerCase()} · ${duration(change.progress.started)}`
+      : `Change waiting for the reviewer · ${duration(change.updated)}`;
+  }
+  if (change.status === "sent_back") return `Change sent back for changes · waiting for ${who} to revise it`;
+  if (change.status === "approved") return "Change passed review · merging";
+  return change.status_text;
+}
+
+function voteControl(item, title, votes) {
+  const box = element("div", undefined, "row-vote");
+  box.setAttribute("role", "group");
+  box.setAttribute("aria-label", `Vote on ${title}`);
+  const up = element("button", "▲", "row-vote-button");
+  const down = element("button", "▼", "row-vote-button");
+  const score = element("span", String(votes.votes[item] || 0), "row-vote-score");
+  const show = (total, mine) => {
+    score.textContent = String(total);
+    up.setAttribute("aria-pressed", String(mine === 1));
+    down.setAttribute("aria-pressed", String(mine === -1));
+  };
+  show(votes.votes[item] || 0, votes.mine[item] || 0);
+  for (const [button, value, words] of [[up, 1, "Upvote"], [down, -1, "Downvote"]]) {
+    button.type = "button";
+    button.title = words;
+    button.setAttribute("aria-label", `${words} ${title}`);
+    button.addEventListener("click", async () => {
+      if (!state.user) return $("#access-dialog").showModal();
+      const next = button.getAttribute("aria-pressed") === "true" ? 0 : value;
+      try {
+        const result = await api("/api/votes", { item, value: next });
+        show(result.votes, result.value);
+      } catch (error) {
+        notice(error.message);
+      }
+    });
+  }
+  box.append(up, score, down);
+  return box;
+}
+
+// A question's two parts: stated in Lean (Challenge.lean), and answered (Solution.lean).
+function questionParts(entry) {
+  const files = entry.evidence || {};
+  const box = element("span", undefined, "question-parts");
+  for (const [done, words] of [[files["Challenge.lean"], "Question stated"], [files["Solution.lean"], "Answer proved"]]) {
+    const part = element("span", undefined, `question-part${done ? " done" : ""}`);
+    part.append(element("span", done ? "✓" : "○", "question-mark"), document.createTextNode(words));
+    part.title = `${words}: ${done ? "yes" : "not yet"}`;
+    box.append(part);
+  }
+  return box;
+}
+
+// The goals, each with its changes over the last 30 days, the one in flight, and its status word.
+function progressGoals(data) {
+  const byGoal = new Map();
+  for (const change of data.activity.changes) {
+    const key = changeGoal(change);
+    if (!key || isHousekeeping(change)) continue;
+    if (!byGoal.has(key)) byGoal.set(key, []);
+    byGoal.get(key).push(change);
+  }
+  const recent = Date.now() / 1000 - 30 * DAY;
+  const make = (kind, entry, title, byline, text, started) => {
+    const item = `${kind}/${entry.id}`;
+    const changes = byGoal.get(item) || [];
+    const merged = changes.filter((c) => c.status === "merged").sort((a, b) => b.updated - a.updated);
+    const live = changes.filter((c) => LIVE.has(c.status)).sort((a, b) => b.updated - a.updated)[0];
+    const proposed = Date.parse(/\d{4}-\d{2}-\d{2}/.exec(byline || "")?.[0] || "") / 1000;
+    const status = entry.status === "finished" ? "Finished"
+      : !started && !changes.some((c) => !isReleasedClaim(c)) && proposed > recent ? "Not started yet" : "Ongoing";
+    return { kind, item, entry, title, byline, live, merged, status, latest: Math.max(0, ...changes.map((c) => c.updated)),
+             search: [title, byline, text, ...changes.map((c) => `${c.subject} ${c.author || ""}`)].join(" ").toLowerCase() };
+  };
+  return [
+    ...data.directions.map((d) => { const { body, credit } = parts(d.text); return make("direction", d, d.title, creditFacts(credit).join(" · "), body, false); }),
+    ...data.questions.map((q) => {
+      const { body, credit } = parts(q.text || "");
+      return make("question", q, q.title, creditFacts(credit).join(" · "), body, Object.values(q.evidence || {}).some(Boolean));
+    }),
+    ...data.papers.map((p) => make("paper", p, p.title, paperByline(p), p.abstract || "", Boolean(p.links))),
+  ];
+}
+
+const KIND_WORDS = { direction: "Direction", question: "Question", paper: "Paper" };
+// The tasks any writer can pick up at any time, which aren't for one goal (Writer/tasks.toml).
+const GENERAL_TASKS = [
+  { task: "clean-up", title: "Clean up", text: "Bring code in the library up to the standard of the Physlib handbook: simpler, shorter, clearer; and tidy questions' evidence." },
+  { task: "attribution", title: "Attribution", text: "Find where work is badly attributed to the existing literature, and improve it." },
+  { task: "bump", title: "Version bump", text: "Move the library to more recent versions of Physlib, Mathlib and Lean." },
+];
+let waitingKind = "";
+let waitingShown = 8;
+const TASK_WORDS = { "clean-up": "Clean-up", attribution: "Attribution", bump: "Version bump" };
+
+// What a change is for, as a small label: the kind of goal, the task, or the Arena's own change.
+function kindLabel(change, goal) {
+  if (isHousekeeping(change)) return change.kind;
+  const kind = (goal || "").split("/")[0];
+  return KIND_WORDS[kind] || TASK_WORDS[change.task] || change.kind || "Change";
+}
+
+// A change as its number and title, linked to it on the Core.
+function changeLink(change, className = "") {
+  const node = link("", change.url);
+  if (className) node.className = className;
+  node.append(element("span", `#${change.number}`, "change-number"), document.createTextNode(` ${change.subject}`));
+  return node;
+}
+
+// "Work on this": copies the command that runs a writer on one goal or task, and opens it below,
+// with what to do next. Pressed again, it closes.
+function workCommand(command) {
+  const box = element("div", undefined, "work-on");
+  const button = element("button", "Work on this", "text-button work-on-button");
+  button.type = "button";
+  button.setAttribute("aria-expanded", "false");
+  const panel = element("div", undefined, "work-on-panel");
+  panel.hidden = true;
+  const code = element("code", command);
+  const note = element("p", "", "work-on-note");
+  const setup = element("a", "the two-line setup", "work-on-setup");
+  setup.href = "#home";
+  setup.dataset.anchor = "run-writer-title";
+  panel.append(code, note);
+  button.addEventListener("click", async () => {
+    const open = panel.hidden;
+    panel.hidden = !open;
+    button.setAttribute("aria-expanded", String(open));
+    if (!open) return;
+    let copied = false;
+    try {
+      await navigator.clipboard.writeText(command);
+      copied = true;
+    } catch { /* the command is shown to select and copy */ }
+    note.replaceChildren(document.createTextNode(copied ? "Copied. Run it in a terminal on your computer. "
+      : "Copy it and run it in a terminal on your computer. "),
+      document.createTextNode("Haven't set up a writer yet? See "), setup, document.createTextNode("."));
+  });
+  box.append(button, panel);
+  return box;
+}
+
+function kindTag(words) {
+  return element("span", words, "kind-tag");
+}
+
+// A goal nobody is working on: what it is, how it stands, and its merged work.
+function waitingItem(goal, votes) {
+  const item = element("article", undefined, "work-item");
+  item.dataset.search = goal.search;
+  item.dataset.kind = goal.kind;
+  const top = element("div", undefined, "work-item-top");
+  const title = element("a", goal.title, "work-item-title");
+  title.href = `#${goal.item}`;
+  top.append(title, voteControl(goal.item, goal.title, votes));
+  item.append(kindTag(KIND_WORDS[goal.kind]), top);
+  if (goal.kind === "question" && goal.status !== "Not started yet") item.append(questionParts(goal.entry));
+  const facts = element("p", undefined, "work-item-meta");
+  if (goal.kind === "paper" && goal.entry.links) facts.append(document.createTextNode(`${plural(goal.entry.links, "result")} linked · `));
+  if (goal.merged.length) {
+    facts.append(document.createTextNode(`${plural(goal.merged.length, "change")} merged in 30 days · last `), when(goal.merged[0].updated));
+  } else {
+    facts.append(document.createTextNode(goal.status === "Not started yet" ? "Not started yet" : "No changes merged in 30 days"));
+  }
+  item.append(facts);
+  if (goal.status !== "Finished") item.append(workCommand(`physlib-frontier work --${goal.kind} ${goal.entry.id}`));
+  return item;
+}
+
+// A general task: what it is, and its merged work.
+function taskItem(task, merged) {
+  const item = element("article", undefined, "work-item");
+  item.dataset.kind = "task";
+  item.dataset.search = `${task.title} ${task.text}`.toLowerCase();
+  item.append(kindTag("General task"), element("span", task.title, "work-item-title"), element("p", task.text, "work-item-text"));
+  const facts = element("p", undefined, "work-item-meta");
+  if (merged.length) facts.append(document.createTextNode(`${plural(merged.length, "change")} merged in 30 days · last `), when(merged[0].updated));
+  else facts.append(document.createTextNode("No changes merged in 30 days"));
+  item.append(facts, workCommand(`physlib-frontier work --task ${task.task}`));
+  return item;
+}
+
+// A change a writer is writing, or revising after review.
+function workingItem(change, titles) {
+  const goal = changeGoal(change);
+  const item = element("article", undefined, "work-item live");
+  item.dataset.search = `${change.subject} ${change.author || ""} ${titles[goal] || ""}`.toLowerCase();
+  item.append(kindTag(kindLabel(change, goal)));
+  const title = goal && titles[goal] ? element("a", titles[goal], "work-item-title") : changeLink(change, "work-item-title");
+  if (goal && titles[goal]) title.href = `#${goal}`;
+  item.append(title);
+  if (change.status === "sent_back") {
+    item.append(changeLink(change));
+    const why = element("p", undefined, "work-item-now");
+    why.append(element("strong", "Revising after review"), document.createTextNode(` · ${sentBackReason(change)}`));
+    item.append(why);
+    item.append(element("p", isHousekeeping(change) ? "A maintainer decides what happens next." : `${change.author || "A writer"} · sent back ${ago(change.updated)}`, "work-item-meta"));
+  } else {
+    item.append(element("p", nowNote(change), "work-item-now"));
+  }
+  return item;
+}
+
+// A change being reviewed: its steps, and whose turn it is.
+function reviewItem(change, titles) {
+  const goal = changeGoal(change);
+  const item = element("article", undefined, "work-item live");
+  item.dataset.search = `${change.subject} ${change.author || ""} ${titles[goal] || ""}`.toLowerCase();
+  item.append(kindTag(kindLabel(change, goal)));
+  if (goal && titles[goal]) {
+    const to = element("a", titles[goal], "work-item-title");
+    to.href = `#${goal}`;
+    item.append(to, changeLink(change));
+  } else {
+    item.append(changeLink(change, "work-item-title"));
+  }
+  const { at } = changeStep(change);
+  const steps = element("ol", undefined, "steps-line");
+  steps.setAttribute("aria-label", "Steps of the review");
+  STEPS.forEach((name, index) => {
+    const state = index < at ? "done" : index > at ? "next" : change.status === "in_review" && !change.progress ? "next" : "now";
+    const step = element("li", undefined, `step-${state}`);
+    step.append(element("span", state === "done" ? "✓" : "", "step-mark"), document.createTextNode(name));
+    if (state === "now") step.setAttribute("aria-current", "step");
+    steps.append(step);
+  });
+  item.append(steps);
+  item.append(element("p", change.status === "approved" ? "Passed review · merging"
+    : change.progress ? `The reviewer is on ${STEPS[at].toLowerCase()} · ${duration(change.progress.started)}`
+    : `Waiting for the reviewer · ${duration(change.updated)}`, "work-item-meta"));
+  return item;
+}
+
+// A merged change, as the change itself: its number and title, who made it, and when; open it for its steps.
+function mergedItem(change) {
+  const item = element("article", undefined, "work-item merged");
+  item.dataset.search = `${change.number} ${change.subject} ${change.author || ""}`.toLowerCase();
+  const row = element("details", undefined, "history-details");
+  row.dataset.number = String(change.number);
+  const summary = element("summary");
+  summary.append(changeLink(change, "work-item-subject"));
+  const meta = element("span", undefined, "work-item-meta");
+  meta.append(document.createTextNode(`${change.author || "someone"} · `), when(change.updated));
+  summary.append(meta);
+  const steps = element("ol", undefined, "activity-feed history-steps");
+  steps.append(...change.events.map((event) => logEntry(event, false)));
+  row.append(summary, steps);
+  item.append(row);
+  return item;
+}
+
+function dayName(seconds) {
+  const day = new Date(seconds * 1000);
+  const start = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((start(new Date()) - start(day)) / (DAY * 1000));
+  if (days === 0) return "Today";
+  if (days === 1) return "Yesterday";
+  return day.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" });
+}
+
+function emptyColumn(words) {
+  return element("p", words, "work-empty");
+}
+
+function filterProgress() {
+  const words = $("#progress-search").elements.q.value.toLowerCase().split(/\s+/).filter(Boolean);
+  // The search and the kind chips narrow the goals and tasks waiting for work.
+  // Of the items that match, the first waitingShown are shown; "Show more" shows the rest.
+  let matching = 0;
+  for (const node of document.querySelectorAll("#items-waiting .work-item[data-search]")) {
+    const matches = (!waitingKind || node.dataset.kind === waitingKind) && words.every((word) => node.dataset.search.includes(word));
+    if (matches) matching++;
+    node.hidden = !matches || matching > waitingShown;
+  }
+  const more = $("#waiting-more");
+  more.hidden = matching <= waitingShown;
+  more.textContent = `Show ${matching - waitingShown} more`;
+  const counted = [...document.querySelectorAll("#items-waiting .work-item:not(.proposed)")]
+    .filter((node) => (!waitingKind || node.dataset.kind === waitingKind) && words.every((word) => node.dataset.search.includes(word)));
+  $("#count-waiting").textContent = String(counted.length);
+  for (const chip of document.querySelectorAll("#waiting-filter .filter-chip")) chip.setAttribute("aria-pressed", String(chip.dataset.kind === waitingKind));
+}
+
+let mergedShown = 12;
+
+function renderProgress() {
+  const data = progressData;
+  const goals = progressGoals(data);
+  const titles = Object.fromEntries(goals.map((goal) => [goal.item, goal.title]));
+  const votes = data.votes;
+  const changes = data.activity.changes;
+  // The Arena's own changes in flight (a goal being added, edited or removed) aren't writers' work: they
+  // show among the goals waiting, as proposed.
+  const live = changes.filter((c) => LIVE.has(c.status) && !isHousekeeping(c));
+  const arenaLive = changes.filter((c) => LIVE.has(c.status) && isHousekeeping(c));
+  const merged = changes.filter((c) => c.status === "merged" && !isHousekeeping(c)).sort((a, b) => b.updated - a.updated);
+
+  $("#ways-approve").hidden = !state.user?.maintainer;
+
+  // The status line, in words.
+  const status = $("#progress-status");
+  const writers = new Set(live.filter((c) => c.status === "working" || c.status === "sent_back").map((c) => c.author)).size;
+  status.replaceChildren(document.createTextNode(`${writers ? `${plural(writers, "writer")} at work` : "No writer at work right now"} · `));
+  if (merged[0]) status.append(document.createTextNode("last merged "), when(merged[0].updated), document.createTextNode(" · "));
+  status.append(document.createTextNode(`${merged.filter((c) => c.updated > Date.now() / 1000 - 7 * DAY).length} merged in the last 7 days`));
+
+  // Waiting for work: ongoing goals with nothing in flight, the recently active first; goals nobody has
+  // started fold into one line at the bottom.
+  const order = (a, b) => b.latest - a.latest || (votes.votes[b.item] || 0) - (votes.votes[a.item] || 0)
+    || GOAL_KINDS.findIndex((k) => k.kind === a.kind) - GOAL_KINDS.findIndex((k) => k.kind === b.kind);
+  const waiting = goals.filter((goal) => goal.status !== "Finished" && !goal.live).sort(order);
+  // Goals with work come first, then the general tasks, then goals not started yet; "Show more" shows the rest.
+  const taskMerged = (task) => merged.filter((c) => c.task === task);
+  const waitingNodes = waiting.filter((goal) => goal.status !== "Not started yet").map((goal) => waitingItem(goal, votes));
+  waitingNodes.push(...GENERAL_TASKS.map((task) => taskItem(task, taskMerged(task.task))));
+  waitingNodes.push(...waiting.filter((goal) => goal.status === "Not started yet").map((goal) => waitingItem(goal, votes)));
+  for (const c of arenaLive) {
+    const item = element("article", undefined, "work-item proposed");
+    item.dataset.kind = c.task.replace(/^.*-/, "");
+    item.dataset.search = c.subject.toLowerCase();
+    const title = link(c.subject.replace(/^[A-Z][a-z]+ [a-z]+:\s*/, ""), c.url);
+    title.className = "work-item-title";
+    const state = c.status === "sent_back" ? `approved, but ${sentBackReason(c).replace(/\.$/, "").toLowerCase()}; a maintainer decides what happens next`
+      : "approved, being added";
+    item.append(kindTag(c.kind), title, element("p", `${state} · ${ago(c.updated)}`, "work-item-meta"));
+    waitingNodes.push(item);
+  }
+  for (const s of data.activity.submissions.filter((s) => s.status === "pending")) {
+    const item = element("article", undefined, "work-item proposed");
+    item.dataset.kind = s.kind;
+    item.dataset.search = `${s.title || ""} ${s.author}`.toLowerCase();
+    const title = state.user?.maintainer ? element("a", s.title || `from @${s.author}`, "work-item-title") : element("span", s.title || `from @${s.author}`, "work-item-title");
+    if (state.user?.maintainer) title.href = "#review";
+    item.append(kindTag(`Proposed ${(KIND_WORDS[s.kind] || "goal").toLowerCase()}`), title,
+                element("p", `by @${s.author} · waiting for a maintainer · ${ago(s.created_at)}`, "work-item-meta"));
+    waitingNodes.push(item);
+  }
+  $("#items-waiting").replaceChildren(...(waitingNodes.length ? waitingNodes : [emptyColumn("Every goal is being worked on.")]));
+
+  // Being worked on: writers writing, or revising after review; and how many writers on each kind of task.
+  const working = live.filter((c) => c.status === "working" || c.status === "sent_back").sort((a, b) => b.updated - a.updated);
+  $("#count-working").textContent = String(working.length);
+  const byKind = {};
+  for (const change of working) {
+    const words = kindLabel(change, changeGoal(change));
+    byKind[words] = (byKind[words] || 0) + 1;
+  }
+  $("#working-breakdown").textContent = working.length
+    ? Object.entries(byKind).map(([words, n]) => (n === 1 ? `1 on a ${words.toLowerCase()}` : `${n} on ${words.toLowerCase()}s`)).join(" · ")
+    : "Writers writing or revising a change.";
+  $("#items-working").replaceChildren(...(working.length ? working.map((c) => workingItem(c, titles))
+    : [emptyColumn("No writer is working right now. When one starts on a goal, it shows here.")]));
+
+  // Under review.
+  const reviewing = live.filter((c) => c.status === "in_review" || c.status === "approved").sort((a, b) => b.updated - a.updated);
+  $("#count-review").textContent = String(reviewing.length);
+  $("#items-review").replaceChildren(...(reviewing.length ? reviewing.map((c) => reviewItem(c, titles))
+    : [emptyColumn("Nothing is being reviewed right now.")]));
+
+  // Recently merged: the last 7 days.
+  const open = new Set([...document.querySelectorAll("#items-merged details[open]")].map((d) => d.dataset.number));
+  const week = merged.filter((c) => c.updated > Date.now() / 1000 - 7 * DAY);
+  $("#count-merged").textContent = String(week.length);
+  const shown = week.slice(0, mergedShown);
+  const mergedNodes = [];
+  let day = null;
+  for (const change of shown) {
+    const name = dayName(change.updated);
+    if (name !== day) { mergedNodes.push(element("h3", name, "work-day")); day = name; }
+    const node = mergedItem(change);
+    node.querySelector("details").open = open.has(String(change.number));
+    mergedNodes.push(node);
+  }
+  $("#items-merged").replaceChildren(...(mergedNodes.length ? mergedNodes : [emptyColumn("Nothing merged in the last 7 days.")]));
+  $("#merged-more").hidden = week.length <= mergedShown;
+
+  // Finished goals, folded away below.
+  const finished = goals.filter((goal) => goal.status === "Finished");
+  $("#goal-finished").hidden = !finished.length;
+  $("#goal-finished-summary").textContent = `Finished goals · ${finished.length}`;
+  $("#items-finished").replaceChildren(...finished.map((goal) => waitingItem(goal, votes)));
+
+  $("#progress-updated").textContent = `As of ${new Date().toLocaleTimeString()}; it updates every 30 seconds. ${data.activity.error || ""}`;
+  filterProgress();
+}
+
+async function showProgress() {
+  const [activity, questions, directions, papers, votes] = await Promise.all([
+    api("/api/activity"), api("/api/questions"), api("/api/directions"), api("/api/papers"), api("/api/votes")]);
+  progressData = { activity, questions: questions.questions, directions: directions.directions, papers: papers.papers, votes };
+  renderProgress();
+  const error = questions.error || directions.error || papers.error;
+  if (error) notice(error);
+}
+
+$("#progress-search").addEventListener("input", filterProgress);
+$("#progress-search").addEventListener("submit", (event) => event.preventDefault());
+$("#merged-more").addEventListener("click", () => { mergedShown += 20; renderProgress(); });
+$("#waiting-more").addEventListener("click", () => { waitingShown = Infinity; filterProgress(); });
+for (const chip of document.querySelectorAll("#waiting-filter .filter-chip")) {
+  chip.addEventListener("click", () => { waitingKind = chip.dataset.kind; filterProgress(); });
+}
+
 const VIEWS = {
   home: () => {},
-  activity: showActivity,
+  workflow: showProgress,
+  // The Goals and Activity pages, and the board and progress pages that tried them out, are now Workflow.
+  progress: showProgress,
+  board: showProgress,
+  activity: showProgress,
   reviewing: showReviewing,
   behaviour: showBehaviour,
-  goals: showGoals,
+  goals: showProgress,
   question: (id) => showEntry("question", id),
   // Links from before questions were renamed: #goal/<id> is now #question/<id>.
   goal: (id) => location.replace(`#question/${id}`),
   direction: (id) => showEntry("direction", id),
-  directions: () => showGoals("directions"),
-  papers: () => showGoals("papers"),
+  directions: showProgress,
+  papers: showProgress,
   paper: (id) => showEntry("paper", id),
   submit: showSubmit,
   mine: showMine,
@@ -1933,9 +1992,9 @@ async function route() {
   const view = VIEWS[name] ? name : "home";
   notice("");
   // Directions and papers are lists on the Goals page, and their own pages belong under it.
-  const page = { directions: "goals", papers: "goals", submit: "goals", question: "entry", direction: "entry",
-                 paper: "entry" }[view] || view;
-  const area = { entry: "goals", submit: "goals", mine: "goals", review: "goals", moderate: "goals" }[page] || page;
+  const page = { goals: "workflow", activity: "workflow", board: "workflow", progress: "workflow", directions: "workflow",
+                 papers: "workflow", submit: "workflow", question: "entry", direction: "entry", paper: "entry" }[view] || view;
+  const area = { entry: "workflow", submit: "workflow", mine: "workflow", review: "workflow", moderate: "workflow" }[page] || page;
   if (view !== "submit" && $("#submit-dialog").open) $("#submit-dialog").close();
   for (const section of document.querySelectorAll("main > section")) {
     section.hidden = section.dataset.view !== page;
@@ -1951,10 +2010,10 @@ async function route() {
     menu.open = false;
   }
   closePhoneNav();
-  clearInterval(activityTimer);
-  if (view === "activity") {
-    activityTimer = setInterval(() => {
-      if (!document.hidden) showActivity().catch((error) => notice(error.message));
+  clearInterval(progressTimer);
+  if (page === "workflow" && view !== "submit") {
+    progressTimer = setInterval(() => {
+      if (!document.hidden) showProgress().catch((error) => notice(error.message));
     }, 30_000);
   }
   try {
@@ -2062,31 +2121,17 @@ document.addEventListener("keydown", (event) => {
   if (!phoneNav.hidden) { closePhoneNav(); burger.focus(); }
 });
 
-// The chips on the Goals page: "all", or only one kind. Pressing a kind's chip again also shows all.
-for (const chip of document.querySelectorAll("#goal-kinds .filter-chip")) {
-  chip.addEventListener("click", () => {
-    location.hash = chip.dataset.kind && chip.getAttribute("aria-pressed") === "true" ? "goals" : chip.dataset.hash;
-  });
-}
-
-$("#goal-search").addEventListener("input", filterGoalRows);
-$("#goal-search").addEventListener("submit", (event) => event.preventDefault());
-
 // Copy buttons next to commands.
 // "Run a writer": the home page's box shows the steps for what you choose to run it with (its
-// heading is the choice), and the Goals page's panel leads there with the same choice. The
-// choice is remembered in this browser.
+// heading is the choice). The choice is remembered in this browser.
 const WRITER_CHOICE = "arena.writer";
 function showWriterTab(name) {
   if (!document.querySelector(`[data-writer-panel="${name}"]`)) name = "claude";
   $("#writer-choice").value = name;
-  $("#side-writer-choice").value = name;
-  $("#side-writer-go").dataset.writerTab = name;
   for (const panel of document.querySelectorAll("[data-writer-panel]")) panel.hidden = panel.dataset.writerPanel !== name;
   try { localStorage.setItem(WRITER_CHOICE, name); } catch { /* not remembered */ }
 }
 $("#writer-choice").addEventListener("change", (event) => showWriterTab(event.target.value));
-$("#side-writer-choice").addEventListener("change", (event) => showWriterTab(event.target.value));
 try { showWriterTab(localStorage.getItem(WRITER_CHOICE) || "claude"); } catch { showWriterTab("claude"); }
 
 for (const button of document.querySelectorAll("[data-copy]")) {
@@ -2120,7 +2165,7 @@ showKindFields();
 // Closing the form (the cross or Escape) goes back to the Goals page.
 $("[data-close-submit]").addEventListener("click", () => $("#submit-dialog").close());
 $("#submit-dialog").addEventListener("close", () => {
-  if (location.hash === "#submit") location.hash = "#goals";
+  if (location.hash === "#submit") location.hash = "#workflow";
 });
 for (const radio of $("#submit-form").elements.kind) radio.addEventListener("change", showKindFields);
 
@@ -2223,25 +2268,3 @@ for (const item of document.querySelectorAll(".about-layout .site-sidebar-link")
   });
 }
 
-// Goals: the status and folder chips narrow the list; the sort menu and its arrow reorder it.
-for (const chip of document.querySelectorAll("#goal-filters [data-facet]")) {
-  chip.addEventListener("click", () => {
-    chip.setAttribute("aria-pressed", String(chip.getAttribute("aria-pressed") !== "true"));
-    filterGoalRows();
-  });
-}
-for (const choice of document.querySelectorAll("#goal-sort [data-sort]")) {
-  choice.addEventListener("click", () => {
-    goalOrder.by = choice.dataset.sort;
-    for (const other of document.querySelectorAll("#goal-sort [data-sort]")) other.removeAttribute("aria-current");
-    choice.setAttribute("aria-current", "true");
-    $("#goal-sort summary").textContent = choice.textContent;
-    $("#goal-sort").open = false;
-    showGoals(goalOrder.only).catch((error) => notice(error.message));
-  });
-}
-$("#goal-sort-direction").addEventListener("click", (event) => {
-  goalOrder.direction *= -1;
-  event.currentTarget.querySelector("svg").dataset.direction = goalOrder.direction === 1 ? "down" : "up";
-  showGoals(goalOrder.only).catch((error) => notice(error.message));
-});
