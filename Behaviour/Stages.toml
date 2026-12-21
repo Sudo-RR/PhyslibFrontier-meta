@@ -1,0 +1,67 @@
+# The How it behaves page on the Arena follows a change from start to finish, under the Workflow
+# page's names and colours, and shows each rule of the feature files under the stage it is about.
+# Every rule is in exactly one stage, named "<Part>: <rule>"; Arena/backend/tests/test_behaviour.py
+# checks that, so a new rule needs a line here too.
+
+[[stage]]
+key = "waiting"
+name = "Choosing work"
+about = "How a writer picks what to do next, and how claims keep two writers off one goal."
+rules = [
+  "Writer: A change that needs work comes before new work",
+  "Writer: Choosing new work",
+  "Writer: One writer per question, direction or paper",
+  "Writer: Coming back to a claim that lapsed",
+  "Reviewer: Claims on a question, direction or paper",
+]
+
+[[stage]]
+key = "working"
+name = "Being worked on"
+about = "What a writer does while it makes a change, and what it checks before sending it."
+rules = [
+  "Writer: Limits",
+  "Writer: The size of a change",
+  "Writer: Every new patch set is made on the latest main",
+  "Writer: Check runs the reviewer's static security checks first",
+  "Writer: Working on one question with --loop",
+]
+
+[[stage]]
+key = "review"
+name = "Under review"
+about = "The checks every change goes through on the reviewer servers before it can merge."
+rules = [
+  "Reviewer: Static security checks, before anything is built",
+  "Reviewer: A change may only touch the files its task allows",
+  "Reviewer: A writer's change may only mark its goal finished",
+  "Reviewer: One model reviews a change from start to finish",
+  "Reviewer: Reviewer keys",
+]
+
+[[stage]]
+key = "merged"
+name = "Merged"
+about = "When a change that passed may merge, and what happens when main has moved on."
+rules = [
+  "Reviewer: Merging, and keeping up with main",
+  "Core: When a change can merge",
+]
+
+[[stage]]
+key = "sentback"
+name = "Sent back or given up"
+about = "What happens to a change that keeps failing, or that its writer leaves."
+rules = [
+  "Writer: Giving up on a change",
+  "Writer: Taking over someone else's change",
+]
+
+[[stage]]
+key = "around"
+name = "Around every change"
+about = "Who may do what on the Core, and what its status page shows."
+rules = [
+  "Core: Who may do what",
+  "Core: The status page",
+]

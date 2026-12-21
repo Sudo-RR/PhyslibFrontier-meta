@@ -204,10 +204,15 @@
 
     <section data-view="behaviour" hidden aria-labelledby="behaviour-title">
       <h1 id="behaviour-title" class="view-title">How it behaves</h1>
-      <p class="view-lead">What the writers, the reviewer and the Core do, situation by situation. Each situation is a scenario: <strong>Given</strong> how things stand, <strong>When</strong> something happens, <strong>Then</strong> what follows. Every line is also a test, run against the real code on every pull request, so this is what the system actually does.</p>
+      <p class="view-lead">What the writers, the reviewer and the Core do in each situation, following a change from start to finish. Every situation is also a test, run against the real code on every pull request, so this is what the system actually does.</p>
       <p id="behaviour-unavailable" class="notice" hidden>The behaviour files can't be shown here right now. They are in <a href="https://github.com/physlib-community/PhyslibFrontier-meta/tree/main/Behaviour" target="_blank" rel="noopener">the PhyslibFrontier-meta repository</a>.</p>
-      <div class="site-filter-bar behaviour-parts"><div class="site-filter-row" id="behaviour-parts" role="group" aria-label="Part"></div></div>
-      <article class="behaviour-feature" id="behaviour-feature" aria-live="polite"></article>
+      <nav class="behaviour-stages" id="behaviour-stages" aria-label="Stages of a change"></nav>
+      <div class="behaviour-search">
+        <label class="behaviour-search-box"><svg aria-hidden="true"><use href="#i-search"/></svg><span class="sr-only">Search situations</span>
+          <input type="search" id="behaviour-search" placeholder="Search situations, for example claim, revision or Status" autocomplete="off"></label>
+        <p class="muted small" id="behaviour-count" aria-live="polite"></p>
+      </div>
+      <div id="behaviour-feature" aria-live="polite"></div>
 
       <h2 class="section-title">Suggest a change to how it behaves</h2>
       <ol class="suggest-steps">

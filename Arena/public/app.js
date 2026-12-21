@@ -1333,77 +1333,128 @@ function behaviourSteps(steps, className) {
   return list;
 }
 
+// The page follows a change from start to finish (Behaviour/Stages.toml): a strip of the stages, in the
+// Workflow page's names and colours, then each stage with its rules as rows that open to their situations.
+// The search looks through every situation at once.
 async function showBehaviour(argument) {
   behaviour = behaviour || await api("/api/behaviour");
   $("#behaviour-unavailable").hidden = behaviour.available;
   if (!behaviour.available) return;
-  // Which part to show: #behaviour/<part>, or the first (the writer).
-  const feature = behaviour.features.find((f) => f.part === decodeURIComponent(argument || ""))
-    || behaviour.features[0];
+  const features = Object.fromEntries(behaviour.features.map((f) => [f.part, f]));
+  const stages = (behaviour.stages || []).filter((stage) => stage.rules.length);
 
-  $("#behaviour-parts").replaceChildren(...behaviour.features.map((f) => {
-    const chip = element("a", undefined, "filter-chip");
-    chip.href = `#behaviour/${encodeURIComponent(f.part)}`;
-    chip.append(f.part, element("span", ` ${f.scenario_count}`, "chip-count"));
-    if (f === feature) chip.setAttribute("aria-current", "page");
-    return chip;
-  }));
-
-  const head = element("div", undefined, "reader-head");
-  const where = element("p", undefined, "muted small");
-  where.append(`The ${feature.part}${feature.what ? `: ${feature.what}` : ""} · ${feature.scenario_count} scenarios`);
-  const actions = element("p", undefined, "reader-actions");
-  const edit = link("Suggest an edit ↗", feature.edit_url);
-  edit.className = "button button--secondary";
-  actions.append(edit, link("View on GitHub ↗", feature.url), link("The tests behind it ↗", feature.tests_url));
-  head.append(where, actions);
-
-  const body = [head];
-  const ruleIds = Object.fromEntries(feature.rules.map((rule, index) => [rule.name, `rule-${feature.part}-${index + 1}`]));
-  if (feature.commands) body.push(behaviourCommands(feature, ruleIds));
-  body.push(element("h2", feature.name, "behaviour-name"));
-  if (feature.description) body.push(element("p", feature.description, "behaviour-description"));
-  if (feature.background.length) {
-    const background = element("div", undefined, "behaviour-background");
-    background.append(element("p", "In every scenario below", "behaviour-label"), behaviourSteps(feature.background, "steps"));
-    body.push(background);
-  }
-  const contents = element("nav", undefined, "behaviour-contents");
-  contents.setAttribute("aria-label", "Rules");
-  const rules = [];
-  feature.rules.forEach((rule, index) => {
-    const id = `rule-${feature.part}-${index + 1}`;
-    if (rule.name) {
-      const a = element("a", rule.name);
-      a.href = `#behaviour/${encodeURIComponent(feature.part)}`;
-      a.dataset.anchor = id;
-      contents.append(a);
-    }
-    const section = element("section", undefined, "behaviour-rule");
-    section.id = id;
-    if (rule.name) section.append(element("h3", rule.name, "rule-name"));
-    if (rule.description) section.append(element("p", rule.description, "muted"));
-    if (rule.background.length) {
-      const background = element("div", undefined, "behaviour-background");
-      background.append(element("p", "In every scenario of this rule", "behaviour-label"), behaviourSteps(rule.background, "steps"));
-      section.append(background);
-    }
-    const scenarios = element("div", undefined, "scenarios");
-    for (const scenario of rule.scenarios) {
-      const card = element("div", undefined, "scenario");
-      card.append(element("p", scenario.name, "scenario-name"), behaviourSteps(scenario.steps, "steps"));
-      scenarios.append(card);
-    }
-    section.append(scenarios);
-    rules.push(section);
+  const strip = stages.map((stage, index) => {
+    const a = element("a", undefined, `behaviour-stage stage-${stage.key}`);
+    a.href = "#behaviour";
+    a.dataset.anchor = `stage-${stage.key}`;
+    const count = stage.rules.reduce((n, r) => n + features[r.part].rules[r.index].scenarios.length, 0);
+    a.append(element("span", String(index + 1), "behaviour-stage-number"), element("span", stage.name, "behaviour-stage-name"),
+      element("span", `${count} situations`, "behaviour-stage-count"));
+    return a;
   });
-  if (contents.childElementCount > 1) body.push(contents);
-  $("#behaviour-feature").replaceChildren(...body, ...rules);
+  $("#behaviour-stages").replaceChildren(...strip);
+
+  const rows = [];   // every rule row, with the text the search looks through
+  const sections = stages.map((stage) => {
+    const section = element("section", undefined, `behaviour-stage-section stage-${stage.key}`);
+    section.id = `stage-${stage.key}`;
+    section.append(element("h2", stage.name, "behaviour-stage-title"));
+    if (stage.about) section.append(element("p", stage.about, "behaviour-stage-about"));
+    for (const place of stage.rules) {
+      const feature = features[place.part];
+      const rule = feature.rules[place.index];
+      const details = element("details", undefined, "behaviour-rule");
+      details.id = `rule-${feature.part}-${place.index + 1}`;
+      const summary = element("summary");
+      summary.append(element("span", rule.name || feature.name, "rule-name"), element("span", feature.part, "kind-tag rule-part"),
+        element("span", `${rule.scenarios.length} ${rule.scenarios.length === 1 ? "situation" : "situations"}`, "rule-count"));
+      details.append(summary);
+      const body = element("div", undefined, "behaviour-rule-body");
+      if (rule.description) body.append(element("p", rule.description, "behaviour-description"));
+      const background = [...feature.background, ...rule.background];
+      if (background.length) {
+        const box = element("div", undefined, "behaviour-background");
+        box.append(element("p", "In every situation below", "behaviour-label"), behaviourSteps(background, "steps"));
+        body.append(box);
+      }
+      const list = element("ul", undefined, "scenario-list");
+      const items = rule.scenarios.map((scenario) => {
+        const item = element("li", undefined, "scenario");
+        item.append(element("p", scenario.name, "scenario-name"), behaviourSteps(scenario.steps, "steps"));
+        item.dataset.text = [scenario.name, ...scenario.steps.map((step) => step.text)].join(" ").toLowerCase();
+        list.append(item);
+        return item;
+      });
+      body.append(list);
+      const edit = link(`Suggest an edit to ${feature.part}.feature ↗`, feature.edit_url);
+      edit.className = "behaviour-edit";
+      body.append(edit);
+      details.append(body);
+      rows.push({ details, items, name: `${rule.name} ${feature.part} ${rule.description}`.toLowerCase() });
+      section.append(details);
+    }
+    return section;
+  });
+
+  // The writer's commands, and where everything is kept, at the end for those who want them.
+  const reference = element("section", undefined, "behaviour-reference");
+  reference.append(element("h2", "Reference", "behaviour-stage-title"));
+  for (const feature of behaviour.features) {
+    if (!feature.commands) continue;
+    const ruleIds = Object.fromEntries(feature.rules.map((rule, index) => [rule.name, `rule-${feature.part}-${index + 1}`]));
+    const box = element("details", undefined, "behaviour-rule behaviour-commands-box");
+    box.id = `${feature.part}-commands`;
+    const summary = element("summary");
+    summary.append(element("span", feature.commands.title, "rule-name"), element("span", feature.part, "kind-tag rule-part"));
+    box.append(summary, behaviourCommands(feature, ruleIds));
+    reference.append(box);
+  }
+  const files = element("ul", undefined, "behaviour-files");
+  for (const feature of behaviour.features) {
+    const item = element("li");
+    item.append(element("strong", `The ${feature.part}`), `${feature.what ? `, ${feature.what}` : ""}: `,
+      link(`${feature.part}.feature ↗`, feature.url), " · ", link("its tests ↗", feature.tests_url));
+    files.append(item);
+  }
+  reference.append(files);
+
+  $("#behaviour-feature").replaceChildren(...sections, reference);
+
+  const search = $("#behaviour-search");
+  const total = rows.reduce((n, row) => n + row.items.length, 0);
+  const filter = () => {
+    const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
+    let shown = 0;
+    for (const row of rows) {
+      let any = false;
+      for (const item of row.items) {
+        const hit = !words.length || words.every((w) => item.dataset.text.includes(w) || row.name.includes(w));
+        item.hidden = !hit;
+        if (hit) { any = true; shown += 1; }
+      }
+      row.details.hidden = !any;
+      if (words.length) row.details.open = any;
+    }
+    for (const section of sections) section.hidden = !section.querySelector(".behaviour-rule:not([hidden])");
+    $("#behaviour-count").textContent = words.length ? `${shown} of ${total} situations match` : `${total} situations`;
+  };
+  search.oninput = filter;
+  filter();
+
   // A link from another page to a place on this one (data-anchor), now that it exists.
   if (pendingAnchor) {
-    document.getElementById(pendingAnchor)?.scrollIntoView({ block: "start" });
+    openAnchor(pendingAnchor);
     pendingAnchor = null;
   }
+}
+
+// Scroll to a place on the page, opening it first if it is a rule's row.
+function openAnchor(id) {
+  const target = document.getElementById(id);
+  if (!target) return;
+  if (target.matches("details")) target.open = true;
+  target.closest("details")?.setAttribute("open", "");
+  target.scrollIntoView({ block: "start" });
 }
 
 // A part's commands at a glance (Behaviour/<Part>Commands.toml): what each does and when it stops, with
@@ -2113,7 +2164,7 @@ document.addEventListener("click", (event) => {
   const anchor = event.target.closest("[data-anchor]");
   if (anchor?.dataset.writerTab) showWriterTab(anchor.dataset.writerTab);
   if (anchor) pendingAnchor = anchor.dataset.anchor;   // for a page that is still loading (showBehaviour)
-  if (anchor) setTimeout(() => document.getElementById(anchor.dataset.anchor)?.scrollIntoView({ block: "start" }), 50);
+  if (anchor) setTimeout(() => openAnchor(anchor.dataset.anchor), 50);
 });
 document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;
