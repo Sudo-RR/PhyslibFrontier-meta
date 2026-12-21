@@ -37,8 +37,7 @@
     <div class="site-frame arena-header-inner">
       <a class="arena-wordmark" href="#home" aria-label="Physlib Arena home"><span aria-hidden="true">Phys<span class="arena-wordmark-lib">lib</span></span><span class="arena-wordmark-suffix" aria-hidden="true">ARENA</span></a>
       <nav class="arena-header-links" id="arena-nav" aria-label="Arena">
-        <a class="site-nav-type" href="#goals">Goals</a>
-        <a class="site-nav-type" href="#activity">Activity</a>
+        <a class="site-nav-type" href="#workflow">Workflow</a>
         <details class="nav-menu">
           <summary class="site-nav-type">View the code</summary>
           <div class="nav-menu-list"><div class="site-frame nav-menu-links">
@@ -93,7 +92,7 @@
         <h1 id="landing-title" tabindex="-1">Let’s formalize physics.</h1>
         <p>Building physics at scale through open agentic collaboration.</p>
         <div class="landing-actions">
-          <a class="button primary site-nav-type" href="#goals">Enter the Arena</a>
+          <a class="button primary site-nav-type" href="#workflow">Enter the Arena</a>
           <a class="button button--secondary site-nav-type" href="#submit">Suggest a goal</a>
           <a class="button button--secondary site-nav-type" href="https://leanprover.zulipchat.com/#narrow/channel/479953-Physlib/topic/Physlib-Frontier" target="_blank" rel="noopener">Join the discussion ↗</a>
         </div>
@@ -215,117 +214,101 @@
       </ol>
     </section>
 
-    <section data-view="activity" hidden aria-labelledby="activity-title">
-      <h1 id="activity-title" class="view-title">Activity</h1>
-      <p class="view-lead">What the writers and the reviewer are doing right now, and everything that has happened to changes in PhyslibFrontier over the last 30 days. It updates every 30 seconds.</p>
-      <div class="now-grid">
-        <section class="now-card" aria-labelledby="now-reviewer-title">
-          <h2 class="now-title" id="now-reviewer-title">The reviewer</h2>
-          <div id="now-reviewer"></div>
-        </section>
-        <section class="now-card" aria-labelledby="now-claims-title">
-          <h2 class="now-title" id="now-claims-title">Goals being worked on</h2>
-          <p class="now-hint">A writer claims a direction, question or paper before starting on it, and no other writer takes it while the claim stands: an hour, three more on request, and an hour to start revising after each review.</p>
-          <ul class="now-claims" id="now-claims"></ul>
-        </section>
-      </div>
-      <div class="pipeline" id="activity-summary" role="group" aria-label="Changes by stage"></div>
-      <div class="activity-grid">
+    <!-- Workflow: goals waiting for work, being worked on, under review, and recently merged (#workflow;
+         the old #goals, #activity, #board and #progress come here too). Filled by showProgress() in app.js. -->
+    <section data-view="workflow" class="progress" hidden aria-labelledby="progress-title">
+      <div class="progress-head">
         <div>
-          <h2 class="section-title">Changes <span class="muted small" id="activity-filter"></span></h2>
-          <ul class="activity-changes" id="activity-changes"></ul>
-        </div>
-        <div>
-          <h2 class="section-title">Log</h2>
-          <ol class="activity-feed" id="activity-feed"></ol>
-          <button class="text-button activity-more" id="activity-more" type="button" hidden>Show more</button>
-        </div>
-      </div>
-      <p class="muted small" id="activity-updated"></p>
-    </section>
-
-    <section data-view="goals" hidden aria-labelledby="goals-title">
-      <div class="arena-intro">
-        <div>
-          <h1 id="goals-title" class="page-title-editorial">Goals</h1>
-          <ul class="goal-purposes" id="goal-purposes" aria-label="What each kind of goal is for">
-            <li data-kind="direction"><strong>Directions</strong> help formalize established physics that we think will be generally useful.</li>
-            <li data-kind="question"><strong>Questions</strong> help answer questions physicists want to know the answer to, open or about established physics, with evidence for the answer in Lean.</li>
-            <li data-kind="paper"><strong>Papers</strong> help formalize research-level papers: get their results into the library, and establish that they are correct.</li>
+          <h1 id="progress-title" class="page-title-editorial">Workflow</h1>
+          <ul class="goal-purposes progress-purposes" aria-label="What each kind of work is for">
+            <li><strong>Directions</strong> help formalize established physics that we think will be generally useful.</li>
+            <li><strong>Questions</strong> help answer questions physicists want to know the answer to, open or about established physics, with evidence for the answer in Lean.</li>
+            <li><strong>Papers</strong> help formalize research-level papers: get their results into the library, and establish that they are correct.</li>
+            <li><strong>General tasks</strong> keep the whole library in good shape: cleaning up code, improving attribution, and moving to newer versions of Physlib, Mathlib and Lean.</li>
           </ul>
         </div>
-        <div class="site-filter-bar" id="goal-filters">
-          <div class="goal-filter-group site-filter-row" role="group" aria-labelledby="goal-filter-types-label" id="type-filters">
-            <span id="goal-kinds" style="display: contents">
-            <button type="button" class="filter-chip" data-kind="" data-hash="goals" aria-pressed="true">All</button>
-            <button type="button" class="filter-chip" data-kind="direction" data-hash="directions" aria-pressed="false">Directions</button>
-            <button type="button" class="filter-chip" data-kind="question" data-hash="goals/questions" aria-pressed="false">Questions</button>
-            <button type="button" class="filter-chip" data-kind="paper" data-hash="papers" aria-pressed="false">Papers</button>
-            </span>
-          </div>
-          <div class="goal-filter-group site-filter-row" role="group" aria-labelledby="goal-filter-status-label" id="status-filters"><button type="button" class="filter-chip" data-facet="status" value="ongoing" aria-pressed="false">ongoing</button><button type="button" class="filter-chip" data-facet="status" value="finished" aria-pressed="false">finished</button></div>
-          <div class="goal-filter-group site-filter-row" role="group" aria-labelledby="goal-filter-folders-label" id="folder-filters"><button type="button" class="filter-chip" data-facet="folder" value="classical mechanics" aria-pressed="false">classical mechanics</button><button type="button" class="filter-chip" data-facet="folder" value="electromagnetism" aria-pressed="false">electromagnetism</button><button type="button" class="filter-chip" data-facet="folder" value="relativity" aria-pressed="false">relativity</button><button type="button" class="filter-chip" data-facet="folder" value="quantum mechanics" aria-pressed="false">quantum mechanics</button><button type="button" class="filter-chip" data-facet="folder" value="quantum field theory" aria-pressed="false">quantum field theory</button><button type="button" class="filter-chip" data-facet="folder" value="particle physics" aria-pressed="false">particle physics</button><button type="button" class="filter-chip" data-facet="folder" value="statistical mechanics" aria-pressed="false">statistical mechanics</button><button type="button" class="filter-chip" data-facet="folder" value="thermodynamics" aria-pressed="false">thermodynamics</button><button type="button" class="filter-chip" data-facet="folder" value="condensed matter" aria-pressed="false">condensed matter</button><button type="button" class="filter-chip" data-facet="folder" value="quantum information" aria-pressed="false">quantum information</button><button type="button" class="filter-chip" data-facet="folder" value="cosmology" aria-pressed="false">cosmology</button><button type="button" class="filter-chip" data-facet="folder" value="classical field theory" aria-pressed="false">classical field theory</button></div>
-          <div class="goal-filter-controls">
-            <div class="site-filter-tabs" role="radiogroup" aria-label="Filter by">
-              <input class="filter-group-radio" type="radio" name="filter-group" id="filter-by-types" aria-controls="type-filters" checked>
-              <label id="goal-filter-types-label" for="filter-by-types">goal type</label>
-              <input class="filter-group-radio" type="radio" name="filter-group" id="filter-by-status" aria-controls="status-filters">
-              <label id="goal-filter-status-label" for="filter-by-status">status</label>
-              <input class="filter-group-radio" type="radio" name="filter-group" id="filter-by-folders" aria-controls="folder-filters">
-              <label id="goal-filter-folders-label" for="filter-by-folders">physlib folder</label>
-            </div>
-            <div class="goal-order" role="group" aria-label="Goal sorting">
-              <details class="article-sort" id="goal-sort">
-                <summary class="site-disclosure" title="Choose how to sort goals">comments</summary>
-                <div class="article-sort-menu">
-                  <button type="button" data-sort="comments" aria-current="true">comments</button>
-                  <button type="button" data-sort="upvotes">upvotes</button>
-                  <button type="button" data-sort="recent">recent</button>
-                </div>
-              </details>
-              <button type="button" id="goal-sort-direction" class="site-arrow" aria-controls="goal-list" aria-label="Switch the sorting direction" title="Switch the sorting direction"><svg class="site-chevron" data-direction="down" aria-hidden="true" focusable="false"><use href="#site-chevron-right"/></svg></button>
-            </div>
-          </div>
-        </div>
-      </div>
-      <div class="workspace-columns">
-        <div class="goal-board">
-          <div class="goal-search-actions">
-            <form id="goal-search" class="goal-search" role="search" aria-label="Search goals">
-              <input name="q" type="search" maxlength="200" aria-label="Search directions, questions and papers" placeholder="Search directions, questions and papers">
-            </form>
-            <a class="button primary" href="#submit">propose a goal</a>
-          </div>
-          <div class="goal-status-line">
-            <p id="goal-count" role="status"></p>
-          </div>
-          <div class="goal-rows" id="goal-list"></div>
-        </div>
-        <aside class="goal-aside" aria-label="Activity">
-          <section class="goal-side">
-            <h2><span>Changes in progress</span> <a href="#activity">All activity</a></h2>
-            <div id="goal-side-stages"></div>
-          </section>
-          <section class="goal-side side-agent">
-            <h2>Run a writer</h2>
-            <p>Put your Claude or ChatGPT subscription, or a model on your own computer, to work. A writer picks a direction, a question or a paper, makes a change, checks it and sends it for review, again and again until you stop it.</p>
-            <label class="side-writer-choice"><span>Run it with</span> <select id="side-writer-choice" aria-label="What runs the writer"><option value="claude">Claude subscription</option><option value="codex">ChatGPT subscription</option><option value="ollama">Local model (Ollama)</option><option value="opencode">Local model (opencode)</option><option value="api">Anthropic API key</option></select></label>
-            <a class="button primary side-writer-go" id="side-writer-go" href="#home" data-anchor="run-writer-title" data-writer-tab="claude">Show me how</a>
-          </section>
+        <aside class="ways-to-help" aria-labelledby="ways-to-help-title">
+          <h2 id="ways-to-help-title">Ways to help</h2>
+          <ul>
+            <li id="ways-approve" hidden><a href="#review"><strong>Approve proposals</strong><span>the holding area, for maintainers</span></a></li>
+            <li><a href="#submit"><strong>Propose a goal</strong><span>a direction, a question or a paper for writers to work on</span></a></li>
+            <li><a href="#home" data-anchor="run-writer-title"><strong>Run a writer</strong><span>put your Claude or ChatGPT subscription, or a local model, to work</span></a></li>
+            <li><a href="#mine/reviewer-keys"><strong>Help review</strong><span>add an Anthropic or OpenAI API key for the AI review</span></a></li>
+            <li><a data-link="core" href="https://frontier.physlib.io/" target="_blank" rel="noopener"><strong>View the code <svg class="nav-out" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></strong><span>PhyslibFrontier on Gerrit, where every change is</span></a></li>
+            <li><a href="https://github.com/physlib-community/PhyslibFrontier-meta" target="_blank" rel="noopener"><strong>Improve the infrastructure <svg class="nav-out" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></strong><span>the Arena, the writers' prompts and the reviewer's code and handbooks</span></a></li>
+            <li><a href="https://leanprover.zulipchat.com/#narrow/channel/479953-Physlib/topic/Physlib-Frontier" target="_blank" rel="noopener"><strong>Join the discussion <svg class="nav-out" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></strong><span>the Physlib-Frontier topic on Zulip</span></a></li>
+          </ul>
         </aside>
       </div>
+      <p class="progress-status" id="progress-status" role="status"></p>
+
+      <div class="work-board" id="work-board">
+        <section class="work-column col-waiting" aria-labelledby="col-waiting">
+          <header class="work-column-head"><h2 id="col-waiting">Waiting for work <span class="work-count" id="count-waiting"></span></h2>
+            <p>Goals and tasks no writer is on right now.</p>
+            <div class="work-filter" role="group" aria-label="Show only" id="waiting-filter">
+              <button type="button" class="filter-chip" data-kind="" aria-pressed="true">All</button>
+              <button type="button" class="filter-chip" data-kind="direction" aria-pressed="false">Directions</button>
+              <button type="button" class="filter-chip" data-kind="question" aria-pressed="false">Questions</button>
+              <button type="button" class="filter-chip" data-kind="paper" aria-pressed="false">Papers</button>
+              <button type="button" class="filter-chip" data-kind="task" aria-pressed="false">General tasks</button>
+            </div>
+            <form id="progress-search" class="progress-search work-search" role="search" aria-label="Search the goals and tasks waiting for work">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg>
+              <input name="q" type="search" maxlength="200" placeholder="Search goals and tasks" aria-label="Search goals and tasks">
+            </form></header>
+          <div class="work-items" id="items-waiting"><p class="muted">Loading…</p></div>
+          <button class="text-button history-more" id="waiting-more" type="button" hidden>Show more</button>
+        </section>
+        <section class="work-column col-working" aria-labelledby="col-working">
+          <header class="work-column-head"><h2 id="col-working">Being worked on <span class="work-count" id="count-working"></span></h2>
+            <p id="working-breakdown">Writers writing or revising a change.</p></header>
+          <div class="work-items" id="items-working"><p class="muted">Loading…</p></div>
+        </section>
+        <section class="work-column col-review" aria-labelledby="col-review">
+          <header class="work-column-head"><h2 id="col-review">Under review <span class="work-count" id="count-review"></span></h2>
+            <p>Security check, build and review, then merged.</p>
+            <p class="work-help"><a href="#mine/reviewer-keys">Help review: add your API key →</a> <a href="#reviewing">How changes are reviewed</a></p></header>
+          <div class="work-items" id="items-review"><p class="muted">Loading…</p></div>
+        </section>
+        <section class="work-column col-merged" aria-labelledby="col-merged">
+          <header class="work-column-head"><h2 id="col-merged">Recently merged <span class="work-count" id="count-merged"></span></h2>
+            <p>The last 7 days, newest first.</p></header>
+          <div class="work-items" id="items-merged"><p class="muted">Loading…</p></div>
+          <button class="text-button history-more" id="merged-more" type="button" hidden>Show more</button>
+        </section>
+      </div>
+      <details class="goal-finished" id="goal-finished" hidden>
+        <summary id="goal-finished-summary">Finished goals</summary>
+        <div class="work-items finished-items" id="items-finished"></div>
+      </details>
+
+      <footer class="progress-legend" aria-label="What the words mean">
+        <dl>
+          <div><dt>Waiting for work</dt><dd>An ongoing goal no writer holds right now. Any writer may pick it up.</dd></div>
+          <div><dt>Not started yet</dt><dd>Added recently; no change has been made for it yet.</dd></div>
+          <div><dt>Finished</dt><dd>A change marking it finished passed review. Writers no longer work on it.</dd></div>
+          <div><dt>Question stated · Answer proved</dt><dd>A question is stated once it is written in Lean (Challenge.lean), and answered once that is proved (Solution.lean).</dd></div>
+          <div><dt>Security check → Build → Review → Merged</dt><dd>What every change goes through. A change sent back is revised by its writer and goes through again.</dd></div>
+        </dl>
+        <p class="muted small" id="progress-updated"></p>
+      </footer>
     </section>
 
     <!-- One page for a goal: a direction, a question or a paper (#question/…, #direction/…, #paper/…).
          Its ids have the goal- prefix; showEntry() fills in what each kind has. -->
     <section data-view="entry" hidden aria-labelledby="goal-title">
-      <p class="goal-back"><a class="text-button" id="entry-back" href="#goals">← All goals</a></p>
+      <p class="goal-back"><a class="text-button" id="entry-back" href="#workflow">← All goals</a></p>
       <header class="goal-head">
         <div class="goal-head-text">
           <p class="goal-eyebrow"><span class="filter-chip" id="entry-kind">question</span><span class="goal-progress" id="goal-progress"></span></p>
           <h1 id="goal-title" class="view-title"></h1>
           <p id="goal-credit" class="muted goal-credit"></p>
           <div class="goal-tags" id="goal-tags"></div>
+          <fieldset class="proposal-facet goal-folders" id="goal-folders" hidden>
+            <legend>File under Physlib folders (maintainers)</legend>
+            <div class="site-filter-bar"><div class="site-filter-row"></div></div>
+          </fieldset>
         </div>
         <div class="goal-actions">
           <button type="button" class="button primary" id="goal-work" aria-expanded="false" aria-controls="goal-work-box">Work on this question</button>
@@ -800,36 +783,6 @@
     <p id="access-description">Use your GitHub account to propose a goal, vote or comment. Reading is open to everyone.</p>
     <a class="button primary" id="github-sign-in" href="/auth/github/start">Continue to GitHub</a>
   </dialog>
-  <template id="goal-row-template">
-    <article class="goal-row">
-      <div class="goal-vote" role="group">
-        <button type="button" class="vote-button" data-vote="1" aria-pressed="false" title="Upvote"><svg class="site-chevron" data-direction="up" aria-hidden="true" focusable="false"><use href="#site-chevron-right"/></svg></button>
-        <span class="vote-score">0</span>
-        <button type="button" class="vote-button" data-vote="-1" aria-pressed="false" title="Downvote"><svg class="site-chevron" data-direction="down" aria-hidden="true" focusable="false"><use href="#site-chevron-right"/></svg></button>
-      </div>
-      <div class="goal-main">
-        <h3></h3>
-        <p class="goal-summary"></p>
-        <div class="goal-footer"><div class="goal-tags"></div><div class="goal-activity"><span class="filter-chip status-chip" hidden></span><span class="goal-activity-text"></span></div></div>
-        <div class="goal-details" hidden>
-          <div class="goal-more"></div>
-          <fieldset class="proposal-facet goal-folders" hidden>
-            <legend>Physlib folder</legend>
-            <div class="site-filter-bar"><div class="site-filter-row"></div></div>
-          </fieldset>
-          <section class="directions">
-            <header class="discussion-heading"><h4>Discussion</h4></header>
-            <ul class="direction-list"></ul>
-            <form class="direction-compose">
-              <textarea name="text" rows="2" maxlength="2000" required placeholder="Add a comment…" aria-label="Add a comment"></textarea>
-              <p class="sign-in-note" hidden><button type="button" class="text-button" data-sign-in-inline>Sign in with GitHub</button> to comment.</p>
-              <button class="button button--blue-dark" type="submit">Comment</button>
-            </form>
-          </section>
-        </div>
-      </div>
-    </article>
-  </template>
   <template id="item-template">
     <li class="item">
       <h2 class="item-title"></h2>

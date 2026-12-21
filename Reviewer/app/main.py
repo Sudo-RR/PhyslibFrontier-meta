@@ -13,7 +13,7 @@ For each new patch set of an open change it:
 5. posts one review with its votes, and submits the change if they now allow it.
 
 On the way it notes on the change when it starts and as it passes each stage, so the change's
-log (and PhyslibArena's Activity page) shows what it is doing. It also keeps writers' claims on
+log (and PhyslibArena's Workflow page) shows what it is doing. It also keeps writers' claims on
 goals, that is questions, directions and papers (changelog.py): it refuses a change for a goal
 another writer holds, abandons a claimed
 change whose deadline has passed, and one sent back more than `revisions` times.

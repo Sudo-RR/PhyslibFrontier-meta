@@ -7,7 +7,7 @@ server's public encryption key (public/reviewer-key-encrypt.js), so the Arena ne
 can't decrypt what it stores. They can pause it, change its daily limit, or delete it at any time,
 and see what it has done: its state, its reviews today and in all, and the changes it reviewed. They
 choose whether the reviews it does name them (`named`): the reviewer then ends each review it did
-with "on a key from @<login>", shown on the change and on the Arena's Activity page.
+with "on a key from @<login>", shown on the change and on the Arena's Workflow page.
 
 For each review, a reviewer server asks for one key (`lease`) of the providers it names (a change
 already reviewed by one provider's model gets only that provider's keys): the change's author's own

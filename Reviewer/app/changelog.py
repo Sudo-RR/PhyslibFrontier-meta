@@ -1,7 +1,7 @@
 """The log of a change on Gerrit: writers' claims on goals (questions, directions and papers), and the reviewer's progress.
 
 Everything is a message on the change itself, so Gerrit records who said what and when, and the
-writers, the reviewer and PhyslibArena's Activity page all read the same log. This file holds the
+writers, the reviewer and PhyslibArena's Workflow page all read the same log. This file holds the
 rules for reading it; all three load it (the writers and the Arena from this checkout), so they
 agree. It has no dependencies.
 
