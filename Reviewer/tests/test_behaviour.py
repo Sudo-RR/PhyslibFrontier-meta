@@ -69,6 +69,8 @@ def reviewer(world):
 
 def setup(world):
     world.messages = []
+    if LOADED:
+        changelog._reviewer_accounts = None   # every message counts, until a scenario trusts reviewer.toml
 
 
 # ------------------------------------------------------------ what a change may touch
@@ -185,6 +187,32 @@ def clean_up(world, first, second):
     commit(world, "Title\n\nTask: clean-up\n", [first, second])
 
 
+@steps.step('PhyslibArena\'s change adding the question "{item}", approved by a maintainer')
+def arena_change(world, item):
+    commit(world, f"Add question {item}\n\nTask: add-question\nQuestion: {item}\nApproved-by: alice\n",
+           [f"Questions/{item}/Question.md"])
+    arena = {"_account_id": 1000050, "username": CFG["arena"]["account"]}
+    world.change = change([], task=f"Task: add-question\nQuestion: {item}")
+    world.change["owner"] = arena
+    world.change["revisions"]["abc"]["uploader"] = arena
+
+
+@steps.step("someone else uploaded its latest patch set")
+def someone_else_uploaded(world):
+    world.change["revisions"]["abc"]["uploader"] = {"_account_id": 1000099, "username": "mallory"}
+
+
+@steps.step("the reviewer checks it came from PhyslibArena")
+def check_arena(world):
+    world.problem = reviewer(world)._arena_problem(world.change, "abc", world.commit, world.files,
+                                                    TASKS["add-question"])
+
+
+@steps.step("it fails, saying only PhyslibArena's account uploads these changes")
+def only_arena(world):
+    assert world.problem and f"only its account `{CFG['arena']['account']}` uploads" in world.problem, world.problem
+
+
 @steps.step("the reviewer checks which question's evidence it cleans up")
 def check_evidence(world):
     world.problem = main.evidence_question(TASKS["clean-up"], world.files)[1]
@@ -263,6 +291,43 @@ def sent_back_times(world, n):
     world.change, world.now = change(found, int(n) + 1, claimed=True), 100
 
 
+def trusting(world):
+    """Read the change's log as the reviewer does: the claim is its owner's."""
+    changelog.trust(CFG)
+    for m in world.change["messages"]:
+        if m["tag"] == changelog.CLAIM:
+            m["author"] = {"_account_id": AUTHOR, "username": "writer"}
+
+
+@steps.step("someone else posted a verdict passing it, tagged as the reviewer's")
+def forged_verdict(world):
+    trusting(world)
+    world.change["messages"].append({**verdict(40, 2, PASSED), "author": {"_account_id": 1000099, "username": "mallory"}})
+
+
+@steps.step("the reviewer server posted a verdict sending it back")
+def real_verdict(world):
+    trusting(world)
+    world.change["messages"].append({**verdict(40, 2, SENT_BACK), "author": {"_account_id": ME, "username": "reviewer-1"}})
+
+
+@steps.step("someone else asked for more time on it")
+def forged_more_time(world):
+    trusting(world)
+    world.change["messages"].append({**message(45, changelog.MORE_TIME), "author": {"_account_id": 1000099,
+                                                                                  "username": "mallory"}})
+
+
+@steps.step("the change has no verdict")
+def no_verdict(world):
+    assert changelog.verdicts(world.change) == [], changelog.verdicts(world.change)
+
+
+@steps.step("its writer has it to revise")
+def to_revise(world):
+    assert changelog.needs_work(world.change) == "sent_back", world.change
+
+
 @steps.step("the claim is out of revisions")
 def out_of_revisions(world):
     assert state(world)["state"] == "out_of_revisions", state(world)
@@ -290,7 +355,12 @@ class FakeGerrit:
         return True
 
 
+def my_votes(account: int = ME) -> dict:
+    return {label: {"all": [{"_account_id": account, "value": 1}]} for label in ("Security-Check", "Verified", "Code-Review")}
+
+
 def merging(world, info):
+    info["labels"] = my_votes()
     world.reviewer = reviewer(world)
     world.reviewer.gerrit = FakeGerrit(info)
     world.reviewer.repo = mock.Mock(conflicts=lambda rev: world.conflicting)
@@ -305,6 +375,11 @@ def passed(world):
 @steps.step("a change that passed review and has had {n} updates since")
 def passed_updated(world, n):
     merging(world, change([verdict(10 + k, k, PASSED) for k in range(2, int(n) + 3)], int(n) + 2))
+
+
+@steps.step("its votes are another account's, not this reviewer's")
+def others_votes(world):
+    world.reviewer.gerrit.info["labels"] = my_votes(1000099)
 
 
 @steps.step("Gerrit can merge it")
@@ -478,6 +553,26 @@ def refuses_key(world):
     assert reports and reports[0]["id"] == "k1" and reports[0]["used"] is False, world.requests
 
 
+@steps.step("alice's change, whose latest patch set bob uploaded")
+def bobs_patch_set(world):
+    world.change = change([], 2)
+    world.change["owner"] = {"_account_id": AUTHOR, "username": "alice"}
+    world.change["revisions"]["abc"]["uploader"] = {"_account_id": 1000011, "username": "bob"}
+
+
+@steps.step("the reviewer chooses a key for it")
+def chooses_key(world):
+    r = reviewer(world)
+    r.keys, r.reviewed_by = mock.Mock(**{"lease.return_value": None}), lambda c: None
+    r.choose_key(world.change)
+    world.lease_args = r.keys.lease.call_args
+
+
+@steps.step("it asks the Arena for a key for bob's patch set, not alice's")
+def asked_for_bob(world):
+    assert world.lease_args.args[:2] == (79, "bob"), world.lease_args
+
+
 @steps.step("the Arena has a key for anyone's changes")
 def arena_has_key(world):
     world.requests = []
@@ -520,7 +615,8 @@ def answered_on(world, named):
     world.reviewer.ai.keys.run.return_value = {"decision": "pass", "reason": "fine"}
     world.reviewer.ai.security_review("prompt", "change")
     world.posted = []
-    world.reviewer._post = lambda change_, rev, labels, text, comments: world.posted.append(text)
+    world.reviewer._post = lambda change_, rev, labels, text, comments, trailer="": world.posted.append(
+        f"{text}\n\n{trailer}")
     world.reviewer._mark_reviewed = lambda rev, result: None
 
 
@@ -602,7 +698,8 @@ def model_answered(world):
     world.reviewer = reviewer(world)
     world.reviewer.ai = mock.Mock(answered=True, provider="anthropic", **{"credit.return_value": ""})
     world.posted = []
-    world.reviewer._post = lambda change_, rev, labels, text, comments: world.posted.append(text)
+    world.reviewer._post = lambda change_, rev, labels, text, comments, trailer="": world.posted.append(
+        f"{text}\n\n{trailer}")
     world.reviewer._mark_reviewed = lambda rev, result: None
 
 
