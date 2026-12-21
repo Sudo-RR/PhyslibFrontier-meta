@@ -41,6 +41,7 @@ PREP = Path("/prep")                # volume <prefix>_prep, the dependency downl
 CI_INPUT = Path("/ci-input")        # volume <prefix>_ci-input, read-only input for the CI scripts
 CI_SCRIPTS = Path("/reviewer/CI-scripts")
 RUNNER = 1000                       # uid and gid of the sandbox user
+LAKE_CACHE = "/tmp/lake-cache"      # Lake's cache in every step's sandbox (see _step)
 DEPS_LABEL = "physlib-reviewer.dependencies"
 NAME_CHARS = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*")
 ANSI_CODES = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
@@ -337,12 +338,17 @@ class Sandbox:
         ci = self.cfg["ci"]
         container = f"{self.prefix}-step-{uuid.uuid4().hex[:12]}"
         args = ["docker", "run", "--rm", "--name", container, "--runtime", runtime or self.runtime,
-                "--user", f"{RUNNER}:{RUNNER}", "--read-only", "--tmpfs", "/tmp:size=1g",
+                "--user", f"{RUNNER}:{RUNNER}", "--read-only", "--tmpfs", "/tmp:size=4g",
                 "--cap-drop", "ALL", "--security-opt", "no-new-privileges:true",
                 "--cpus", str(ci["cpus"]), "--memory", ci["memory"], "--pids-limit", str(ci["pids"]),
-                # Unpacking Mathlib's and Physlib's caches opens thousands of files at once.
+                # Unpacking Mathlib's and Physlib's caches opens thousands of files at once. While they
+                # download, their archives and Lake's cache use about 1 GB of /tmp (held in memory).
                 "--ulimit", "nofile=65536:65536",
-                "--network", network, "-e", "HOME=/tmp", "-e", "ELAN_HOME=/elan", "-w", workdir]
+                "--network", network, "-e", "HOME=/tmp", "-e", "ELAN_HOME=/elan",
+                # Lake's cache in /tmp, not in the toolchain under /elan (its default): Lake (from Lean
+                # 4.37) saves into it with a rename gVisor only allows on /tmp, and /elan is read-only
+                # in CI. Nothing needs it after a step: the download step leaves Physlib's files built.
+                "-e", f"LAKE_CACHE_DIR={LAKE_CACHE}", "-w", workdir]
         for mount in mounts:
             args += ["--mount", mount]
         args += [self.image, "timeout", f"{timeout_minutes}m", *command]

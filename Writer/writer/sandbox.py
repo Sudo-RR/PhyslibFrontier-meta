@@ -93,12 +93,14 @@ class Sandbox:
              timeout_minutes: int) -> Result:
         name = f"{PREFIX}-{uuid.uuid4().hex[:12]}"
         args = ["docker", "run", "--rm", "--name", name, "--user", self.user,
-                "--read-only", "--tmpfs", "/tmp:size=2g,exec", "--cap-drop", "ALL",
+                "--read-only", "--tmpfs", "/tmp:size=4g,exec", "--cap-drop", "ALL",
                 "--security-opt", "no-new-privileges:true", "--cpus", str(self.cfg["cpus"]),
                 "--memory", self.cfg["memory"], "--pids-limit", str(self.cfg["pids"]),
                 # Unpacking Mathlib's and Physlib's caches opens thousands of files at once.
                 "--ulimit", "nofile=65536:65536",
                 "--network", network, "-e", "HOME=/tmp", "-e", "ELAN_HOME=/elan",
+                # As the reviewer: Lake's cache in /tmp, not in the toolchain under /elan (Reviewer/app/sandbox.py).
+                "-e", f"LAKE_CACHE_DIR={reviewer_sandbox.LAKE_CACHE}",
                 "-e", "MATHLIB_NO_CACHE_ON_UPDATE=1", "-w", workdir]
         if self.runtime:
             args += ["--runtime", self.runtime]
