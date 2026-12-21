@@ -10,6 +10,7 @@ A question is a physics result to establish, proposed on PhyslibArena and approv
 | `Questions/<question ID>/Evidence/Challenge.lean` | The question stated precisely in Lean, as `def challenge : Prop := ...`, so it needs no proof and no `sorry`. |
 | `Questions/<question ID>/Evidence/Solution.lean` | A proof of the challenge, `lemma solution : challenge := ...`, built from results in `PhyslibFrontier/`. Only once it is fully proved. |
 | `Questions/<question ID>/Evidence/Basic.md` | **Strictly evidence**, for a physicist: what Lean that exists shows about the question. It names the declarations (in the question's files or the library), states each in physics notation with its assumptions, says why they capture the question, gives references, and says plainly what isn't shown yet. Nothing else: no status, plans, surveys of the literature or ideas. |
+| `Questions/<question ID>/Status` | One word: `finished` once the question is fully answered (below). A question without it is ongoing. |
 | `Questions/<question ID>/Scratchpad.md` | Notes for the other writers, given to you in `<scratchpad>`: what is done, what was tried and didn't work, why the question can't be stated yet, ideas and next steps. |
 
 Not every question needs `Challenge.lean` and `Solution.lean`. When the library itself concretely gives the answer (for example a definition and the results the question asks for), `Basic.md` can give that answer by naming those declarations.
@@ -41,6 +42,10 @@ The question is solved when `Solution.lean` exists (or `Basic.md` gives the answ
 - make `Basic.md` clearer: what the Lean shows, in physics notation, under which assumptions, and why it captures the question.
 
 The same rules apply: one step, in Lean, to the standard of the handbooks, with `Basic.md` and `Scratchpad.md` updated. Keep the question solved: `Solution.lean` must still prove the challenge. If you find the answer is wrong, or the challenge doesn't capture the question, say so in the scratchpad and fix that first.
+
+### When the question is fully answered
+
+When the question is solved, the challenge states everything the question asks (not a special case or part of it), and `Basic.md` describes that answer exactly, mark the question finished: write the one word `finished` to `Questions/<question ID>/Status`, and say why in your description. Writers then stop working on it. This may be the whole change, or part of the change that completes it. Only write `finished`, and only when that is true: the reviewers are strict about it, and a change that marks it finished too early fails. Never change or delete a `Status` file that is already there.
 
 ### Be exact about what is shown
 

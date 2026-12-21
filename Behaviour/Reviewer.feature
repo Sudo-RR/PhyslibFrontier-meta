@@ -42,6 +42,52 @@ Feature: What the reviewer does
       When the reviewer checks which question's evidence it cleans up
       Then it fails, saying one question at a time
 
+  Rule: A writer's change may only mark its goal finished
+
+    A goal's status is one word in its Status file, "ongoing" or "finished"; a goal without one is
+    ongoing. These checks run before anything else, without the AI. Whether the goal really is
+    finished is for the code review, under the goal's handbook.
+
+    Scenario: A change for a question may mark it finished
+      Given a change for the question "q1" that sets its status to "finished"
+      When the reviewer checks what it touches
+      Then nothing is wrong
+
+    Scenario: A change for a direction may mark it finished
+      Given a change for the direction "d1" that sets its status to "finished"
+      When the reviewer checks what it touches
+      Then nothing is wrong
+
+    Scenario: A change for a paper may mark it finished
+      Given a change for the paper "2104.14555" that sets its status to "finished"
+      When the reviewer checks what it touches
+      Then nothing is wrong
+
+    Scenario: A writer can't reopen a finished goal
+      Given a change for the question "q1" that sets its status to "ongoing"
+      When the reviewer checks what it touches
+      Then it fails, saying only a maintainer can reopen it
+
+    Scenario: A writer can't delete a goal's status
+      Given a change for the question "q1" that deletes its status
+      When the reviewer checks what it touches
+      Then it fails, saying only a maintainer can reopen it
+
+    Scenario: A status holds one word and nothing else
+      Given a change for the question "q1" that sets its status to "finished, mostly"
+      When the reviewer checks what it touches
+      Then it fails, saying the status must be one word
+
+    Scenario: A change can't mark another goal finished
+      Given a change for the question "q1" that sets the status of the question "q2" to "finished"
+      When the reviewer checks what it touches
+      Then it fails, listing "Questions/q2/Status"
+
+    Scenario: A maintainer removing a question removes its status with it
+      Given a maintainer removes the question "q1" on PhyslibArena, with its status
+      When the reviewer checks what it touches
+      Then nothing is wrong
+
   Rule: Claims on a question, direction or paper
 
     Scenario: A claim lasts an hour

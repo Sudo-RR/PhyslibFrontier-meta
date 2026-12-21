@@ -439,6 +439,7 @@ function goalRow({ kind, item, title, href, more, credit, summary, tags, status,
   node.querySelector(".goal-tags").append(element("span", kind, "filter-chip kind-chip"),
     ...tags.map((tag) => element("span", tag, "filter-chip")));
   const chip = node.querySelector(".status-chip");
+  chip.classList.toggle("finished", statusKey === "finished");
   chip.textContent = status || "";
   chip.hidden = !status;
   showCount(votes.comments[item] || 0);
@@ -511,6 +512,11 @@ function sortValue(entry, votes) {
   return votes.votes[entry.item] || 0;
 }
 
+// A goal's status, from its Status file on the Core: ongoing, or finished (writers no longer work on it).
+function goalStatus(status) {
+  return status === "finished" ? { status: "Finished", statusKey: "finished" } : { status: "Ongoing", statusKey: "ongoing" };
+}
+
 async function showGoals(only) {
   goalOrder.only = only;
   const kind = KIND_OF_HASH[only];
@@ -525,7 +531,7 @@ async function showGoals(only) {
       const chosen = facets(body);
       return { item: `question/${question.id}`, title: question.title, href: `#question/${question.id}`, summary: chosen.summary, reference: chosen.reference, credit,
                tags: [...chosen.tags, ...(evidence.length ? evidence : ["no evidence yet"])],
-               status: "Merged", statusKey: "merged", activity: creditFacts(credit),
+               ...goalStatus(question.status), activity: creditFacts(credit),
                more: { heading: "Evidence", label: "Open the question's page",
                        text: evidence.length ? `Evidence so far: ${evidence.join(", ")}` : "No evidence yet" } };
     }),
@@ -535,7 +541,7 @@ async function showGoals(only) {
       return { item: `direction/${direction.id}`, title: direction.title, href: `#direction/${direction.id}`,
                more: { heading: "Direction", label: "Open the direction's page" },
                summary: chosen.summary, reference: chosen.reference, credit, tags: chosen.tags,
-               status: "Merged", statusKey: "merged", activity: creditFacts(credit) };
+               ...goalStatus(direction.status), activity: creditFacts(credit) };
     }),
     paper: papers.papers.map((paper) => ({
       item: `paper/${paper.id}`,
@@ -543,8 +549,7 @@ async function showGoals(only) {
       href: `#paper/${paper.id}`,
       summary: paper.abstract,
       tags: [paper.links ? `${paper.links} result${paper.links === 1 ? "" : "s"}` : "no results linked yet"],
-      // Everything listed here is in PhyslibFrontier: the change that added it was merged.
-      status: "Merged", statusKey: "merged",
+      ...goalStatus(paper.status),
       activity: [paperByline(paper)],
       more: { heading: "Results", label: "Open the paper's page",
               text: paper.links ? relationCounts(paper.relations) : "no results linked yet" },

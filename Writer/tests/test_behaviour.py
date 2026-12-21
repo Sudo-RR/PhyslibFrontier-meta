@@ -128,6 +128,7 @@ def free_work(world, question_taken=False, full=False):
     world.questions = {"q": ("A question", False)}
     world.papers = {"2101.00001": ("A paper", None, 1)}
     world.directions = {"d": "# A direction"}
+    world.finished = set()
     world.taken = {("question", "q")} if question_taken else set()
     world.full = full
 
@@ -141,6 +142,18 @@ def all_free(world):
 def only_solved(world):
     free_work(world)
     world.questions = {"q": ("A question", True)}
+
+
+@steps.step("the only question is finished")
+def only_finished(world):
+    free_work(world)
+    world.finished = {("question", "q")}
+
+
+@steps.step("the only question, direction and paper are all finished")
+def all_finished(world):
+    free_work(world)
+    world.finished = {("question", "q"), ("direction", "d"), ("paper", "2101.00001")}
 
 
 @steps.step("every question is claimed by another writer")
@@ -163,6 +176,7 @@ def choose(world):
         return [names[0]]
     with mock.patch.object(main, "questions_in", lambda ws, rev: world.questions), \
             mock.patch.object(main, "papers_in", lambda ws, rev: world.papers), \
+            mock.patch.object(main, "is_finished", lambda ws, rev, kind, i: (kind, i) in world.finished), \
             mock.patch.object(random, "choices", choices):
         main.pick_task(None, "rev", world.directions, TASKS, world.taken, world.full)
     world.choosable = set(seen)

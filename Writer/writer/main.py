@@ -124,6 +124,16 @@ def log(message: str) -> None:
 ITEM_ID = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?")
 
 
+# A goal's status, one word in its Status file: "ongoing" or "finished". A goal without one is ongoing.
+# Writers work only on ongoing goals; a change may mark its goal finished (Writer/tasks.toml).
+STATUS_FILE = {"question": "Questions/{}/Status", "direction": "Directions/{}/Status", "paper": "Papers/{}/Status"}
+
+
+def is_finished(workspace: Workspace, rev: str, kind: str, item_id: str) -> bool:
+    text = workspace.committed_file(rev, STATUS_FILE[kind].format(item_id))
+    return text is not None and text.strip() == "finished"
+
+
 def questions_in(workspace: Workspace, rev: str) -> dict[str, tuple[str, bool]]:
     """Every question: its title, and whether it is solved (has Evidence/Solution.lean)."""
     found = {}
@@ -741,11 +751,12 @@ AUTO_TASKS = {"question": 4, "paper": 2, "direction": 2, "clean-up": 1, "attribu
 
 def pick_task(workspace: Workspace, rev: str, directions: dict, tasks: dict, taken: set[tuple[str, str]],
               full: bool) -> str:
-    """A task chosen at random; a question, direction or paper only if one is free (open, and not
+    """A task chosen at random; a question, direction or paper only if one is free (ongoing, and not
     claimed by another writer) and you may claim another."""
     weights = dict(AUTO_TASKS)
-    free = {"question": [q for q, (_, solved) in questions_in(workspace, rev).items() if not solved],
-            "paper": list(papers_in(workspace, rev)), "direction": list(directions)}
+    ongoing = lambda kind, ids: [i for i in ids if not is_finished(workspace, rev, kind, i)]  # noqa: E731
+    free = {"question": ongoing("question", questions_in(workspace, rev)),
+            "paper": ongoing("paper", papers_in(workspace, rev)), "direction": ongoing("direction", directions)}
     for kind, ids in free.items():
         if full or not any((kind, item_id) not in taken for item_id in ids):
             weights.pop(kind)
@@ -812,16 +823,20 @@ def main() -> int:
             if args.task == "questions":
                 found = questions_in(listing, rev)
                 for question_id, (title, solved) in sorted(found.items(), key=lambda item: item[1][1]):
-                    log(f"{question_id}{'  (solved)' if solved else ''}\n    {title}")
+                    mark = "  (finished)" if is_finished(listing, rev, "question", question_id) \
+                        else "  (solved)" if solved else ""
+                    log(f"{question_id}{mark}\n    {title}")
                 if not found:
                     log("There are no questions yet.")
             elif args.task == "directions":
                 for direction_id, text in directions_in(listing, rev).items():
-                    log(f"{direction_id}\n    {item_title(text, direction_id)}")
+                    mark = "  (finished)" if is_finished(listing, rev, "direction", direction_id) else ""
+                    log(f"{direction_id}{mark}\n    {item_title(text, direction_id)}")
             else:
                 found = papers_in(listing, rev)
                 for paper_id, (title, _, links) in sorted(found.items(), key=lambda item: item[1][2]):
-                    log(f"{paper_id}  ({links} link{'' if links == 1 else 's'})\n    {title}")
+                    mark = ", finished" if is_finished(listing, rev, "paper", paper_id) else ""
+                    log(f"{paper_id}  ({links} link{'' if links == 1 else 's'}{mark})\n    {title}")
                 if not found:
                     log("There are no papers yet.")
         return 0
@@ -966,11 +981,14 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
     def take(known, ids: list[str], what: str, unknown: str, title_of) -> str:
         """Choose one of `ids` (or the one asked for, which must be in `known`) and, unless revising or
         trying things out, claim it; if another writer claims it at the same moment, choose again."""
-        free = [i for i in ids if (works_on, i) not in taken]
+        free = [i for i in ids if (works_on, i) not in taken and not is_finished(workspace, main_rev, works_on, i)]
         while True:
             item_id = given or choose(free, what, works_on, votes)
             if item_id not in known:
                 raise SystemExit(unknown.format(item_id))
+            if given and not revision and is_finished(workspace, main_rev, works_on, item_id):
+                raise SystemExit(f"{changelog.describe((works_on, item_id)).capitalize()} is finished, so writers no "
+                                 "longer work on it. Only a maintainer can reopen it.")
             if revision or not claims_on:
                 return item_id
             claim = claim_item(cfg, env, reviewer_cfg, works_on, item_id, title_of(item_id))
@@ -984,22 +1002,22 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
 
     if works_on == "question":
         found = questions_in(workspace, main_rev)
-        # A question chosen at random is an open one; one asked for (--question) may be solved, and is then
-        # worked on all the same: the question task improves a solved answer (Tasks/Question/Prompt.md).
-        question_id = take(found, [g for g, (_, solved) in found.items() if not solved], "open, unclaimed question",
+        # Any ongoing question, solved or not: the question task improves a solved answer until it marks the
+        # question finished (Tasks/Question/Prompt.md).
+        question_id = take(found, list(found), "ongoing, unclaimed question",
                        "There is no question `{0}` (no Questions/{0}/Question.md). See ./Writer/write questions.",
                        lambda i: found[i][0])
         question = (question_id, workspace.committed_file(main_rev, f"Questions/{question_id}/Question.md"))
         log(f"Working on question `{question_id}`: {found[question_id][0]}")
     elif works_on == "direction":
-        direction_id = take(directions, list(directions), "unclaimed direction",
+        direction_id = take(directions, list(directions), "ongoing, unclaimed direction",
                             "There is no direction `{0}` (no Directions/{0}.md). See ./Writer/write directions.",
                             lambda i: item_title(directions[i], i))
         direction = (direction_id, directions[direction_id])
         log(f"Applying direction `{direction_id}`: {item_title(direction[1], direction_id)}")
     elif works_on == "paper":
         found = papers_in(workspace, main_rev)
-        paper_id = take(found, list(found), "unclaimed paper",
+        paper_id = take(found, list(found), "ongoing, unclaimed paper",
                         "There is no paper `{0}` (no Papers/{0}/_defaults.json). See ./Writer/write papers.",
                         lambda i: found[i][0])
         title, version, _ = found[paper_id]

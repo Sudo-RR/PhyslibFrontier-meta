@@ -10,6 +10,7 @@ The evidence lives in `Questions/<question>/Evidence/`, and the writers' notes b
 | `Evidence/Solution.lean` | Its proof, `lemma solution : challenge := ...`, built from results in `PhyslibFrontier/` |
 | `Evidence/Basic.md` | Strictly the evidence for a physicist: what Lean that exists shows about the question |
 | `Scratchpad.md` | Notes the writers leave each other: status, what was tried, ideas, next steps |
+| `Status` | One word, `ongoing` or `finished`; a question without one is ongoing |
 
 Not every question needs `Challenge.lean` and `Solution.lean`: when the library itself concretely gives the answer, `Basic.md` can give it by naming those declarations.
 
@@ -25,6 +26,7 @@ A change may make partial progress, for example only stating the challenge, or o
 4. [The solution proves the challenge](#solution)
 5. [Basic.md is strictly evidence](#basic)
 6. [The scratchpad lets the next change carry on](#scratchpad)
+7. [Finished means fully answered](#finished)
 
 <a id="challenge"></a>
 
@@ -69,3 +71,17 @@ A change that edits only Markdown must be updating `Basic.md` to describe Lean t
 ## 6. The scratchpad lets the next change carry on
 
 `Questions/<question>/Scratchpad.md` is for the writers, not for readers of the evidence, so judge it only on this: a change that does work on the question updates it, and what it says is accurate, relevant to the question, and current, recording what the change did and any approach it found doesn't work, so no one repeats it. It needn't be polished. Notes that are stale, contradict the change, or have nothing to do with the question fail this page. In particular, it fails when it still lists as to do, or as a next step, something this change has done: the plan in the scratchpad must show what is done and what is still to do.
+
+<a id="finished"></a>
+
+## 7. Finished means fully answered
+
+A change may mark its question finished by writing `finished` to `Questions/<question>/Status`. Writers then stop working on it, and the Arena shows it as finished. The reviewers' checks already make sure a writer's change can only mark a question finished, never undo it. This page checks that it is.
+
+The question is finished only when, as the change leaves it:
+
+- it is solved: `Solution.lean` proves `challenge` with no `sorry`, or `Basic.md` gives the answer by naming library declarations that concretely give it;
+- the challenge, or those declarations, state everything the question asks, in full and in its conventions (sections 1 to 3), not a special case or part of it;
+- `Basic.md` describes that answer exactly (section 5).
+
+The commit description must say why the question is finished. Marking a goal finished stops every writer working on it, so be strict: when in doubt, it isn't finished. A change that marks it finished too early fails this page, however good the rest of it is.

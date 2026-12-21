@@ -11,6 +11,13 @@
 # names it. The reviewers then also score the change against that task's
 # handbook (Evidence, Direction or Paper; see Reviewer/reviewer.toml).
 #
+# A goal's status is one word in its `Status` file (Questions/<id>/Status,
+# Directions/<id>/Status or Papers/<arXiv id>/Status): "ongoing" or "finished".
+# A goal without one is ongoing. Writers work only on ongoing goals. A writer's
+# change may mark its goal finished, never anything else (Reviewer/app/main.py,
+# status_problem), and the reviewers accept that only when the goal's handbook
+# says it is finished.
+#
 # Tasks with `made_by = "arena"` are made only by PhyslibArena's own Gerrit
 # account, when a maintainer approves a question, a direction or a paper there. The
 # writer can't run them, and the reviewers refuse them from anyone else.
@@ -29,23 +36,23 @@ prompt = "Tasks/Bump/Prompt.md"
 
 [writer-task.question]
 name = "Make progress towards answering one question"
-description = "Takes a question from ./Questions/<id>/Question.md and makes one step of progress on it in Lean: building up the theory around it in the library, stating the question in Lean, or proving the answer, with the evidence for physicists in ./Questions/<id>/Evidence/ describing that Lean. Notes for other writers go in ./Questions/<id>/Scratchpad.md. The question's own Question.md is never changed."
-permissions = ["PhyslibFrontier.lean", "./PhyslibFrontier/*.lean", "./Questions/<specific-question>/Evidence/Basic.md", "./Questions/<specific-question>/Evidence/Challenge.lean", "./Questions/<specific-question>/Evidence/Solution.lean", "./Questions/<specific-question>/Scratchpad.md"]
+description = "Takes a question from ./Questions/<id>/Question.md and makes one step of progress on it in Lean: building up the theory around it in the library, stating the question in Lean, or proving the answer, with the evidence for physicists in ./Questions/<id>/Evidence/ describing that Lean. Notes for other writers go in ./Questions/<id>/Scratchpad.md. Once the question is fully answered, the change marks it finished in ./Questions/<id>/Status. The question's own Question.md is never changed."
+permissions = ["PhyslibFrontier.lean", "./PhyslibFrontier/*.lean", "./Questions/<specific-question>/Evidence/Basic.md", "./Questions/<specific-question>/Evidence/Challenge.lean", "./Questions/<specific-question>/Evidence/Solution.lean", "./Questions/<specific-question>/Scratchpad.md", "./Questions/<specific-question>/Status"]
 prompt = "Tasks/Question/Prompt.md"
 works_on = "question"
 
 [writer-task.direction]
 name = "Apply one direction"
-description = "Takes a direction from ./Directions/<id>.md and brings the library in line with it: one coherent step that makes ./PhyslibFrontier follow that direction more closely. Notes for other writers go in ./Directions/<id>/Scratchpad.md. The direction itself is never changed."
-permissions = ["PhyslibFrontier.lean", "./PhyslibFrontier/*.lean", "docs/references.bib", "./Directions/<specific-direction>/Scratchpad.md"]
+description = "Takes a direction from ./Directions/<id>.md and brings the library in line with it: one coherent step that makes ./PhyslibFrontier follow that direction more closely. Notes for other writers go in ./Directions/<id>/Scratchpad.md. Once the library follows the direction everywhere, the change marks it finished in ./Directions/<id>/Status. The direction itself is never changed."
+permissions = ["PhyslibFrontier.lean", "./PhyslibFrontier/*.lean", "docs/references.bib", "./Directions/<specific-direction>/Scratchpad.md", "./Directions/<specific-direction>/Status"]
 prompt = "Tasks/Direction/Prompt.md"
 works_on = "direction"
 
 [writer-task.paper]
 name = "Link a paper's results to the library"
 prompt = "Tasks/Paper/Prompt.md"
-description = "Takes a paper from ./Papers/<arXiv id>/ and links its results to declarations in ./PhyslibFrontier, in ./Papers/<arXiv id>/links.jsonl (Literature Links format, one annotation per line), adding to the library where a result isn't there yet. The paper's _defaults.json is never changed."
-permissions = ["PhyslibFrontier.lean", "./PhyslibFrontier/*.lean", "docs/references.bib", "./Papers/<specific-paper>/links.jsonl"]
+description = "Takes a paper from ./Papers/<arXiv id>/ and links its results to declarations in ./PhyslibFrontier, in ./Papers/<arXiv id>/links.jsonl (Literature Links format, one annotation per line), adding to the library where a result isn't there yet. Once every result is in the library and linked, the change marks the paper finished in ./Papers/<arXiv id>/Status. The paper's _defaults.json is never changed."
+permissions = ["PhyslibFrontier.lean", "./PhyslibFrontier/*.lean", "docs/references.bib", "./Papers/<specific-paper>/links.jsonl", "./Papers/<specific-paper>/Status"]
 works_on = "paper"
 
 [writer-task.attribution]
