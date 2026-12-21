@@ -189,22 +189,6 @@ OTHERS_IDLE_DAYS = 3     # someone else's change is revised only after this long
 reviewer_cfg_cache: dict = {}
 
 
-class Redirected(urllib.error.URLError):
-    """The Core server answered with a redirect, which the writer doesn't follow."""
-
-
-class _RefuseRedirects(urllib.request.HTTPRedirectHandler):
-    """Every request to the Core carries your password, and urllib would send it on to wherever a
-    redirect points. So a redirect is an error instead."""
-
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        raise Redirected(f"the Core server redirected {req.full_url} to {newurl}, which the writer doesn't follow, "
-                         "so your password isn't sent there. Check [core] url in Writer/writer.toml.")
-
-
-GERRIT = urllib.request.build_opener(_RefuseRedirects)
-
-
 def gerrit_request(cfg: dict, env: dict, path: str, body: object = None):
     """GET (or with a body, POST) the Core's REST API as you."""
     password = (SECRETS / "gerrit-http-password").read_text().strip()
@@ -214,7 +198,7 @@ def gerrit_request(cfg: dict, env: dict, path: str, body: object = None):
     data = None if body is None else json.dumps(body).encode()
     if data is not None:
         headers["Content-Type"] = "application/json; charset=UTF-8"
-    with GERRIT.open(urllib.request.Request(url, data=data, headers=headers), timeout=60) as response:
+    with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=headers), timeout=60) as response:
         text = response.read().decode().removeprefix(")]}'")
     return json.loads(text) if text.strip() else None
 
@@ -1589,7 +1573,8 @@ def doctor(cfg: dict, asked_agent: str | None) -> int:
         token = b64.b64encode(f"{env['GERRIT_USER']}:{password.read_text().strip()}".encode()).decode()
         url = cfg["core"]["url"].rstrip("/") + "/a/accounts/self"
         try:
-            GERRIT.open(urllib.request.Request(url, headers={"Authorization": f"Basic {token}"}), timeout=30)
+            urllib.request.urlopen(urllib.request.Request(url, headers={"Authorization": f"Basic {token}"}),
+                                   timeout=30)
             report(True, f"signed in to {cfg['core']['url']} as {env['GERRIT_USER']}")
         except urllib.error.HTTPError as error:
             report(False, f"Gerrit refused {env['GERRIT_USER']} (HTTP {error.code})",
