@@ -1335,7 +1335,18 @@ function behaviourSteps(steps, className) {
 
 // The page follows a change from start to finish (Behaviour/Stages.toml): a strip of the stages, in the
 // Workflow page's names and colours, then each stage with its rules as rows that open to their situations.
-// The search looks through every situation at once.
+// The search looks through every situation at once. #behaviour/<rule id> opens that rule (each has a link).
+
+// Where a change goes from a stage that isn't the next step of the main flow.
+const STAGE_NOTE = { sentback: "Then back to being worked on", around: "At every stage" };
+const FLOW = ["waiting", "working", "review", "merged"];   // the main flow, shown with arrows
+
+// A rule's id on the page, from its name, so a link to it keeps working when rules are added around it.
+function ruleId(part, rule, index) {
+  const slug = (rule.name || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 60).replace(/^-+|-+$/g, "");
+  return `rule-${part.toLowerCase()}-${slug || index + 1}`;
+}
+
 async function showBehaviour(argument) {
   behaviour = behaviour || await api("/api/behaviour");
   $("#behaviour-unavailable").hidden = behaviour.available;
@@ -1350,6 +1361,9 @@ async function showBehaviour(argument) {
     const count = stage.rules.reduce((n, r) => n + features[r.part].rules[r.index].scenarios.length, 0);
     a.append(element("span", String(index + 1), "behaviour-stage-number"), element("span", stage.name, "behaviour-stage-name"),
       element("span", `${count} situations`, "behaviour-stage-count"));
+    if (STAGE_NOTE[stage.key]) a.append(element("span", STAGE_NOTE[stage.key], "behaviour-stage-note"));
+    const next = FLOW.indexOf(stage.key);
+    if (next >= 0 && next < FLOW.length - 1 && stages[index + 1]?.key === FLOW[next + 1]) a.classList.add("flows-on");
     return a;
   });
   $("#behaviour-stages").replaceChildren(...strip);
@@ -1364,7 +1378,7 @@ async function showBehaviour(argument) {
       const feature = features[place.part];
       const rule = feature.rules[place.index];
       const details = element("details", undefined, "behaviour-rule");
-      details.id = `rule-${feature.part}-${place.index + 1}`;
+      details.id = ruleId(feature.part, rule, place.index);
       const summary = element("summary");
       summary.append(element("span", rule.name || feature.name, "rule-name"), element("span", feature.part, "kind-tag rule-part"),
         element("span", `${rule.scenarios.length} ${rule.scenarios.length === 1 ? "situation" : "situations"}`, "rule-count"));
@@ -1386,9 +1400,18 @@ async function showBehaviour(argument) {
         return item;
       });
       body.append(list);
+      const tools = element("p", undefined, "behaviour-rule-tools");
+      const share = element("button", "Copy a link to this rule", "text-button");
+      share.type = "button";
+      share.addEventListener("click", async () => {
+        const url = `${location.origin}${location.pathname}#behaviour/${details.id}`;
+        try { await navigator.clipboard.writeText(url); share.textContent = "Link copied"; }
+        catch { history.replaceState(null, "", `#behaviour/${details.id}`); share.textContent = "The address bar has the link"; }
+        setTimeout(() => { share.textContent = "Copy a link to this rule"; }, 2500);
+      });
       const edit = link(`Suggest an edit to ${feature.part}.feature ↗`, feature.edit_url);
-      edit.className = "behaviour-edit";
-      body.append(edit);
+      tools.append(share, edit);
+      body.append(tools);
       details.append(body);
       rows.push({ details, items, name: `${rule.name} ${feature.part} ${rule.description}`.toLowerCase() });
       section.append(details);
@@ -1401,7 +1424,7 @@ async function showBehaviour(argument) {
   reference.append(element("h2", "Reference", "behaviour-stage-title"));
   for (const feature of behaviour.features) {
     if (!feature.commands) continue;
-    const ruleIds = Object.fromEntries(feature.rules.map((rule, index) => [rule.name, `rule-${feature.part}-${index + 1}`]));
+    const ruleIds = Object.fromEntries(feature.rules.map((rule, index) => [rule.name, ruleId(feature.part, rule, index)]));
     const box = element("details", undefined, "behaviour-rule behaviour-commands-box");
     box.id = `${feature.part}-commands`;
     const summary = element("summary");
@@ -1440,6 +1463,21 @@ async function showBehaviour(argument) {
   };
   search.oninput = filter;
   filter();
+
+  // Open every rule, or close them all.
+  const toggle = $("#behaviour-toggle");
+  const allOpen = () => rows.every((row) => row.details.hidden || row.details.open);
+  const label = () => { toggle.textContent = allOpen() ? "Close all" : "Open all"; };
+  toggle.onclick = () => {
+    const open = !allOpen();
+    for (const row of rows) if (!row.details.hidden) row.details.open = open;
+    label();
+  };
+  for (const row of rows) row.details.addEventListener("toggle", label);
+  label();
+
+  // #behaviour/<rule id> (from "Copy a link to this rule") or #behaviour/stage-<key>.
+  if (argument && document.getElementById(decodeURIComponent(argument))) pendingAnchor = decodeURIComponent(argument);
 
   // A link from another page to a place on this one (data-anchor), now that it exists.
   if (pendingAnchor) {

@@ -12,6 +12,7 @@ rules = [
   "Writer: Choosing new work",
   "Writer: One writer per question, direction or paper",
   "Writer: Coming back to a claim that lapsed",
+  "Writer: Only code I uploaded, or that passed the security check, runs on my computer",
   "Reviewer: Claims on a question, direction or paper",
 ]
 
@@ -25,6 +26,7 @@ rules = [
   "Writer: Every new patch set is made on the latest main",
   "Writer: Check runs the reviewer's static security checks first",
   "Writer: Working on one question with --loop",
+  "Writer: The agent reads feedback only from the reviewers, the change's owner and me",
 ]
 
 [[stage]]
@@ -60,8 +62,9 @@ rules = [
 [[stage]]
 key = "around"
 name = "Around every change"
-about = "Who may do what on the Core, and what its status page shows."
+about = "Who may do what on the Core, whose messages count as the reviewer's, and what the status page shows."
 rules = [
+  "Reviewer: Only the reviewer servers' accounts speak for the reviewer",
   "Core: Who may do what",
   "Core: The status page",
 ]
