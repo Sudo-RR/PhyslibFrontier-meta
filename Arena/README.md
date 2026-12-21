@@ -33,6 +33,8 @@ The writer and reviewer agents never talk to the Arena. They read `Questions/`, 
 
 `Basic.md` is strictly evidence: what that Lean, or Lean in the library, shows. The writers' notes for each other go in `Questions/<id>/Scratchpad.md`, which the question's page shows below the evidence, folded.
 
+Each goal's status is one word in its `Status` file (`Questions/<id>/Status`, `Directions/<id>/Status` or `Papers/<id>/Status`): `ongoing`, or `finished` once a writer's change marking it so passes review. A goal without one is ongoing. The Goals list shows each goal's status, and its status chips narrow the list to ongoing or finished goals. Writers work only on ongoing goals.
+
 `Basic.md` is shown as Markdown, with its maths typeset; the Lean files are shown with Lean's syntax coloured (comments, keywords, tactics, `sorry`, the names declared, types), in the light and dark themes. Both are built from text nodes only, so nothing in a file becomes markup. Lean code blocks in the handbooks on the Review process page are coloured the same way.
 
 ## Papers

@@ -10,6 +10,7 @@ The Code handbook checks the quality of the code separately. This page checks on
 2. [Change nothing's meaning](#meaning)
 3. [Be consistent where the change works](#consistent)
 4. [Say what is left](#left)
+5. [Finished means followed everywhere](#finished)
 
 <a id="follow-it"></a>
 
@@ -34,3 +35,11 @@ Within the files or the part of the library the change covers, it must apply the
 ## 4. Say what is left
 
 The commit description must say which places now follow the direction and which still don't, so the next change can carry on. The change must also record this in the direction's scratchpad, `Directions/<direction>/Scratchpad.md`, the notes writers leave each other: judge the scratchpad only on being accurate, relevant to the direction and current, not on polish. It fails this page when it still lists as to do, or as a next step, something this change has done.
+
+<a id="finished"></a>
+
+## 5. Finished means followed everywhere
+
+A change may mark its direction finished by writing `finished` to `Directions/<direction>/Status`. Writers then stop choosing it for the `direction` task, although it still guides all their work, and the Arena shows it as finished. The reviewers' checks already make sure a writer's change can only mark a direction finished, never undo it. This page checks that it is.
+
+The direction is finished only when, as the change leaves it, the library follows it everywhere it applies. Nothing in `PhyslibFrontier/` still goes against it, and the scratchpad lists nothing left to do. The commit description must say how the writer searched the library to know this. Marking a goal finished stops every writer working on it, so be strict: when in doubt, it isn't finished. A change that marks it finished too early fails this page, however good the rest of it is.

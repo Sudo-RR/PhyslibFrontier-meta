@@ -2,7 +2,8 @@
 
 For each new patch set of an open change it:
 
-0. checks the change only touches files its task allows (Writer/tasks.toml),
+0. checks the change only touches files its task allows (Writer/tasks.toml), and
+   at most marks its goal finished (status_problem),
 1. runs the AI security check, reading the change only as text; if it
    doesn't pass, it stops there, so none of a blocked change's code ever runs,
 2. checks that the toolchain and dependencies come from allowed sources,
@@ -139,6 +140,32 @@ def permission_problem(task: dict | None, task_id: str | None, commit_message: s
     more = f"\n- and {len(outside) - 20} more" if len(outside) > 20 else ""
     return (f"Task `{task_id}` may only change {', '.join(f'`{p}`' for p in task.get('permissions', []))}, "
             f"but this change also changes:\n{listed}{more}")
+
+
+# A goal's status: `Questions/<id>/Status`, `Directions/<id>/Status` or `Papers/<id>/Status`, holding
+# one word, "ongoing" or "finished". A goal without one is ongoing. A writer's change may only mark
+# its goal finished; whether it really is finished is for the code review (the Evidence, Direction and
+# Paper handbooks). Only a maintainer, on PhyslibArena, removes a goal and its status with it.
+STATUS_PATH = re.compile(r"(?:Questions|Directions|Papers)/[^/]+/Status")
+STATUS_WORDS = ("ongoing", "finished")
+
+
+def status_problem(task: dict | None, statuses: list[tuple[str, str | None]]) -> str | None:
+    """Why a change's goal statuses, as (path, contents after the change or None if deleted), aren't
+    allowed, or None. Which goal's status a task may touch at all is for its permissions."""
+    if task and task.get("made_by") == "arena":
+        return None   # removing or moving a goal takes its status with it; its permissions say which
+    for path, text in statuses:
+        if text is None:
+            return (f"This change deletes `{path}`. A goal's status can't be taken back: once a goal is finished, "
+                    "only a maintainer can reopen it.")
+        word = text.strip()
+        if word not in STATUS_WORDS or text not in (word, word + "\n"):
+            return f"`{path}` must hold exactly one word, `ongoing` or `finished`, and nothing else."
+        if word != "finished":
+            return (f"This change sets `{path}` to `{word}`. A writer's change may only mark its goal `finished`; "
+                    "once a goal is finished, only a maintainer can reopen it.")
+    return None
 
 
 # The names questions had before they were called questions: task ids, the commit line and the folder.
@@ -534,6 +561,8 @@ class Reviewer:
         if problem is None:
             problem = self._links_problem(rev, changed)
         if problem is None:
+            problem = self._status_problem(rev, changed, task)
+        if problem is None:
             problem = self._held_problem(change)
         if problem:
             self._finish(change, rev, {"Verified": votes["verified_fail"]},
@@ -807,6 +836,17 @@ class Reviewer:
         elif not text.startswith("# "):
             return f"`{path}` must start with a `# Title` line."
         return None
+
+    def _status_problem(self, rev: str, changed: list[str], task: dict | None) -> str | None:
+        """Why the change's goal statuses aren't allowed (status_problem), or None."""
+        statuses = []
+        for path in changed:
+            if STATUS_PATH.fullmatch(path):
+                try:
+                    statuses.append((path, self.repo.file(rev, path)))
+                except DependencyError as error:
+                    return str(error)
+        return status_problem(task, statuses)
 
     def _links_problem(self, rev: str, changed: list[str]) -> str | None:
         """Why a paper's links.jsonl in the change isn't well-formed Literature Links, or None.

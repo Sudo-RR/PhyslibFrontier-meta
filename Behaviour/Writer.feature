@@ -39,10 +39,20 @@ Feature: What the writer does
       When the writer chooses a task
       Then it may choose a question, a direction, a paper, a clean-up or an attribution
 
-    Scenario: A solved question is never chosen at random
-      Given the only question is solved
+    Scenario: A finished question is never chosen at random
+      Given the only question is finished
       When the writer chooses a task
       Then it never chooses a question
+
+    Scenario: Finished goals of every kind are left out
+      Given the only question, direction and paper are all finished
+      When the writer chooses a task
+      Then it never chooses a question, a direction or a paper
+
+    Scenario: A solved question is still chosen until it is marked finished
+      Given the only question is solved
+      When the writer chooses a task
+      Then it may choose a question, a direction, a paper, a clean-up or an attribution
 
     Scenario: Work someone else has claimed is left out
       Given every question is claimed by another writer

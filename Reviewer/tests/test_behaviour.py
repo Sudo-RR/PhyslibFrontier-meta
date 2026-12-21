@@ -75,6 +75,48 @@ def setup(world):
 
 def commit(world, message_text, files):
     world.commit, world.files = message_text, files
+    world.statuses = []
+
+
+GOAL_FOLDER = {"question": "Questions", "direction": "Directions", "paper": "Papers"}
+
+
+def set_status(world, kind, item, target_kind, target, text):
+    path = f"{GOAL_FOLDER[target_kind]}/{target}/Status"
+    commit(world, f"Title\n\nTask: {kind}\n{kind.capitalize()}: {item}\n", [path])
+    world.statuses = [(path, text)]
+
+
+@steps.step('a change for the {kind} "{item}" that sets its status to "{text}"')
+def sets_status(world, kind, item, text):
+    set_status(world, kind, item, kind, item, text + "\n")
+
+
+@steps.step('a change for the {kind} "{item}" that deletes its status')
+def deletes_status(world, kind, item):
+    set_status(world, kind, item, kind, item, None)
+
+
+@steps.step('a change for the {kind} "{item}" that sets the status of the {other_kind} "{other}" to "{text}"')
+def sets_other_status(world, kind, item, other_kind, other, text):
+    set_status(world, kind, item, other_kind, other, text + "\n")
+
+
+@steps.step('a maintainer removes the question "{item}" on PhyslibArena, with its status')
+def removes_question(world, item):
+    commit(world, f"Title\n\nTask: remove-question\nQuestion: {item}\n",
+           [f"Questions/{item}/Question.md", f"Questions/{item}/Status"])
+    world.statuses = [(f"Questions/{item}/Status", None)]
+
+
+@steps.step("it fails, saying only a maintainer can reopen it")
+def only_maintainer(world):
+    assert world.problem and "only a maintainer can reopen it" in world.problem, world.problem
+
+
+@steps.step("it fails, saying the status must be one word")
+def one_word(world):
+    assert world.problem and "exactly one word" in world.problem, world.problem
 
 
 @steps.step("a change whose commit names no task")
@@ -106,8 +148,10 @@ def also_changes(world, path):
 def check_touches(world):
     ids = main.TASK_LINE.findall(world.commit)
     task_id = ids[-1] if ids else None
+    task = TASKS.get(task_id) if task_id else None
     world.problem = main.old_names_problem(task_id, world.commit, world.files) \
-        or main.permission_problem(TASKS.get(task_id) if task_id else None, task_id, world.commit, world.files)
+        or main.permission_problem(task, task_id, world.commit, world.files) \
+        or main.status_problem(task, world.statuses)
 
 
 @steps.step("it fails, saying the commit must name a task")

@@ -110,7 +110,7 @@ MIXED_WORD = re.compile(r"[^\W\d_]+")
 
 # The files a change may hold.
 ALLOWED_FILES = re.compile(r"(?:.*\.lean|.*\.md|docs/references\.bib|lakefile\.toml|lake-manifest\.json|lean-toolchain"
-                           r"|Papers/[^/]+/(?:links\.jsonl|_defaults\.json))")
+                           r"|Papers/[^/]+/(?:links\.jsonl|_defaults\.json)|(?:Questions|Directions|Papers)/[^/]+/Status)")
 FORBIDDEN_PATHS = re.compile(r"(?:^|/)(?:\.github|\.vscode)/|(?:^|/)(?:\.gitattributes|\.gitmodules|\.envrc|Makefile|lakefile\.lean)$")
 LONG_LINE = 500             # in a Lean file
 # lakefile.toml settings a change may not add or alter (Security-Checks/Prompt.md, section 6).
@@ -203,7 +203,7 @@ def problems(files: list[ChangedFile], commit_message: str = "", task_id: str | 
             continue
         if FORBIDDEN_PATHS.search(f.path) or not ALLOWED_FILES.fullmatch(f.path):
             found.append(f"`{f.path}`: not a file a change may add or modify (only Lean, Markdown, "
-                         f"`docs/references.bib`, a paper's data files, and the build files).")
+                         f"`docs/references.bib`, a paper's data files, a goal's `Status`, and the build files).")
             continue
         if f.mode == "120000":
             found.append(f"`{f.path}`: a symbolic link.")

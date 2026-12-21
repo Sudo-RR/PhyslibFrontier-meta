@@ -10,6 +10,7 @@ The reviewers' checks already make sure each line of `links.jsonl` is well-forme
 2. [The relation is the true one](#relation)
 3. [The Lean side exists and says what is claimed](#object)
 4. [Absences are real](#absence)
+5. [Finished means every result is in the library](#finished)
 
 <a id="subject"></a>
 
@@ -40,3 +41,11 @@ Each Lean end names a declaration by its full name in `location.declaration`, wi
 ## 4. Absences are real
 
 `noMatch` says the library was searched and has no counterpart. Use it only after searching, and leave out `object` so the link inherits the project as the place searched. A result not yet looked at stays unlinked, with an empty `object` and no relation, rather than `noMatch`. `status` (`formalized`, `partial` or `not_formalized`), when given, must agree with the relation.
+
+<a id="finished"></a>
+
+## 5. Finished means every result is in the library
+
+A change may mark its paper finished by writing `finished` to `Papers/<arXiv id>/Status`. Writers then stop working on it, and the Arena shows it as finished. The reviewers' checks already make sure a writer's change can only mark a paper finished, never undo it. This page checks that it is.
+
+The paper is finished only when, as the change leaves it, `links.jsonl` has a line for every result of the paper, and each one links to declarations in the library with a true relation (sections 1 to 3). A result still unlinked, or linked as `noMatch`, means the paper isn't finished. The commit description must say why the paper is finished. Marking a goal finished stops every writer working on it, so be strict: when in doubt, it isn't finished. A change that marks it finished too early fails this page, however good the rest of it is.

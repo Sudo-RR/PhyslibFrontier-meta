@@ -7,6 +7,8 @@ shows what is merged there, which is exactly what the agents see:
     Questions/<id>/Evidence/Basic.md        the writers' evidence, for physicists
     Questions/<id>/Evidence/Challenge.lean  the question stated in Lean
     Questions/<id>/Evidence/Solution.lean   its proof
+    Questions/<id>/Status, Directions/<id>/Status, Papers/<id>/Status
+                                            "ongoing" or "finished" (none: ongoing)
     Questions/<id>/Scratchpad.md            the writers' notes for each other
     Directions/<id>.md                      an approved, general direction
     Papers/<arXiv id>/                      a paper, and links from its results to
@@ -45,6 +47,12 @@ REFRESH_SECONDS = 60
 EVIDENCE_FILES = ("Basic.md", "Challenge.lean", "Solution.lean")
 
 
+def status_of(folder: Path) -> str:
+    """A goal's status, from the one word in its folder's Status file: "finished", or "ongoing"."""
+    text = _read(folder / "Status")
+    return "finished" if text is not None and text.strip() == "finished" else "ongoing"
+
+
 class CoreError(Exception):
     """The Core server couldn't be reached or refused a request."""
 
@@ -56,9 +64,10 @@ class Item:
     text: str
     url: str
     evidence: dict | None = None
+    status: str = "ongoing"
 
     def public(self) -> dict:
-        data = {"id": self.id, "title": self.title, "text": self.text, "url": self.url}
+        data = {"id": self.id, "title": self.title, "text": self.text, "url": self.url, "status": self.status}
         if self.evidence is not None:
             data["evidence"] = self.evidence
         return data
@@ -156,7 +165,7 @@ class Core:
                 continue
             evidence = {name: (path / "Evidence" / name).is_file() for name in EVIDENCE_FILES}
             items.append(Item(path.name, title_of(text, path.name), text, self._file_url(f"Questions/{path.name}"),
-                              evidence))
+                              evidence, status_of(path)))
         return items
 
     def directions(self) -> list[Item]:
@@ -167,7 +176,8 @@ class Core:
             text = _read(path)
             if not ITEM_ID.fullmatch(path.stem) or text is None:
                 continue
-            items.append(Item(path.stem, title_of(text, path.stem), text, self._file_url(f"Directions/{path.name}")))
+            items.append(Item(path.stem, title_of(text, path.stem), text, self._file_url(f"Directions/{path.name}"),
+                              status=status_of(folder / path.stem)))
         return items
 
     def question_evidence(self, question_id: str) -> dict[str, str]:
@@ -213,7 +223,7 @@ class Core:
                     relation = "unlinked"
                 relations[relation] = relations.get(relation, 0) + 1
             listed.append({**summary, "links": len(annotations), "relations": relations, "problems": len(problems),
-                           "url": self._file_url(f"Papers/{folder.name}")})
+                           "url": self._file_url(f"Papers/{folder.name}"), "status": status_of(folder)})
         return sorted(listed, key=lambda p: p["arxiv"], reverse=True)
 
     def paper(self, folder_id: str) -> dict | None:
@@ -227,7 +237,7 @@ class Core:
         defaults, annotations, problems = paper_files.read_paper(folder)
         links = [paper_files.link_view(a, self.public_url, self.project, self.branch) for a in annotations]
         return {**paper_files.paper_summary(folder_id, defaults), "links": links, "problems": problems,
-                "url": self._file_url(f"Papers/{folder_id}")}
+                "url": self._file_url(f"Papers/{folder_id}"), "status": status_of(folder)}
 
     def has_paper(self, arxiv: str) -> bool:
         self.refresh()
