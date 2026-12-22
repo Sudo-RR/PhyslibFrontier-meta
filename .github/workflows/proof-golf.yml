@@ -89,4 +89,11 @@ jobs:
       - name: Check the golfed proof
         env:
           CANDIDATE: ${{ matrix.candidate }}
-        run: Reviewer/Proof-Golf/check project "Reviewer/Proof-Golf/candidates/$CANDIDATE"
+        # The verdict and its numbers also go on the run's page, as an annotation.
+        run: |
+          status=0
+          Reviewer/Proof-Golf/check project "Reviewer/Proof-Golf/candidates/$CANDIDATE" > result.txt 2>&1 || status=$?
+          cat result.txt
+          level=notice; [ "$status" = 0 ] || level=error
+          echo "::$level title=$CANDIDATE::$(sed 's/\x1b\[[0-9;]*m//g; s/%/%25/g' result.txt | tail -n 40 | sed ':a;N;$!ba;s/\n/%0A/g')"
+          exit "$status"
