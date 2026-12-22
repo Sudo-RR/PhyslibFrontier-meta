@@ -268,7 +268,7 @@
           </section>
           <section class="goal-side side-agent" id="agent-picker">
             <h2>Run an agent</h2>
-            <p>Choose “Work on this” to copy a command, or pick an available goal from your results.</p>
+            <p>Choose “Work on this” to see the command for a goal.</p>
             <button id="pick-goal" type="button" class="button" disabled>Pick for me</button>
             <a class="button" href="#home" data-anchor="run-writer-title">Set up a writer</a>
           </section>
@@ -393,7 +393,7 @@
         <p id="entry-work-text"></p>
         <div class="command-copy">
           <code id="goal-work-command"></code>
-          <button type="button" class="button button--secondary" id="goal-work-copy">Copy</button>
+          <button type="button" class="button button--secondary" id="goal-work-copy" aria-live="polite">Copy</button>
         </div>
         <p class="muted small">With another agent, add it: <code>--agent codex</code> for ChatGPT, or <code>--agent ollama --model &lt;model&gt;</code> for a local model. First time? <a href="#home" data-anchor="run-writer-title">Set up a writer</a> with Claude, ChatGPT or a local model.</p>
       </div>

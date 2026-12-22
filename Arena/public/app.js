@@ -209,16 +209,22 @@ $("#goal-work").addEventListener("click", () => {
   box.hidden = !box.hidden;
   $("#goal-work").setAttribute("aria-expanded", String(!box.hidden));
 });
-$("#goal-work-copy").addEventListener("click", async () => {
-  const button = $("#goal-work-copy");
-  try {
-    await navigator.clipboard.writeText($("#goal-work-command").textContent);
-    button.textContent = "Copied";
-  } catch {
-    button.textContent = "Select and copy it";
-  }
-  setTimeout(() => { button.textContent = "Copy"; }, 2000);
-});
+function bindCommandCopy(button, code) {
+  let reset;
+  button.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(code.textContent);
+      button.textContent = "Copied";
+    } catch {
+      const selection = window.getSelection();
+      selection.selectAllChildren(code);
+      button.textContent = "Select and copy";
+    }
+    clearTimeout(reset);
+    reset = setTimeout(() => { button.textContent = "Copy"; }, 2000);
+  });
+}
+bindCommandCopy($("#goal-work-copy"), $("#goal-work-command"));
 $("#moderate-save").addEventListener("click", () => moderate("edit", { text: $("#moderate-text").value }));
 $("#moderate-move").addEventListener("click", () => moderate("move"));
 $("#moderate-remove").addEventListener("click", () => {
@@ -1995,34 +2001,31 @@ function changeLink(change, className = "") {
   return node;
 }
 
-// "Work on this": copies the command that runs a writer on one goal or task, and opens it below,
-// with what to do next. Pressed again, it closes.
+// Reveal the writer command without changing the clipboard.
+let commandId = 0;
 function workCommand(command) {
   const box = element("div", undefined, "work-on");
-  const button = element("button", "Work on this", "text-button work-on-button");
-  button.type = "button";
-  button.setAttribute("aria-expanded", "false");
+  const button = element("button", "Work on this", "button button--secondary button--small work-on-button");
   const panel = element("div", undefined, "work-on-panel");
+  panel.id = `writer-command-${++commandId}`;
   panel.hidden = true;
+  button.type = "button";
+  button.setAttribute("aria-controls", panel.id);
+  button.setAttribute("aria-expanded", "false");
   const code = element("code", command);
-  const note = element("p", "", "work-on-note");
-  const setup = element("a", "the two-line setup", "work-on-setup");
+  const copy = element("button", "Copy", "button button--secondary button--small");
+  copy.type = "button";
+  copy.setAttribute("aria-live", "polite");
+  bindCommandCopy(copy, code);
+  const note = element("p", "Run this command in your terminal. ", "work-on-note");
+  const setup = element("a", "Set up a writer");
   setup.href = "#home";
   setup.dataset.anchor = "run-writer-title";
-  panel.append(code, note);
-  button.addEventListener("click", async () => {
-    const open = panel.hidden;
-    panel.hidden = !open;
-    button.setAttribute("aria-expanded", String(open));
-    if (!open) return;
-    let copied = false;
-    try {
-      await navigator.clipboard.writeText(command);
-      copied = true;
-    } catch { /* the command is shown to select and copy */ }
-    note.replaceChildren(document.createTextNode(copied ? "Copied. Run it in a terminal on your computer. "
-      : "Copy it and run it in a terminal on your computer. "),
-      document.createTextNode("Haven't set up a writer yet? See "), setup, document.createTextNode("."));
+  note.append(setup);
+  panel.append(code, copy, note);
+  button.addEventListener("click", () => {
+    panel.hidden = !panel.hidden;
+    button.setAttribute("aria-expanded", String(!panel.hidden));
   });
   box.append(button, panel);
   return box;
