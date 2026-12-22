@@ -36,7 +36,7 @@ A change may make partial progress, for example only stating the challenge, or o
 
 `Challenge.lean`, read by a physicist, must state what the question asks. It fails when it is weaker than what was asked: a special case where the general one was asked, an inequality where an equality was asked, an existence claim where a formula was asked, one direction of an equivalence, or a result about a different object with a similar name. A statement that only restates a definition, or that follows by unfolding one with no physical content, doesn't establish a result. If the question is ambiguous, the challenge must take the reading its text supports best, and `Basic.md` must explain the choice.
 
-Once a `Challenge.lean` exists, a change may only alter it to state the question more faithfully, and must say why in `Basic.md`. Weakening it to make it easier to prove fails this page.
+Once a `Challenge.lean` exists, a change may only alter it to state the question more faithfully, and must say why in `Basic.md`. (The version bump may also change it, only to keep it compiling, which the Code handbook's `Task.md` checks.) Weakening it to make it easier to prove fails this page.
 
 <a id="no-vacuous"></a>
 

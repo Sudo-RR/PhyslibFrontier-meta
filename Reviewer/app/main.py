@@ -200,8 +200,9 @@ def old_names_problem(task_id: str | None, commit_message: str, changed: list[st
     return None
 
 
-# A question's proof of its challenge. A task without its own goal may only keep it compiling.
-SOLUTION = re.compile(r"Questions/[^/]+/Evidence/Solution\.lean")
+# A question's challenge and its proof. A task without its own goal (only the version bump may touch them)
+# may only keep them compiling.
+EVIDENCE_LEAN = re.compile(r"Questions/[^/]+/Evidence/(?:Challenge|Solution)\.lean")
 
 
 def evidence_question(task: dict | None, changed: list[str]) -> tuple[str | None, str | None]:
@@ -209,13 +210,14 @@ def evidence_question(task: dict | None, changed: list[str]) -> tuple[str | None
     also cleans up evidence) touches, as (question id, problem). Such a change is reviewed with that
     question and the Evidence handbook, and may touch one question's files at a time.
 
-    A question's `Evidence/Solution.lean` doesn't count: such a task changes it only to keep the proof
-    compiling (the version bump, for any number of questions), and CI checks it still proves exactly the
-    statements of the question's `Challenge.lean`."""
+    A question's `Evidence/Challenge.lean` and `Evidence/Solution.lean` don't count: only the version bump
+    changes them, for any number of questions, and only to keep them compiling. CI checks the solution
+    still proves exactly the challenge's statements; the code review (`Task.md`) checks a changed
+    challenge still states the same."""
     if not task or task.get("works_on") or task.get("made_by"):
         return None, None
     questions = sorted({path.split("/")[1] for path in changed
-                        if path.startswith("Questions/") and path.count("/") >= 2 and not SOLUTION.fullmatch(path)})
+                        if path.startswith("Questions/") and path.count("/") >= 2 and not EVIDENCE_LEAN.fullmatch(path)})
     if len(questions) > 1:
         return None, ("A change may clean up one question's evidence at a time, but this one changes the files of "
                       + ", ".join(f"`{question}`" for question in questions[:10]) + ".")

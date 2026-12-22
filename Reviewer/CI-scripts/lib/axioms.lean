@@ -230,10 +230,7 @@ def axiomProblem (file : String) (decl used : Name) : String :=
 target under the same name with the same statement (equal as elaborated expressions, not as text), and
 repeats exactly every declaration of `Challenge.lean` those statements rest on, so the statements mean the
 same in both files. Only the targets' proofs in `Challenge.lean` may use `sorry`, and nothing in
-`Solution.lean` may depend on an axiom beyond the three standard ones.
-
-The old format, until every question uses the new one: a `Challenge.lean` with no such lemma but a
-`def challenge : Prop`, and a `Solution.lean` that repeats it exactly and proves `lemma solution : challenge`. -/
+`Solution.lean` may depend on an axiom beyond the three standard ones. -/
 def checkQuestion (cache : IO.Ref (NameMap (Array Name))) (library : Kernel.Environment) (question : String)
     (challenge : System.FilePath)
     (solution? : Option System.FilePath) : IO (Array String) := do
@@ -264,14 +261,8 @@ def checkQuestion (cache : IO.Ref (NameMap (Array Name))) (library : Kernel.Envi
   let mut needs : Array (Name × Name) := #[]
   let mut needed : NameSet := {}
   if targets.isEmpty then
-    match cenv.find? `challenge with
-    | some (.defnInfo v) =>
-      if !v.levelParams.isEmpty || !same v.type (.sort 0) then
-        return found.push (line "Challenge" `challenge "must be `def challenge : Prop`, or the file must state lemmas proved by `sorry`")
-      for decl in statementClosure cenv mine #[`challenge] do
-        needs := needs.push (decl, `solution); needed := needed.insert decl
-    | _ => return found.push (line "Challenge" .anonymous
-        "states nothing to prove: it must state the question as one or more lemmas proved by `sorry`")
+    return found.push (line "Challenge" .anonymous
+      "states nothing to prove: it must state the question as one or more lemmas proved by `sorry`")
   for target in targets do
     let some info := cenv.find? target | continue
     if info.type.getUsedConstants.contains ``sorryAx then
@@ -303,10 +294,9 @@ def checkQuestion (cache : IO.Ref (NameMap (Array Name))) (library : Kernel.Envi
   for (decl, what) in if named.isEmpty then repeated else named do
     found := found.push (line "Solution" decl what)
   let goals : Array (Name × Expr × List Name) :=
-    if targets.isEmpty then #[(`solution, .const `challenge [], [])]
-    else targets.filterMap fun t => (cenv.find? t).map fun c => (t, c.type, c.levelParams)
+    targets.filterMap fun t => (cenv.find? t).map fun c => (t, c.type, c.levelParams)
+  let what := "the same statement as in Challenge.lean"
   for (target, type, levels) in goals do
-    let what := if targets.isEmpty then "`lemma solution : challenge`" else "the same statement as in Challenge.lean"
     match senv.find? target with
     | some (.thmInfo s) =>
       if s.levelParams != levels then

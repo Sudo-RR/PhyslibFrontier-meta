@@ -58,10 +58,20 @@ Feature: What the reviewer does
       When the reviewer checks which question's evidence it cleans up
       Then nothing is wrong
 
-    Scenario: The version bump can't change what a question asks
-      Given a change for the task "bump" that changes "lakefile.toml" and "Questions/q1/Evidence/Challenge.lean"
+    Scenario: The version bump may keep questions' challenges compiling
+      Given a change for the task "bump" that changes "Questions/q1/Evidence/Challenge.lean" and "Questions/q2/Evidence/Challenge.lean"
       When the reviewer checks what it touches
-      Then it fails, listing "Questions/q1/Evidence/Challenge.lean"
+      Then nothing is wrong
+
+    Scenario: Fixing several questions' challenges isn't cleaning up their evidence
+      Given a change for the task "bump" that changes "Questions/q1/Evidence/Challenge.lean" and "Questions/q2/Evidence/Solution.lean"
+      When the reviewer checks which question's evidence it cleans up
+      Then nothing is wrong
+
+    Scenario: The version bump can't change a question's other files
+      Given a change for the task "bump" that changes "lakefile.toml" and "Questions/q1/Evidence/Basic.md"
+      When the reviewer checks what it touches
+      Then it fails, listing "Questions/q1/Evidence/Basic.md"
 
   Rule: A writer's change may only mark its goal finished
 
