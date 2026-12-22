@@ -37,6 +37,7 @@ rules = [
   "Reviewer: Static security checks, before anything is built",
   "Reviewer: A change may only touch the files its task allows",
   "Reviewer: A writer's change may only mark its goal finished",
+  "Reviewer: A question's challenge and solution are a pair",
   "Reviewer: One model reviews a change from start to finish",
   "Reviewer: Reviewer keys",
 ]
