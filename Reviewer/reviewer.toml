@@ -75,6 +75,8 @@ allow_own_changes = true
 #   { login = "alice", public_key = "<44 characters>" },
 reviewers = [
   { login = "jstoobysmith", public_key = "80EmK6Nwq6iM6/0UyI1sjieoOf3vCGgxwMHql5zO4Pc=" },
+  { login = "jstoobysmith", public_key = "wu+o/JcHj0y3hOlCfEdROQ2g3OIEF8Ma3h8Jv8jQjbo=" },
+  { login = "TomOleDiem", public_key = "oklINi3egB3m8J3bg/+zo4RGy6O+iSjxk8WJGAyqx3w=" },
 ]
 
 # The votes this reviewer casts. Each label runs from -1 to +1
