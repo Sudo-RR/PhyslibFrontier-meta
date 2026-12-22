@@ -757,6 +757,16 @@ details[open] > .site-disclosure > .site-chevron { transform: rotate(90deg); }
 .arena-guide .run-writer-steps li { display: flex; align-items: center; gap: .75rem; padding: 0 .75rem; background: var(--surface-secondary); }
 .arena-guide .run-writer-steps li > code { flex: 1 1 auto; min-width: 0; max-width: none; padding: .5rem 0; background: none; overflow-wrap: anywhere; }
 .arena-guide .run-writer-steps .copy { flex: none; margin: 0; color: var(--accent); font: 500 .6875rem/1 var(--mono); }
+/* Give phone commands their own row; scroll long tokens without breaking flags or URLs. */
+@media (max-width: 600px) {
+  .run-writer-steps li, .arena-guide .run-writer-steps li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .25rem; }
+  .run-writer-steps li > code, .arena-guide .run-writer-steps li > code {
+    grid-column: 1 / -1; grid-row: 2; width: 100%; min-width: 0; max-width: none;
+    white-space: pre; overflow-wrap: normal; overflow-x: auto;
+  }
+  .run-writer-steps .copy, .arena-guide .run-writer-steps .copy { grid-column: 2; grid-row: 1; margin: 0; }
+}
+
 .arena-guide .prose-physlib p:has(> a.button) { margin: .75rem 0 0; }
 /* Chips and tags have physlib.io's small rounded corners. */
 .filter-chip, .site-tag, .pill, .vote, .relation, .goal-tags > *, .kind-tag, .tag { border-radius: var(--radius); }
