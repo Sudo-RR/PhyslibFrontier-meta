@@ -287,6 +287,8 @@ class Reviewer:
         self.keys = ReviewerKeys(self.cfg, os.environ["GERRIT_USER"], STATE.parent,
                                  CONFIG.parent / "reviewer-keys" / "servers.json", log)
         self.ai: KeyedAI | desk.DeskAI | None = None
+        # This round, a change whose hand-off failed lately goes to a trusted reviewer again anyway: no key to use.
+        self.no_key_to_fall_back_on = False
         # Trusted reviewers' AI checks on their own computers, through the Arena (desk.py).
         self.desk = desk.Desk(self.cfg, self.keys, log)
         self.review_version = desk.review_version(CONFIG)
@@ -332,10 +334,15 @@ class Reviewer:
                         if changelog.closed_for_good(change, self.cfg):
                             continue   # restored after being closed for good: keep_claims abandons it again
                         # With a trusted reviewer online, no key is leased now: review() hands them the AI
-                        # checks, and leases one only if it falls back to doing them itself.
-                        if (recent or not self.desk.online(self.review_version, uploader(change))) \
-                                and not self.choose_key(change):
-                            continue   # another change may have its author's own key
+                        # checks, and leases one only if it falls back to doing them itself. After a hand-off
+                        # failed, it goes to a key for a while; but with no key to go to, a trusted reviewer
+                        # online is offered it again at once rather than the change waiting.
+                        online = self.desk.online(self.review_version, uploader(change))
+                        self.no_key_to_fall_back_on = False
+                        if (recent or not online) and not self.choose_key(change):
+                            if not (recent and online):
+                                continue   # neither now: tried again next round
+                            self.no_key_to_fall_back_on = True
                         self.review_with_retries(change)
                         reviewed = True
                 if not reviewed:
@@ -1058,7 +1065,7 @@ class Reviewer:
         in the last HAND_OFF_PAUSE, and it hasn't been reviewed with another provider's model (a change is one
         provider's throughout)."""
         failed = self.state.data.get("hand_off_failed", {}).get(change["current_revision"])
-        if failed and time.time() - failed < HAND_OFF_PAUSE:
+        if failed and time.time() - failed < HAND_OFF_PAUSE and not self.no_key_to_fall_back_on:
             return False
         if not self.desk.online(self.review_version, uploader(change)):
             return False
