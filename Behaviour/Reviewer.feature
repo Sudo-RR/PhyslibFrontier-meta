@@ -158,6 +158,34 @@ Feature: What the reviewer does
       When the reviewer keeps the claims
       Then it abandons the restored change again, saying change 80 claims "q" now
 
+  Rule: Trusted reviewers do the AI checks on their own computer
+
+    A maintainer can make someone a trusted reviewer. While their writer runs `physlib-frontier review`, it is
+    online on PhyslibArena, and the reviewer server hands them a change's security check and code review: the
+    change as text, with the prompts and handbook pages the server would use itself. The server keeps
+    everything that runs the change's code, and builds it only if their security check passed. It uses their
+    answer only for exactly what it asked and from its own review version, names them on the review, and does
+    the checks itself whenever no one answers.
+
+    Scenario: A trusted reviewer online does the AI checks, and the server builds and votes
+      Given a trusted reviewer, @alice, is online and passes the change
+      When the reviewer reviews a change
+      Then no reviewer key was leased
+      And the change was built and its CI run on the server
+      And the review passes, naming @alice and when she finished
+
+    Scenario: A change a trusted reviewer's security check blocks is never built
+      Given a trusted reviewer, @alice, is online and blocks the change
+      When the reviewer reviews a change
+      Then nothing was built
+      And the security check blocks it, naming @alice
+
+    Scenario: When no trusted reviewer answers, the server does the checks on a reviewer key
+      Given a trusted reviewer is online but never takes the change
+      When the reviewer reviews a change
+      Then a reviewer key was leased and the server did the checks itself
+      And the change was built and its CI run on the server
+
   Rule: Only the reviewer servers' accounts speak for the reviewer
 
     Anyone signed in to Gerrit can post a message with any tag. The reviewer, the writers and

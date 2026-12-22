@@ -115,6 +115,27 @@ A question is open until it has `Evidence/Solution.lean`. A paper is named by it
 
 Goals (questions, directions and papers) come only from the repository on the Core server: `Questions/<id>/Question.md`, `Directions/*.md` and `Papers/<arXiv id>/_defaults.json`, added there when a maintainer approves them on PhyslibArena. From the Arena the writer reads only the vote totals (`/api/votes`, set in `writer.toml`), to weight which entry it chooses; the agent is never shown votes or comments, and if the Arena can't be reached the choice is even. For a question, the agent may only change the library, the question's evidence (`Questions/<id>/Evidence/Basic.md`; `Challenge.lean`, which states the question as lemmas proved by `sorry`; and `Solution.lean`, which proves the same lemmas with the same statements, as CI checks) and the question's `Scratchpad.md`. It can never change the question's `Question.md`. Progress is made in Lean, mostly by building up the theory around the question in the library; `Basic.md` is strictly evidence, describing what that Lean shows, and the writers' notes for each other (status, what was tried, next steps) go in `Scratchpad.md`, which the agent is given and updates with each change. A direction has a scratchpad too, `Directions/<id>/Scratchpad.md`. A change of only Markdown fails CI unless it updates a question's `Basic.md` to describe Lean that already exists. The `clean-up` task tidies questions' evidence too, one question per change: what isn't evidence moves from `Basic.md` to the scratchpad, and claims the Lean doesn't support are corrected. For a paper, it may only change the library and the paper's `links.jsonl`, never its `_defaults.json`. Each goal has a status, one word in its `Status` file (`Questions/<id>/Status`, `Directions/<id>/Status`, `Papers/<id>/Status`): `ongoing`, or `finished`. A goal without one is ongoing. The writer works only on ongoing goals, and a change may mark its own goal finished once it is: the reviewers allow nothing else, and their handbooks are strict about when a goal is finished. Only a maintainer can reopen one. The writer downloads the paper's PDF from arxiv.org (the version in `_defaults.json`) and gives it to the agent, since the agent's sandbox has no network.
 
+## Reviewing as a trusted reviewer
+
+A maintainer can make you a **trusted reviewer** on PhyslibArena. You can then do the reviewer servers' security checks and code reviews on your own Claude, which saves their reviewer keys. Two steps, which `physlib-frontier review` walks you through:
+
+1. A maintainer makes you a trusted reviewer on PhyslibArena (its Maintainer page).
+2. Your public key goes into `Reviewer/reviewer.toml`: `physlib-frontier review --public-key` prints it, with a link that opens a filled-in issue asking for it, and a maintainer adds it.
+
+There is no token or password: your writer signs everything it sends with a key made on your computer, which never leaves it.
+
+```sh
+physlib-frontier review --public-key  # your public key, and a link to ask for it to be listed
+physlib-frontier review               # review anyone's changes until Ctrl-C
+physlib-frontier review --self-review-only --max-per-hour 6 --max-per-day 40   # only your own, and at most so many
+physlib-frontier write-review         # make one change (as work, in a separate process) and review it yourself
+physlib-frontier write-review --loop  # the same, one change after another until Ctrl-C
+```
+
+Your writer signs every answer with a key made the first time, which never leaves your computer (`Writer/secrets/review-signing-key`); the servers accept answers only signed with the public key listed for you in `Reviewer/reviewer.toml`, and the Arena won't let you go online until it is there. `--capacity 2` reviews two changes at a time. At a limit, it goes offline until it is under it again, so the servers don't wait for it. If the Arena can't be reached, it waits and carries on. `write-review` reviews only changes you uploaded, and, like `work`, sees its change through review until it merges or is abandoned.
+
+While it runs, it tells the Arena you are online, takes the changes the servers hand you, and answers each with the security check and the code review, using the reviewers' own instructions, handbook pages, scoring and model, exactly as the server sends them. **Nothing of a change runs on your computer:** it is read as text, by a model with no tools, and never checked out; the static security checks, the build and CI stay on the servers, which check every answer, name you on the reviews you do, and do the checks themselves if you don't answer in time. Each check is a fresh call: the review knows nothing of what any writer on your computer did, even for a change it wrote. It only runs on the latest code (your copy must be exactly the latest `main`, with nothing edited), and uses Claude, as the reviewers do: Claude Code on your subscription, or `--agent api`. See [the reviewer's README](../Reviewer/README.md#trusted-reviewers) for how the servers use it.
+
 ## How your computer is protected
 
 The agent writes Lean code, and building Lean code runs it, so everything the agent runs is sandboxed:

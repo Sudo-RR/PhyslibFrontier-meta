@@ -8,6 +8,14 @@
                                            improves the answer (likewise --direction ID or --paper ID)
     ./Writer/write work --task revise      improve a change the reviewers didn't accept, using their feedback
     ./Writer/write work --change N         revise change N
+    ./Writer/write review                  for a trusted reviewer: do the reviewer servers' security checks
+                                           and code reviews on your computer (reading changes as text; the
+                                           build and CI stay on the servers) until Ctrl-C; --self-review-only
+                                           for only your own changes, --max-per-hour N, --max-per-day N
+    ./Writer/write review --public-key     your reviewer's public key, and a link to ask for it to be listed
+    ./Writer/write write-review [work options]  for a trusted reviewer: make one change (as work, in a
+                                           separate process) and review it yourself, until it merges or is
+                                           abandoned; with --loop, one after another
     ./Writer/write doctor                  check that everything the writer needs is in place
     ./Writer/write list                    list the tasks
     ./Writer/write questions               list the questions, open ones first (from the Core server)
@@ -820,6 +828,14 @@ def main() -> int:
     parser.add_argument("--note", default="")
     parser.add_argument("--no-upload", action="store_true")
     parser.add_argument("--yes", action="store_true")
+    parser.add_argument("--public-key", action="store_true",
+                        help="with review: show your reviewer's public key, for Reviewer/reviewer.toml")
+    parser.add_argument("--capacity", type=int, default=1,
+                        help="with review and write-review: changes to review at once (1 to 4)")
+    parser.add_argument("--self-review-only", action="store_true",
+                        help="with review: review only changes you uploaded yourself")
+    parser.add_argument("--max-per-hour", type=int, help="with review: at most this many reviews an hour")
+    parser.add_argument("--max-per-day", type=int, help="with review: at most this many reviews a day")
     args = parser.parse_args()
     if args.goal:
         raise SystemExit("--goal is now --question.")
@@ -867,11 +883,42 @@ def main() -> int:
         return 0
     if args.task == "doctor":
         return doctor(cfg, args.agent)
+    if args.task in ("review", "write-review"):
+        import review   # here: it loads the reviewer's desk.py, which only these commands need
+        login = read_settings().get("GERRIT_USER")   # your Gerrit username is your GitHub login
+        if args.public_key:
+            return review.show_public_key(login)
+        if not 1 <= args.capacity <= 4:
+            raise SystemExit("--capacity is from 1 to 4.")
+        if any(n is not None and n < 1 for n in (args.max_per_hour, args.max_per_day)):
+            raise SystemExit("--max-per-hour and --max-per-day are at least 1.")
+        backend = choose_agent(args.agent, cfg)
+        if args.task == "review":
+            return review.run(cfg, reviewer_cfg, backend, args.capacity, log, own_only=args.self_review_only,
+                              limits=review.Limits(args.max_per_hour, args.max_per_day), login=login)
+        passed = strip_option(sys.argv[2:], "--capacity")   # the rest go to `work`
+        for option in ("--max-per-hour", "--max-per-day"):
+            passed = strip_option(passed, option)
+        passed = [a for a in passed if a != "--self-review-only"]   # write-review reviews only its own anyway
+        return review.write_and_review(passed, cfg, reviewer_cfg, backend, args.capacity, log, login=login)
     if args.task == "work":
         return work(args, cfg, reviewer_cfg, tasks, project_url)
     if args.loop or args.work_task or args.change:
         raise SystemExit("--loop, --task and --change go with work, for example: ./Writer/write work --loop")
     return run_round(args, args.task, args.yes, cfg, reviewer_cfg, tasks, project_url)
+
+
+def strip_option(argv: list[str], name: str) -> list[str]:
+    """The arguments without an option and its value (`--name N` or `--name=N`)."""
+    kept, skip = [], False
+    for arg in argv:
+        if skip:
+            skip = False
+        elif arg == name:
+            skip = True
+        elif not arg.startswith(name + "="):
+            kept.append(arg)
+    return kept
 
 
 def run_round(args, task_id: str, yes: bool, cfg: dict, reviewer_cfg: dict, tasks: dict, project_url: str) -> int:

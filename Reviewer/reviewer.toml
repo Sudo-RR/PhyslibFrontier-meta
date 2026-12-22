@@ -12,6 +12,7 @@ branch = "main"
 poll_seconds = 60           # how often to look for new patch sets
 submit = true               # submit a change once its votes allow it
 max_attempts = 3            # give up on a patch set after this many crashed reviews
+max_provider_errors = 4     # or after this many AI provider failures (tried again after 10, 20, 30... minutes)
 # Once a day, abandon open changes this server has reviewed that have had no
 # activity (no new patch set, vote or comment) for this many days, so the
 # queue shows only live work. Anyone can restore one. 0 turns this off.
@@ -52,6 +53,27 @@ updates = 4
 # when it starts). Each key's owner sets how many reviews a day it may do.
 [reviewer_keys]
 arena_url = "https://arena.physlib.io/"
+
+# Trusted reviewers (app/desk.py): when one is online on PhyslibArena, this server hands them a change's
+# security check and code review, which they do on their own computer (`physlib-frontier review`), reading
+# the change as text only; the build and CI always run here. If no one takes the job within take_seconds,
+# or the answer doesn't come within answer_seconds of taking it, or it can't be used, the server does both
+# checks itself. Needs this server registered with the Arena for reviewer keys (its token).
+[desk]
+enabled = true
+take_seconds = 120
+answer_seconds = 900
+poll_seconds = 5
+# Whether a trusted reviewer's answer counts for a change they uploaded themselves (write-review, and review
+# --self-review-only). CI still runs here either way.
+allow_own_changes = true
+# The trusted reviewers' public keys. An answer counts only if it is signed by the key listed for the reviewer
+# who gave it, so PhyslibArena can't make one; the Arena also checks their requests against these keys. A
+# trusted reviewer runs `physlib-frontier review --public-key`, which prints the line and a link that opens an issue
+# asking for it; a maintainer adds the line here:
+#   { login = "alice", public_key = "<44 characters>" },
+reviewers = [
+]
 
 # The votes this reviewer casts. Each label runs from -1 to +1
 # (Core/project.config). A change merges only when every label has a +1

@@ -443,6 +443,7 @@
         <p>This deletes everything PhyslibArena keeps about you, at once and for good:</p>
         <ul>
           <li>your reviewer keys: no reviewer can use them again;</li>
+          <li>being a trusted reviewer (your key stays in the repository until a maintainer removes it);</li>
           <li>your votes and comments;</li>
           <li>your submissions, waiting or decided;</li>
           <li>your sign-ins, on every device.</li>
@@ -457,6 +458,22 @@
             <button class="button button--secondary" type="button" id="delete-account-cancel">Cancel</button>
           </div>
           <p class="key-status" id="delete-account-status" role="status" hidden></p>
+        </form>
+      </section>
+
+      <section class="trusted-reviewer" id="trusted-reviewer" hidden aria-labelledby="trusted-reviewer-title">
+        <h2 class="section-title" id="trusted-reviewer-title">Trusted reviewer</h2>
+        <p>A maintainer has made you a trusted reviewer. While <code>physlib-frontier review</code> (or <code>physlib-frontier write-review</code>) runs on your computer, the reviewer servers hand you changes' security checks and code reviews, which your Claude does there, reading each change as text with no tools. Nothing of a change ever runs on your computer: the build and CI stay on the servers, which check every answer and name you on the reviews you do.</p>
+        <p>Your writer signs everything it sends with a key made on your computer, which never leaves it; there is no token or password. The servers accept only what is signed with the public key listed for you in <code>Reviewer/reviewer.toml</code>.</p>
+        <p class="muted" id="desk-key-state"></p>
+        <form class="key-form" id="desk-key-form" autocomplete="off" hidden>
+          <label class="key-field">Your public key, from <code>physlib-frontier review --public-key</code>
+            <input name="public_key" type="text" spellcheck="false" autocapitalize="off" placeholder="44 characters, ending in =">
+          </label>
+          <div class="key-actions">
+            <button class="button button--blue-dark" type="submit">Open an issue asking to add it</button>
+          </div>
+          <p class="muted">This opens a filled-in issue on PhyslibFrontier-meta on GitHub, for you to submit; a maintainer then adds your key. <code>physlib-frontier review --public-key</code> also prints a link to the same issue.</p>
         </form>
       </section>
 
@@ -525,9 +542,9 @@
       <p class="muted section-note">Changes the Arena opened after a maintainer's decision, which a reviewer then sent back. The reviewers won't look at one again by themselves. If what stopped it has since been fixed (a rule, say), send it for review again; otherwise withdraw it.</p>
       <ul class="item-list" id="stuck-list"></ul>
       <h2 class="section-title">People <span class="section-count" id="people-count"></span></h2>
-      <p class="muted section-note">Everyone the Arena knows of: who has signed in here, proposed, voted, commented or added a reviewer key, and who has run a writer in the last 30 days (their changes on the Core server). A role is Maintainer or User for someone who has signed in, then Writer and Reviewer key for what they do. Only maintainers see this.</p>
+      <p class="muted section-note">Everyone the Arena knows of: who has signed in here, proposed, voted, commented or added a reviewer key, and who has run a writer in the last 30 days (their changes on the Core server). A role is Maintainer or User for someone who has signed in, then Writer, Reviewer key and Trusted reviewer. A trusted reviewer can do the security checks and code reviews on their own computer (the build and CI stay on the servers); make someone one here. Only maintainers see this.</p>
       <div class="keys-table-wrap"><table class="keys-table" id="people-table">
-        <thead><tr><th>Person</th><th>Roles</th><th>Last signed in</th><th>Proposals</th><th>Votes</th><th>Comments</th><th>Reviewer keys</th><th>Changes (30 days)</th></tr></thead>
+        <thead><tr><th>Person</th><th>Roles</th><th>Last signed in</th><th>Proposals</th><th>Votes</th><th>Comments</th><th>Reviewer keys</th><th>Changes (30 days)</th><th>Trusted reviewer</th></tr></thead>
         <tbody></tbody>
       </table></div>
       <h2 class="section-title">Reviewer keys <span class="section-count" id="keys-count"></span></h2>

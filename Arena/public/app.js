@@ -639,8 +639,47 @@ async function showMine(argument) {
     return node;
   }));
   if (!submissions.length) list.append(emptyNode("You haven't submitted anything yet."));
+  await showTrustedReviewer();
   await showReviewerKeys();
 }
+
+// ------------------------------------------------------------ being a trusted reviewer (Profile)
+
+async function showTrustedReviewer() {
+  const section = $("#trusted-reviewer");
+  let mine;
+  try {
+    mine = await api("/api/desk/mine");
+  } catch {
+    section.hidden = true;
+    return;
+  }
+  section.hidden = !mine.trusted;
+  if (!mine.trusted) return;
+  $("#desk-key-state").textContent = mine.has_key
+    ? "Your public key is in Reviewer/reviewer.toml: you're ready. Run physlib-frontier review."
+    : "Your public key isn't in Reviewer/reviewer.toml yet, so you can't review. Ask for it to be added:";
+  $("#desk-key-form").hidden = mine.has_key;
+}
+
+// The trusted reviewer asks for their public key to be listed: a filled-in issue on the repository.
+const REVIEWER_KEY = /^[A-Za-z0-9+/]{43}=$/;
+$("#desk-key-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const key = event.currentTarget.elements.public_key.value.trim();
+  if (!REVIEWER_KEY.test(key)) {
+    notice("That isn't a public key: copy the one physlib-frontier review --public-key prints (44 characters).");
+    return;
+  }
+  const login = state.user?.login || "";
+  const line = `  { login = "${login}", public_key = "${key}" },`;
+  const body = "Please add my reviewer's public key to `Reviewer/reviewer.toml`, under `reviewers` in `[desk]`, so the "
+    + "reviewer servers accept the reviews I sign:\n\n```toml\n" + line + "\n```\n\n(It's only the public half: the "
+    + "private key never leaves my computer.)";
+  const url = "https://github.com/physlib-community/PhyslibFrontier-meta/issues/new?"
+    + new URLSearchParams({ title: `Trusted reviewer key for @${login}`, body });
+  window.open(url, "_blank", "noopener");
+});
 
 // ------------------------------------------------------------ deleting the account (Profile)
 
@@ -950,7 +989,7 @@ async function showPeople() {
   try {
     ({ people } = await api("/api/people"));
   } catch (error) {
-    body.replaceChildren(keysRow([`Couldn't load the people: ${error.message}`], 8));
+    body.replaceChildren(keysRow([`Couldn't load the people: ${error.message}`], 9));
     return;
   }
   $("#people-count").textContent = people.length ? String(people.length) : "";
@@ -960,10 +999,25 @@ async function showPeople() {
     if (!p.roles.length) roles.append(element("span", "—", "muted"));
     const proposals = p.proposals ? `${p.proposals} (${p.approved} approved)` : "0";
     const last = p.last_sign_in ? date(p.last_sign_in) : (p.signed_in ? "over a week ago" : "—");
+    if (p.online) roles.append(element("span", "online", "role-chip role-online"));
+    if (p.trusted && p.has_key === false) roles.append(element("span", "key not listed yet", "role-chip role-missing"));
+    const trust = element("button", p.trusted ? "Remove" : "Make trusted", "button button--secondary button--small");
+    trust.type = "button";
+    trust.addEventListener("click", async () => {
+      trust.disabled = true;
+      try {
+        await api("/api/trusted", { login: p.login, trusted: !p.trusted });
+        notice(p.trusted ? `@${p.login} is no longer a trusted reviewer.` : `@${p.login} is now a trusted reviewer.`);
+        await showPeople();
+      } catch (error) {
+        notice(error.message);
+        trust.disabled = false;
+      }
+    });
     return keysRow([link(`@${p.login}`, `https://github.com/${encodeURIComponent(p.login)}`), roles, last, proposals,
-                    String(p.votes), String(p.comments), String(p.reviewer_keys), String(p.changes)]);
+                    String(p.votes), String(p.comments), String(p.reviewer_keys), String(p.changes), trust]);
   }));
-  if (!people.length) body.append(keysRow(["No one yet."], 8));
+  if (!people.length) body.append(keysRow(["No one yet."], 9));
 }
 
 // Everyone's reviewer keys, for maintainers: whose, and how each was set up (never the key itself).

@@ -21,6 +21,7 @@ import json
 import mimetypes
 import re
 import time
+import tomllib
 from datetime import datetime, timezone
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -33,6 +34,7 @@ from reviewing import Reviewing
 from behaviour import Behaviour
 from core import ITEM_ID, Core, CoreError, slug, title_of
 from reviewer_keys import ReviewerKeys
+from review_desk import DESK_REQUEST_LIMIT, ReviewDesk
 from github_auth import AuthError, GithubAuth, GithubUser
 from papers import PAPER_ID, folder_name
 from submissions import NOTE_LIMIT, Submissions, clean_text
@@ -59,7 +61,7 @@ ARENA_TASK = re.compile(r"^(?:add|edit|remove)-|-to-")
 
 
 def people_list(sign_ins: dict, proposals: dict, voting: dict, keys: dict, changes: list[dict], maintainers: set[str],
-                arena_account: str | None) -> list[dict]:
+                arena_account: str | None, trusted: dict | None = None) -> list[dict]:
     """Everyone the Arena knows of, for the maintainers: who has signed in, made a proposal, voted, commented or
     added a reviewer key here, and who owns a change on the Core server in the activity feed's 30 days (a writer:
     Gerrit usernames are GitHub logins), with their roles and how much of each they have done. Logins match
@@ -82,6 +84,10 @@ def people_list(sign_ins: dict, proposals: dict, voting: dict, keys: dict, chang
             person(login).update(counts)
     for login, count in keys.items():
         person(login)["reviewer_keys"] = count
+    for login, about in (trusted or {}).items():
+        entry = person(login)
+        entry["trusted"], entry["online"] = True, bool(about.get("online"))
+        entry["has_key"] = bool(about.get("has_key", True))
     for change in changes:
         owner = change.get("owner")
         if owner and owner.lower() != (arena_account or "").lower():
@@ -94,8 +100,24 @@ def people_list(sign_ins: dict, proposals: dict, voting: dict, keys: dict, chang
             roles.append("Writer")
         if entry["reviewer_keys"]:
             roles.append("Reviewer key")
+        if entry.get("trusted"):
+            roles.append("Trusted reviewer")
+        entry.setdefault("trusted", False)
+        entry.setdefault("online", False)
         entry["roles"] = roles
     return sorted(found.values(), key=lambda e: ("Maintainer" not in e["roles"], e["login"].lower()))
+
+
+def pinned_reviewers(reviewer_dir: Path | None) -> dict[str, str]:
+    """The trusted reviewers' public keys in reviewer.toml ([desk] reviewers), by lower-case login."""
+    if reviewer_dir is None or not (reviewer_dir / "reviewer.toml").is_file():
+        return {}
+    try:
+        cfg = tomllib.loads((reviewer_dir / "reviewer.toml").read_text())
+    except (OSError, tomllib.TOMLDecodeError):
+        return {}
+    return {entry["login"].lower(): entry["public_key"] for entry in (cfg.get("desk") or {}).get("reviewers", []) or []
+            if isinstance(entry, dict) and isinstance(entry.get("login"), str) and isinstance(entry.get("public_key"), str)}
 
 
 def stuck(changes: list[dict]) -> list[dict]:
@@ -124,7 +146,8 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
                  maintainers: set[str], public_origin: str | None, dev_login: str | None,
                  mirror_url: str = "https://github.com/physlib-community/PhyslibFrontier_mirror",
                  reviewer_dir: Path | None = None, data_dir: Path = ROOT / "backend" / ".local",
-                 reviewer_keys: ReviewerKeys | None = None, behaviour_dir: Path | None = None):
+                 reviewer_keys: ReviewerKeys | None = None, behaviour_dir: Path | None = None,
+                 review_desk: ReviewDesk | None = None):
     signing_in = auth is not None or dev_login is not None
     # Third-party libraries kept in the repository (KaTeX, for the maths in questions and papers),
     # served from the Arena itself so the page loads no scripts from elsewhere.
@@ -139,6 +162,8 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
     behaviour = Behaviour(behaviour_dir or (reviewer_dir.parent / "Behaviour" if reviewer_dir else None))
     # Reviewer keys, kept as ciphertext in their own database (reviewer_keys.py).
     reviewer_keys = reviewer_keys or ReviewerKeys(data_dir / "reviewer-keys.sqlite3", reviewer_dir)
+    # Trusted reviewers, and the jobs reviewer servers hand them (review_desk.py).
+    review_desk = review_desk or ReviewDesk(data_dir / "review-desk.sqlite3", pinned=lambda: pinned_reviewers(reviewer_dir))
 
     def submission_activity(submission, viewer: str | None, maintainer: bool) -> dict:
         """A submission as the dashboard shows it. Until a maintainer approves it, only they and its author
@@ -156,7 +181,8 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
     def people() -> list[dict]:
         return people_list(auth.last_sign_ins() if auth else {}, submissions.counts_by_author(),
                            votes.activity_by_person(), reviewer_keys.counts_by_owner(), activity.changes(),
-                           maintainers, core.user or ((activity.config or {}).get("arena") or {}).get("account"))
+                           maintainers, core.user or ((activity.config or {}).get("arena") or {}).get("account"),
+                           review_desk.trusted())
 
     def waiting(maintainer: bool) -> dict | None:
         """For a maintainer: how many things wait for one (proposals to decide, and stuck changes)."""
@@ -199,14 +225,18 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
                 return GithubUser("0", dev_login)
             return auth.user(self.headers.get("Cookie")) if auth else None
 
-        def read_json(self) -> dict:
+        def read_body(self, limit: int = REQUEST_LIMIT) -> bytes:
             if self.headers.get_content_type() != "application/json":
                 raise ValueError("Use a JSON request.")
             length = int(self.headers.get("Content-Length") or 0)
-            if not 0 < length <= REQUEST_LIMIT:
+            if not 0 < length <= limit:
                 raise ValueError("Invalid request size.")
+            return self.rfile.read(length)
+
+        def read_json(self, limit: int = REQUEST_LIMIT, body: bytes | None = None) -> dict:
+            raw = self.read_body(limit) if body is None else body
             try:
-                data = json.loads(self.rfile.read(length))
+                data = json.loads(raw)
             except (ValueError, RecursionError):
                 raise ValueError("Invalid request.") from None
             if not isinstance(data, dict):
@@ -261,6 +291,10 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
                 if not maintainer:
                     return self.json(HTTPStatus.FORBIDDEN, {"error": "Only maintainers can see everyone's reviewer keys."})
                 return self.json(HTTPStatus.OK, {"keys": reviewer_keys.everyone()})
+            if path == "/api/desk/mine":
+                if not user:
+                    return self.json(HTTPStatus.UNAUTHORIZED, {"error": "Sign in first."})
+                return self.json(HTTPStatus.OK, review_desk.mine(user.login))
             if path == "/api/reviewer-keys/mine":
                 if not user:
                     return self.json(HTTPStatus.UNAUTHORIZED, {"error": "Sign in first."})
@@ -350,6 +384,66 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
                     return self.json(HTTPStatus.OK, {"stored": reviewer_keys.report(server, payload)})
                 except ValueError as error:
                     return self.json(HTTPStatus.BAD_REQUEST, {"error": str(error)})
+            if path.startswith("/api/desk/server/"):
+                # A reviewer server and the review desk: checked by its token, like reviewer keys.
+                server = reviewer_keys.server_for(self.headers.get("X-Reviewer"), self.headers.get("Authorization"))
+                if server is None:
+                    return self.json(HTTPStatus.UNAUTHORIZED, {"error": "Not a reviewer server."})
+                try:
+                    payload = self.read_json(DESK_REQUEST_LIMIT if path == "/api/desk/server/jobs" else REQUEST_LIMIT)
+                    if path == "/api/desk/server/available":
+                        return self.json(HTTPStatus.OK, {"available": review_desk.available(
+                            payload.get("version"), payload.get("uploader"))})
+                    if path == "/api/desk/server/jobs":
+                        return self.json(HTTPStatus.OK, {"id": review_desk.post(
+                            server, payload.get("payload"), payload.get("fingerprint"), payload.get("uploader"))})
+                    if path == "/api/desk/server/job":
+                        return self.json(HTTPStatus.OK, review_desk.status(server, payload.get("id")))
+                    if path == "/api/desk/server/cancel":
+                        review_desk.cancel(server, payload.get("id"))
+                        return self.json(HTTPStatus.OK, {"cancelled": True})
+                except ValueError as error:
+                    return self.json(HTTPStatus.BAD_REQUEST, {"error": str(error)})
+                return self.json(HTTPStatus.NOT_FOUND, {"error": "Page not found."})
+            if path.startswith("/api/desk/reviewer/"):
+                # A trusted reviewer's writer (`physlib-frontier review`): every request signed with the key listed
+                # for them in reviewer.toml, never a browser's cookie, so it needs no Origin check.
+                try:
+                    body = self.read_body(DESK_REQUEST_LIMIT if path == "/api/desk/reviewer/answer" else REQUEST_LIMIT)
+                except ValueError as error:
+                    return self.json(HTTPStatus.BAD_REQUEST, {"error": str(error)})
+                reviewer, why = review_desk.reviewer_for(
+                    self.headers.get("X-Reviewer-Login"), self.headers.get("X-Reviewer-Time"),
+                    self.headers.get("X-Reviewer-Signature"), "POST", path, body)
+                if reviewer is None:
+                    return self.json(HTTPStatus.UNAUTHORIZED, {"reason": why, "error": {
+                        "not_trusted": "A maintainer hasn't made you a trusted reviewer on PhyslibArena.",
+                        "no_key": "Your public key isn't in Reviewer/reviewer.toml (as PhyslibArena has it) yet.",
+                        "stale": "This computer's clock is more than two minutes out.",
+                        "replayed": "That request was sent before.",
+                    }.get(why, "This request isn't signed with the key listed for you in Reviewer/reviewer.toml.")})
+                try:
+                    payload = self.read_json(body=body)
+                    if path == "/api/desk/reviewer/me":
+                        return self.json(HTTPStatus.OK, {"login": reviewer, "trusted": True, "has_key": True})
+                    if path == "/api/desk/reviewer/online":
+                        review_desk.check_in(reviewer, payload.get("capacity"), payload.get("version"),
+                                             payload.get("own_only", False), payload.get("paused", False))
+                        return self.json(HTTPStatus.OK, {"online": True})
+                    if path == "/api/desk/reviewer/offline":
+                        review_desk.check_out(reviewer)
+                        return self.json(HTTPStatus.OK, {"online": False})
+                    if path == "/api/desk/reviewer/take":
+                        return self.json(HTTPStatus.OK, {"job": review_desk.take(reviewer, payload.get("version"))})
+                    if path == "/api/desk/reviewer/answer":
+                        review_desk.answer(reviewer, payload.get("id"), payload.get("fingerprint"), payload.get("result"),
+                                           payload.get("signature"))
+                        return self.json(HTTPStatus.OK, {"stored": True})
+                except ValueError as error:
+                    return self.json(HTTPStatus.BAD_REQUEST, {"error": str(error)})
+                except KeyError:
+                    return self.json(HTTPStatus.CONFLICT, {"error": "That job isn't reserved for you any more."})
+                return self.json(HTTPStatus.NOT_FOUND, {"error": "Page not found."})
             if not signing_in:
                 return self.json(HTTPStatus.FORBIDDEN, {"error": "Submissions are closed on this Arena."})
             if public_origin and self.headers.get("Origin") != public_origin:
@@ -396,11 +490,17 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
                     if payload.get("confirm") != user.login:
                         raise ValueError(f"Type your GitHub login, {user.login}, to confirm.")
                     removed = {**reviewer_keys.forget(user.login), **votes.forget(user.login),
-                               **submissions.forget(user.login)}
+                               **submissions.forget(user.login), **review_desk.forget(user.login)}
                     cookie = auth.logout_everywhere(user.login) if auth else None
                     return self.json(HTTPStatus.OK, {"deleted": removed}, *([("Set-Cookie", cookie)] if cookie else []))
                 if path == "/api/reviewer-keys":
                     return self.json(HTTPStatus.OK, {"key": reviewer_keys.add(user.login, payload)})
+                if path == "/api/trusted":
+                    if user.login not in maintainers:
+                        return self.json(HTTPStatus.FORBIDDEN, {"error": "Only maintainers decide who is a trusted reviewer."})
+                    review_desk.set_trusted(payload.get("login"), user.login, payload.get("trusted"))
+                    return self.json(HTTPStatus.OK, {"trusted": review_desk.is_trusted(payload.get("login"))})
+
                 if path == "/api/reviewer-keys/update":
                     reviewer_keys.update(user.login, payload)
                     return self.json(HTTPStatus.OK, {"keys": reviewer_keys.mine(user.login)})
