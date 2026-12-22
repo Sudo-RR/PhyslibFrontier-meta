@@ -357,6 +357,8 @@
          Its ids have the goal- prefix; showEntry() fills in what each kind has. -->
     <section data-view="entry" hidden aria-labelledby="goal-title">
       <p class="goal-back"><a class="text-button" id="entry-back" href="#workflow">← All goals</a></p>
+      <p id="entry-status" class="muted" role="status">Loading…</p>
+      <div id="entry-content" hidden>
       <header class="goal-head">
         <div class="goal-head-text">
           <p class="goal-eyebrow"><span class="filter-chip" id="entry-kind">question</span><span class="goal-progress" id="goal-progress"></span></p>
@@ -440,6 +442,7 @@
             <ul class="goal-changes" id="goal-changes"></ul>
           </section>
         </aside>
+      </div>
       </div>
     </section>
 

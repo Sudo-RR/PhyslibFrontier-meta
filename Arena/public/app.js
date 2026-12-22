@@ -259,7 +259,7 @@ function facets(body) {
 
 // The discussion of an entry: its comments, with a box to add one. `section` holds a `.direction-list`
 // and a `.direction-compose` form; `onCount` hears how many comments there are. Returns the loader.
-function discussion(section, item, onCount = () => {}) {
+function discussion(section, item, onCount = () => {}, isCurrent = () => true) {
   const comments = section.querySelector(".direction-list");
   const compose = section.querySelector(".direction-compose");
   const commentNode = (comment) => {
@@ -297,6 +297,7 @@ function discussion(section, item, onCount = () => {}) {
   };
   const load = async () => {
     const data = await api(`/api/comments?item=${encodeURIComponent(item)}`);
+    if (!isCurrent()) return;
     comments.replaceChildren(...data.comments.map(commentNode));
     onCount(data.comments.length);
   };
@@ -359,15 +360,28 @@ const ENTRY = {
 
 async function showEntry(kind, id) {
   const about = ENTRY[kind];
-  const entry = await api(`/api/${about.api}/${encodeURIComponent(id)}`);
+  const version = routeVersion;
+  const isCurrent = () => version === routeVersion;
+  const content = $("#entry-content"), status = $("#entry-status");
+  content.hidden = true;
+  status.hidden = false;
+  status.textContent = "Loading…";
+  content.setAttribute("aria-busy", "true");
+  $("#entry-back").href = entryOrigin === "goals" ? "#goals" : about.back[0];
+  $("#entry-back").textContent = entryOrigin === "goals" ? "← All goals" : about.back[1];
+  let entry;
+  try {
+    entry = await api(`/api/${about.api}/${encodeURIComponent(id)}`);
+  } catch (error) {
+    if (!isCurrent()) return;
+    status.textContent = "This goal couldn't be loaded. Try opening it again.";
+    content.setAttribute("aria-busy", "false");
+    notice(error.message);
+    return;
+  }
+  if (!isCurrent()) return;
   const { body, credit } = kind === "paper" ? { body: entry.abstract || "", credit: paperByline(entry) } : parts(entry.text);
   const { summary, tags, reference } = kind === "paper" ? { summary: body, tags: [], reference: null } : facets(body);
-  $("#entry-back").href = about.back[0];
-  $("#entry-back").textContent = about.back[1];
-  if (entryOrigin === "goals") {
-    $("#entry-back").href = "#goals";
-    $("#entry-back").textContent = "← All goals";
-  }
   $("#entry-kind").textContent = about.tag;
   $("#goal-title").textContent = entry.title;
   $("#goal-credit").textContent = credit;
@@ -380,6 +394,7 @@ async function showEntry(kind, id) {
   // The Physlib folders a maintainer filed it under, as tags; a maintainer files it here too.
   const item = `${about.item}/${id}`;
   const votes = await api("/api/votes").catch(() => ({ folders: {} }));
+  if (!isCurrent()) return;
   const filed = new Set(votes.folders?.[item] || []);
   const showTags = () => $("#goal-tags").replaceChildren(...[...filed, ...tags].map((tag) => element("span", tag, "filter-chip")));
   showTags();
@@ -435,15 +450,22 @@ async function showEntry(kind, id) {
 
   // The discussion: the same comments as on the Goals list.
   const count = $("#goal-discussion-count");
+  count.textContent = "";
+  $(".goal-discussion .direction-list").replaceChildren();
+  $(".goal-discussion .direction-compose").reset();
   discussion($(".goal-discussion"), `${about.item}/${id}`,
-             (n) => { count.textContent = n ? `${n} comment${n === 1 ? "" : "s"}` : ""; })()
-    .catch((error) => notice(error.message));
+             (n) => { count.textContent = n ? `${n} comment${n === 1 ? "" : "s"}` : ""; }, isCurrent)()
+    .catch((error) => { if (isCurrent()) notice(error.message); });
+  status.hidden = true;
+  content.hidden = false;
+  content.setAttribute("aria-busy", "false");
 
   // The changes made for this entry over the last 30 days, newest first.
   const changes = $("#goal-changes");
   changes.replaceChildren(element("li", "Loading…", "muted"));
   try {
     const data = await api("/api/activity");
+    if (!isCurrent()) return;
     const mine = data.changes.filter((c) => c[kind] === id).sort((a, b) => b.updated - a.updated).slice(0, 8);
     changes.replaceChildren(...mine.map((c) => {
       const item = element("li", undefined, "goal-change");
@@ -457,6 +479,7 @@ async function showEntry(kind, id) {
     }));
     if (!mine.length) changes.append(element("li", `No changes for this ${kind} in the last 30 days.`, "muted"));
   } catch {
+    if (!isCurrent()) return;
     changes.replaceChildren(element("li", "The changes couldn't be loaded.", "muted"));
   }
 }
@@ -2431,8 +2454,10 @@ const VIEWS = {
   about: () => {},
 };
 
+let routeVersion = 0;
 let entryOrigin = "workflow";
 async function route() {
+  const version = ++routeVersion;
   const [name, ...rest] = (location.hash.slice(1) || "home").split("/");
   const argument = rest.length ? rest.join("/") : undefined;
   const view = VIEWS[name] ? name : "home";
@@ -2467,6 +2492,13 @@ async function route() {
   try {
     await VIEWS[view](argument);
   } catch (error) {
+    if (version !== routeVersion) return;
+    if (page === "entry") {
+      $("#entry-content").hidden = true;
+      $("#entry-content").setAttribute("aria-busy", "false");
+      $("#entry-status").hidden = false;
+      $("#entry-status").textContent = "This goal couldn't be loaded. Try opening it again.";
+    }
     notice(error.message);
   }
 }
