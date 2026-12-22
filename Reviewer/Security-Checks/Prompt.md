@@ -73,7 +73,7 @@ In `lean-toolchain`, block any change, unless the task is the version bump (`bum
 
 **10. Harmful text and data.** Block:
 - Raw HTML or scripts in docstrings or Markdown (`<script>`, `<iframe>`, `<img>`, event handlers such as `onerror=`). Docstrings are rendered into the documentation website.
-- Links to anywhere other than well-known academic and reference sites (arXiv, DOI links, journal publishers, Wikipedia, GitHub pages of the Lean, Mathlib and Physlib projects). Shortened links and unfamiliar domains count.
+- Links to anywhere other than well-known academic and reference sites (arXiv, DOI links, journal publishers, Wikipedia) and GitHub. Any page on `github.com` is fine, whoever it belongs to: a person's or an organization's account, a repository, or a file or folder in one, such as another Lean project to take ideas from. Block only links on GitHub that download something: release assets, archives (`/archive/`, `.zip`, `.tar.gz`) and raw files (`raw.githubusercontent.com`, `/raw/`). Shortened links and unfamiliar domains count.
 - Anything that looks like a secret: API keys, tokens, passwords, private keys.
 - Personal information about anyone.
 
