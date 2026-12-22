@@ -150,7 +150,7 @@ body { display: flex; flex-direction: column; min-height: 100vh; }
 
 /* ---- Pages ---------------------------------------------------------- */
 /* Page titles as on physlib.io's pages: its serif, at regular weight. */
-.view-title { margin: 0 0 12px; color: var(--foreground); font: 400 clamp(2.25rem, 4.4vw, 3.25rem)/1.06 var(--serif); letter-spacing: -.022em; overflow-wrap: anywhere; }
+.view-title { overflow-wrap: anywhere; }
 .view-lead { max-width: 42rem; margin: 0 0 28px; color: var(--muted); font-size: clamp(1.0625rem, 1.4vw, 1.1875rem); line-height: 1.5; }
 /* ---- Goals: the title and filters, the list, and what is in progress beside it ---- */
 .arena-intro { display: flex; justify-content: space-between; align-items: end; flex-wrap: wrap; gap: 12px; padding-bottom: 21px; border-bottom: 1px solid var(--border); }
@@ -185,7 +185,7 @@ body { display: flex; flex-direction: column; min-height: 100vh; }
 .goal-details a { font-size: .8125rem; text-align: end; }
 .goal-details p { margin: 0; color: var(--muted); font-size: .875rem; line-height: 1.65; }
 .goal-row[hidden] { display: none; }
-.goal-row h3 { margin: 0; font-size: 1.0625rem; font-weight: 550; line-height: 1.45; letter-spacing: -.012em; overflow-wrap: anywhere; }
+.goal-row h3 { margin: 0; font-size: 1.0625rem; font-weight: 500; line-height: 1.45; letter-spacing: -.012em; overflow-wrap: anywhere; }
 .goal-title { padding: 0; border: 0; background: transparent; color: var(--accent); font: inherit; text-align: start; text-decoration: none; cursor: pointer; }
 .goal-title:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 3px; }
 .goal-summary { position: relative; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin: .5rem 0 0; font-size: .875rem; line-height: 1.65; overflow-wrap: anywhere; }
@@ -199,7 +199,7 @@ body { display: flex; flex-direction: column; min-height: 100vh; }
 .goal-list-empty { margin: 0; padding: 1.75rem .5rem; color: var(--muted); font-size: .875rem; line-height: 1.7; }
 .goal-aside { display: grid; gap: 16px; align-content: start; }
 .goal-side { border: 1px solid var(--border); background: var(--surface); }
-.goal-side > h2 { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0; padding: 10px 14px; border-bottom: 1px solid var(--border); background: var(--surface-secondary); font-size: .9375rem; font-weight: 640; letter-spacing: -.015em; }
+.goal-side > h2 { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0; padding: 10px 14px; border-bottom: 1px solid var(--border); background: var(--surface-secondary); font-size: .9375rem; font-weight: 600; letter-spacing: -.015em; }
 .goal-side > h2 a { color: var(--accent); font-size: .75rem; font-weight: 400; letter-spacing: 0; text-decoration: none; }
 .goal-side > h2 a:hover { text-decoration: underline; }
 .side-stage { padding: 12px 14px; }
@@ -245,11 +245,11 @@ body { display: flex; flex-direction: column; min-height: 100vh; }
 .prose-block li { margin-bottom: 8px; }
 
 .form { display: grid; gap: 18px; max-width: 46rem; }
-.form label { display: grid; gap: 6px; font-weight: 550; }
+.form label { display: grid; gap: 6px; font-weight: 500; }
 .form input:not([type=radio]), .form textarea { padding: 8px 10px; border: 1px solid var(--filter-border); border-radius: var(--radius-md); background: var(--surface); color: var(--foreground); font: inherit; font-weight: 400; }
 .form textarea { resize: vertical; }
 .form .kind { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; }
-.form .kind legend { margin-bottom: 8px; font-weight: 550; }
+.form .kind legend { margin-bottom: 8px; font-weight: 500; }
 .form .kind label { display: block; font-weight: 400; }
 
 /* ---- Propose a goal: the dialog of physlib-arena.com ---------------- */
@@ -257,7 +257,7 @@ dialog { width: min(540px, calc(100% - 24px)); max-height: calc(100% - 32px); co
 dialog::backdrop { background: color-mix(in srgb, var(--slate) 50%, transparent); }
 dialog [hidden] { display: none; }
 .dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 7px; }
-dialog h2 { margin: 0; font: 400 1.5rem/1.2 var(--serif); letter-spacing: -.01em; }
+dialog h2 { margin: 0; font: var(--font-title-group); letter-spacing: var(--tracking-tight); }
 dialog p { color: var(--muted); font-size: .8125rem; margin: 7px 0; }
 dialog label { display: block; margin-top: 8px; font-size: .8125rem; }
 dialog input:not([type=radio], [type=checkbox]), dialog textarea { display: block; width: 100%; margin-top: 4px; }
@@ -343,7 +343,7 @@ dialog .sign-in-note { margin: 0 auto 0 0; color: var(--muted); font-size: .75re
 .activity-changes { display: block; margin: 0; padding: 0; list-style: none; }
 .activity-change { padding: 1rem 0 .875rem; border-bottom: 1px solid var(--border); }
 .activity-change-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px 14px; }
-.activity-change-head a, .activity-title { min-width: 0; font-size: 1rem; font-weight: 550; line-height: 1.45; letter-spacing: -.012em; text-decoration: none; overflow-wrap: anywhere; }
+.activity-change-head a, .activity-title { min-width: 0; font-size: 1rem; font-weight: 500; line-height: 1.45; letter-spacing: -.012em; text-decoration: none; overflow-wrap: anywhere; }
 .activity-change-head a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .activity-meta { margin: 4px 0 0; color: var(--muted); font-size: .75rem; }
 /* Status and votes as the site's square chips: a solid chip for the status, outlined ones for the checks. */
@@ -372,7 +372,7 @@ dialog .sign-in-note { margin: 0 auto 0 0; color: var(--muted); font-size: .75re
 .now-title { margin: 0 0 10px; font-size: .9375rem; font-weight: 600; }
 .now-hint { margin: -4px 0 10px; color: var(--muted); font-size: .75rem; line-height: 1.45; }
 .now-line { margin: 0; font-size: .9375rem; line-height: 1.45; overflow-wrap: anywhere; }
-.now-line a { font-weight: 550; text-decoration: none; }
+.now-line a { font-weight: 500; text-decoration: none; }
 .now-line a:hover { text-decoration: underline; }
 .now-busy .icon { margin-inline-end: 6px; color: var(--status-blue); animation: now-pulse 1.6s ease-in-out infinite; }
 @keyframes now-pulse { 50% { opacity: .3; } }
@@ -392,9 +392,9 @@ dialog .sign-in-note { margin: 0 auto 0 0; color: var(--muted); font-size: .75re
 .now-queue a:hover, .now-claim-head a:hover { color: var(--accent); text-decoration: underline; }
 .now-claims { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
 .now-claim { padding: 9px 0 9px 12px; border-top: 1px solid var(--border); box-shadow: inset 3px 0 0 var(--stage, var(--status-violet)); }
-.now-claim-head { display: flex; align-items: baseline; gap: 7px; margin: 0; font-size: .875rem; font-weight: 550; line-height: 1.4; }
+.now-claim-head { display: flex; align-items: baseline; gap: 7px; margin: 0; font-size: .875rem; font-weight: 500; line-height: 1.4; }
 .now-claim-head .icon { color: var(--stage-edge, var(--status-violet)); align-self: center; }
-.now-claim-kind { flex: none; color: var(--muted); font-weight: 450; }
+.now-claim-kind { flex: none; color: var(--muted); font-weight: 400; }
 .deadline { font-variant-numeric: tabular-nums; color: var(--foreground); }
 
 /* A change's log, under it: the latest entry, and the whole log when opened. */
@@ -443,7 +443,7 @@ dialog .sign-in-note { margin: 0 auto 0 0; color: var(--muted); font-size: .75re
 .landing-ripple { --border: var(--hero-line); }
 /* The same colours as before, mixed with the page instead of see-through, so the ripple's digits stay behind the text. */
 .landing-hero h1 { max-width: 16ch; margin: 0; color: var(--foreground);
-  font: 400 clamp(2.75rem, 6.5vw, 5rem)/1.02 var(--serif); letter-spacing: -.025em; text-wrap: balance; }
+  font: 400 clamp(2.75rem, 6.5vw, 5rem)/1.02 var(--serif); letter-spacing: var(--tracking-tighter); text-wrap: balance; }
 .landing-hero p { max-width: 42rem; margin: 0; font-size: clamp(1.125rem, 1.6vw, 1.3125rem); line-height: 1.5; color: var(--muted); }
 .landing-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
 .landing .run-writer { margin: 0; }
@@ -451,7 +451,7 @@ dialog .sign-in-note { margin: 0 auto 0 0; color: var(--muted); font-size: .75re
 /* ---- Running a writer ---------------------------------------------- */
 .run-writer { margin: 0 0 28px; padding: clamp(18px, 2.5vw, 28px) clamp(18px, 3vw, 32px); border: 1px solid var(--border); border-radius: var(--radius-lg);
   background: var(--surface); }
-.run-writer h2 { margin: 0 0 8px; font-size: 1.125rem; font-weight: 600; letter-spacing: -.01em; }
+.run-writer h2 { margin: 0 0 8px; font: var(--font-title-card); letter-spacing: var(--tracking-tight); }
 .run-writer p { margin: 0 0 12px; max-width: 75ch; }
 .run-writer p:last-child { margin-bottom: 0; }
 .run-writer-steps { display: grid; gap: 8px; margin: 0 0 12px; padding-left: 1.4em; }
@@ -463,7 +463,7 @@ dialog .sign-in-note { margin: 0 auto 0 0; color: var(--muted); font-size: .75re
 .run-reviewer-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 
 /* ---- Papers ---------------------------------------------------------- */
-.paper-title { margin: 0 0 8px; font: 650 clamp(1.35rem, 2.6vw, 1.9rem)/1.2 var(--font-sans); letter-spacing: -.02em; }
+.paper-title { margin: 0 0 8px; }
 .paper-links { margin: 4px 0 16px; font-size: .9rem; }
 .small { font-size: .8rem; margin: 2px 0 0; }
 .link-list { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; counter-reset: result; }
@@ -528,7 +528,7 @@ dialog .sign-in-note { margin: 0 auto 0 0; color: var(--muted); font-size: .75re
 .guide-steps > li { display: grid; grid-template-columns: 2.5rem minmax(0, 1fr); column-gap: 2rem; padding-block: 2rem; border-top: 1px solid var(--border); counter-increment: guide-step; }
 .guide-steps > li:last-child { padding-bottom: .5rem; }
 .guide-steps > li::before { content: counter(guide-step, lower-roman) "."; padding-top: .4rem; color: var(--accent); font: 500 .69rem/1 var(--mono); letter-spacing: .055em; }
-.guide-steps h3 { margin: 0 0 .5rem; color: var(--foreground); font-size: 1.125rem; font-weight: 500; line-height: 1.75rem; letter-spacing: -.025em; }
+.guide-steps h3 { margin: 0 0 .5rem; color: var(--foreground); font: var(--font-title-card); letter-spacing: var(--tracking-tight); }
 .arena-guide .prose-physlib .guide-steps p { margin: 0; color: var(--muted); }
 @media (min-width: 48rem) {
   .guide-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -773,10 +773,10 @@ dialog { border: 1px solid var(--border); }
 /* ---- Type: one scale for every page -----------------------------------
    As on physlib.io: STIX Two Text for page titles, Geist for everything else a person reads;
    Geist Mono, the face of the wordmark, only for what the system reports: counts, times and identifiers. */
-.view-title, .page-title-editorial, .paper-title { margin: 0 0 .75rem; color: var(--foreground); font: 400 clamp(2.5rem, 5vw, 3.75rem)/1.04 var(--serif); letter-spacing: -.022em; }
+.view-title, .page-title-editorial, .paper-title { margin: 0 0 .75rem; color: var(--foreground); font: var(--font-title-page); letter-spacing: var(--tracking-tighter); }
 .view-lead, .arena-intro p { color: var(--muted); font-size: clamp(1.0625rem, 1.4vw, 1.1875rem); line-height: 1.5; }
-.section-title { font: 640 .9375rem/1.4 var(--font-sans); letter-spacing: -.015em; }
-.goal-row h3, .activity-change-head a, .activity-title, .item-title { font: 550 1.0625rem/1.45 var(--font-sans); letter-spacing: -.012em; }
+.section-title { font: 600 .9375rem/1.4 var(--font-sans); letter-spacing: -.015em; }
+.goal-row h3, .activity-change-head a, .activity-title, .item-title { font: 500 1.0625rem/1.45 var(--font-sans); letter-spacing: -.012em; }
 .stage-count { font: 500 1.75rem/1.15 var(--mono); letter-spacing: -.04em; }
 .when, .goal-side-count, .activity-meta time { font-family: var(--mono); font-size: .6875rem; letter-spacing: 0; font-variant-numeric: tabular-nums; }
 /* Who proposed a goal, and when, beside its title. */
@@ -800,7 +800,7 @@ dialog { border: 1px solid var(--border); }
   border: 1px solid color-mix(in srgb, var(--step) 30%, var(--border)); border-top: 4px solid var(--step);
   border-radius: var(--radius); background: color-mix(in srgb, var(--step) 5%, var(--surface)); font-size: .82rem; color: var(--muted); }
 .review-step strong { color: var(--foreground); font-size: .92rem; }
-.step-number { color: var(--step); font: 650 1.3rem/1 var(--mono); }
+.step-number { color: var(--step); font: 600 1.3rem/1 var(--mono); }
 .step-task { --step: var(--muted); }
 .step-security { --step: var(--warning); }
 .step-deps { --step: color-mix(in srgb, var(--accent) 60%, var(--muted)); }
@@ -826,7 +826,7 @@ dialog { border: 1px solid var(--border); }
 .reader-head p { margin: 0; }
 .reader-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; font-size: .88rem; }
 .md { line-height: 1.6; overflow-wrap: anywhere; }
-.md h2 { margin: 6px 0 10px; font-size: 1.35rem; }
+.md h2 { margin: 6px 0 10px; font: var(--font-title-card); letter-spacing: var(--tracking-tight); }
 .md h3 { margin: 22px 0 8px; font-size: 1.08rem; }
 .md h4, .md h5, .md h6 { margin: 18px 0 6px; font-size: .98rem; }
 .md p { margin: 0 0 12px; }
@@ -841,7 +841,7 @@ dialog { border: 1px solid var(--border); }
 .md-table th { background: var(--surface-secondary); }
 
 .score-table { width: 100%; max-width: 46rem; border-collapse: separate; border-spacing: 0 6px; margin-bottom: 4px; }
-.score-table th { width: 3.5rem; padding: 8px; border-radius: var(--radius) 0 0 var(--radius); color: #fff; font: 650 1rem/1 var(--mono); text-align: center; }
+.score-table th { width: 3.5rem; padding: 8px; border-radius: var(--radius) 0 0 var(--radius); color: #fff; font: 600 1rem/1 var(--mono); text-align: center; }
 .score-table td { padding: 8px 12px; border: 1px solid var(--border); border-left: 0; border-radius: 0 var(--radius) var(--radius) 0; background: var(--surface); }
 .score-5 th { background: var(--success); }
 .score-4 th { background: color-mix(in srgb, var(--success) 45%, var(--warning)); }
@@ -889,7 +889,7 @@ dialog { border: 1px solid var(--border); }
 .behaviour-search-box:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
 .behaviour-search p { margin: 0; }
 .behaviour-stage-section { --col: color-mix(in oklab, var(--foreground) 38%, var(--background)); padding-top: 28px; scroll-margin-top: 72px; }
-.behaviour-stage-title { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; font: 400 clamp(1.5rem, 2.4vw, 1.875rem)/1.15 var(--serif); letter-spacing: -.015em; }
+.behaviour-stage-title { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; font: var(--font-title-group); letter-spacing: var(--tracking-tight); }
 .behaviour-stage-section .behaviour-stage-title::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--col); }
 .behaviour-stage-about { max-width: 46rem; margin: 0 0 12px; color: var(--muted); }
 .behaviour-rule { border-bottom: 1px solid var(--border); scroll-margin-top: 72px; }
@@ -899,7 +899,7 @@ dialog { border: 1px solid var(--border); }
 .behaviour-rule > summary::before { content: "▸"; flex: none; color: var(--muted); transition: transform .15s; }
 .behaviour-rule[open] > summary::before { transform: rotate(90deg); }
 .behaviour-rule > summary:hover .rule-name { color: var(--accent); }
-.rule-name { flex: 1 1 18rem; margin: 0; color: var(--foreground); font-size: 1rem; font-weight: 550; letter-spacing: -.01em; }
+.rule-name { flex: 1 1 18rem; margin: 0; color: var(--foreground); font-size: 1rem; font-weight: 500; letter-spacing: -.01em; }
 .rule-part { padding: 1px 7px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); font-size: 11px; }
 .rule-count { color: var(--muted); font-size: .8125rem; font-variant-numeric: tabular-nums; }
 .behaviour-rule-body { padding: 0 4px 18px 22px; }
@@ -914,7 +914,7 @@ dialog { border: 1px solid var(--border); }
 .behaviour-reference { padding-top: 36px; }
 .behaviour-commands-box .behaviour-commands { margin: 0 0 16px; padding: 0 4px 0 22px; border: 0; }
 .behaviour-files { margin: 14px 0 0; padding-inline-start: 1.25rem; color: var(--muted); font-size: .875rem; line-height: 1.7; }
-.behaviour-files strong { color: var(--foreground); font-weight: 550; }
+.behaviour-files strong { color: var(--foreground); font-weight: 500; }
 .steps { display: grid; gap: 3px; margin: 0; padding: 0; list-style: none; }
 .step { display: grid; grid-template-columns: 3.4rem minmax(0, 1fr); gap: 8px; align-items: baseline; line-height: 1.45; font-size: .92rem; }
 .step-keyword { color: var(--muted); font: 600 .74rem/1.4 var(--mono); text-transform: uppercase; letter-spacing: .03em; text-align: right; }
@@ -946,7 +946,7 @@ dialog { border: 1px solid var(--border); }
 .moderate-box { padding: 16px 18px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface, var(--background)); }
 .moderate-box .section-title { margin-top: 0; }
 .moderate-box p:has(> button) { margin: 12px 0 0; }
-.moderate-box textarea { display: block; width: 100%; min-height: 18rem; font-family: var(--font-mono, ui-monospace, monospace); font-size: 13px; line-height: 1.5; }
+.moderate-box textarea { display: block; width: 100%; min-height: 18rem; font-family: var(--mono); font-size: 13px; line-height: 1.5; }
 .moderate-danger { color: var(--background); background: var(--danger); border-color: var(--danger); }
 .moderate-danger:hover { filter: brightness(1.1); }
 .moderate-link { font-size: 13px; }
@@ -978,7 +978,7 @@ dialog { border: 1px solid var(--border); }
 .lean-comment { font-style: italic; }
 .lean-attribute { color: var(--lean-attribute); }
 .lean-operator { color: var(--lean-operator); }
-.lean-sorry { color: var(--lean-sorry); font-weight: 700; text-decoration: underline wavy; text-underline-offset: 3px; }
+.lean-sorry { color: var(--lean-sorry); font-weight: 600; text-decoration: underline wavy; text-underline-offset: 3px; }
 
 /* A goal's page (a question, direction or paper): a header with its actions, then the description,
    the evidence and the scratchpad, with progress and recent work beside them. Panels look like the Goals page's side panels. */
@@ -1014,7 +1014,7 @@ dialog { border: 1px solid var(--border); }
 .goal-panel { border: 1px solid var(--border); background: var(--surface); }
 .goal-panel > h2, .goal-panel > summary { display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
   margin: 0; padding: 10px 16px; border-bottom: 1px solid var(--border); background: var(--surface-secondary);
-  font-size: .9375rem; font-weight: 640; letter-spacing: -.015em; }
+  font-size: .9375rem; font-weight: 600; letter-spacing: -.015em; }
 .goal-panel > h2 a { color: var(--accent); font-size: .75rem; font-weight: 400; letter-spacing: 0; text-decoration: none; }
 .goal-panel > h2 a:hover { text-decoration: underline; }
 .goal-panel-body { padding: 16px 18px; min-width: 0; }
@@ -1092,7 +1092,7 @@ dialog { border: 1px solid var(--border); }
   border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 999px;
   background: color-mix(in srgb, var(--accent) 10%, var(--background)) no-repeat right .65em center / .7em auto;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%230a72d6' stroke-width='2'/%3E%3C/svg%3E");
-  color: var(--accent); font: inherit; font-weight: 650; cursor: pointer; }
+  color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
 .writer-choice select:hover, .writer-choice select:focus-visible { border-color: var(--accent); }
 .writer-panel[hidden] { display: none; }
 .run-writer .muted code, .goal-work-box code { font-family: var(--mono); font-size: .85em; }
@@ -1126,7 +1126,7 @@ dialog { border: 1px solid var(--border); }
 .key-add[open] > summary { margin-bottom: 14px; }
 .key-form { display: grid; gap: 14px; max-width: 640px; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius); }
 .key-step { margin: 0; }
-.key-field { display: grid; gap: 6px; font-weight: 550; }
+.key-field { display: grid; gap: 6px; font-weight: 500; }
 .key-field input[type=password], .key-field input[type=number] { max-width: 100%; font: inherit; font-weight: 400; }
 .key-field input[type=password] { width: 100%; }
 .key-field input[type=number] { width: 7em; }
@@ -1139,7 +1139,7 @@ dialog { border: 1px solid var(--border); }
 .key-status { margin: 0; }
 .key-status--bad { color: var(--status-vermilion); }
 .key-how { max-width: 68ch; margin: 0 0 24px; font-size: .9375rem; }
-.key-how summary { cursor: pointer; font-weight: 550; }
+.key-how summary { cursor: pointer; font-weight: 500; }
 .key-how ul { padding-left: 1.2em; }
 .key-how li { margin: 6px 0; }
 
@@ -1259,7 +1259,7 @@ dialog { border: 1px solid var(--border); }
 .work-item.live { border-color: color-mix(in oklab, var(--accent) 45%, var(--border)); }
 .work-item.proposed { border-style: dashed; background: transparent; }
 .work-item-top { display: flex; align-items: flex-start; gap: 8px; }
-.work-item-title { flex: 1; min-width: 0; color: var(--foreground); font-size: 14px; font-weight: 550; line-height: 1.35; text-decoration: none; overflow-wrap: anywhere; }
+.work-item-title { flex: 1; min-width: 0; color: var(--foreground); font-size: 14px; font-weight: 500; line-height: 1.35; text-decoration: none; overflow-wrap: anywhere; }
 a.work-item-title:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 .work-item > a:not(.work-item-title) { color: var(--muted); font-size: 12.5px; text-decoration: none; overflow-wrap: anywhere; }
 .work-item > a:not(.work-item-title):hover { color: var(--accent); }
