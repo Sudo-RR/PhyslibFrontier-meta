@@ -62,6 +62,14 @@ body { display: flex; flex-direction: column; min-height: 100vh; }
 .nav-burger.has-waiting::after {
   content: ""; position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--interaction-blue);
 }
+/* The maintainers' table of everyone's reviewer keys. */
+.keys-table-wrap { overflow-x: auto; margin-bottom: 24px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface, #fff); }
+.keys-table { width: 100%; border-collapse: collapse; font-size: .875rem; }
+.keys-table th, .keys-table td { padding: .55rem .75rem; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--border); }
+.keys-table th { color: var(--muted); font-weight: 600; font-size: .8125rem; }
+.keys-table tbody tr:last-child td { border-bottom: 0; }
+.keys-table .key-state-cell.key-working { color: var(--status-green, inherit); }
+.keys-table .key-state-cell.key-invalid, .keys-table .key-state-cell.key-unreadable { color: var(--status-vermilion, inherit); }
 .section-count { margin-left: .35rem; color: var(--muted); font-weight: 500; }
 .section-note { max-width: 42rem; margin: -4px 0 14px; font-size: .9375rem; }
 .arena-header-links a[aria-current] { color: var(--foreground); background: color-mix(in srgb, var(--foreground) 6%, transparent); }

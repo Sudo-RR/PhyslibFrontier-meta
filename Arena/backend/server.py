@@ -208,6 +208,10 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
             maintainer = bool(user and user.login in maintainers)
             if path == "/api/reviewer-keys/setup":
                 return self.json(HTTPStatus.OK, reviewer_keys.setup())
+            if path == "/api/reviewer-keys/all":
+                if not maintainer:
+                    return self.json(HTTPStatus.FORBIDDEN, {"error": "Only maintainers can see everyone's reviewer keys."})
+                return self.json(HTTPStatus.OK, {"keys": reviewer_keys.everyone()})
             if path == "/api/reviewer-keys/mine":
                 if not user:
                     return self.json(HTTPStatus.UNAUTHORIZED, {"error": "Sign in first."})
