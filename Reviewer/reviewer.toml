@@ -173,6 +173,7 @@ handbook_refresh_hours = 24
 physlib_exclude = [
   "PhyslibAlpha.md",   # about what PhyslibAlpha, a different project, accepts
   "Linters.md",       # the linters it describes already run in CI (CI-scripts)
+  "ConstantsAndUnits.md",   # not used for PhyslibFrontier's reviews
 ]
 
 # The handbooks. Each is the .md files in its folder. The Code handbook also
