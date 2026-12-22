@@ -76,6 +76,16 @@ CREATE TABLE IF NOT EXISTS desk_jobs (
     finished_at REAL
 );
 CREATE INDEX IF NOT EXISTS desk_jobs_state ON desk_jobs (state, created_at);
+-- A maintainer asking the reviewer servers to review a change's patch set again, after they couldn't vote on it.
+CREATE TABLE IF NOT EXISTS review_again (
+    id TEXT PRIMARY KEY,
+    change INTEGER NOT NULL,
+    revision TEXT NOT NULL,
+    asked_by TEXT NOT NULL,
+    asked_at REAL NOT NULL,
+    done_by TEXT,             -- the reviewer server that took it up
+    done_at REAL
+);
 """
 
 
@@ -314,6 +324,39 @@ class ReviewDesk:
         with closing(self._connect()) as conn, conn:
             conn.execute("UPDATE desk_jobs SET state = 'cancelled' WHERE id = ? AND server = ? AND state IN "
                          "('open', 'reserved')", (job_id, server))
+
+    # ------------------------------------------------------------ reviewing a patch set again (maintainers)
+
+    def ask_again(self, change: int, revision: str, maintainer: str) -> None:
+        """A maintainer asks for a patch set the reviewers couldn't vote on to be reviewed again. Asking again
+        while it waits changes nothing."""
+        if not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{40}", revision):
+            raise ValueError("No such patch set.")
+        with closing(self._connect()) as conn, conn:
+            if conn.execute("SELECT 1 FROM review_again WHERE change = ? AND revision = ? AND done_at IS NULL",
+                            (change, revision)).fetchone():
+                return
+            conn.execute("INSERT INTO review_again (id, change, revision, asked_by, asked_at) VALUES (?, ?, ?, ?, ?)",
+                         (str(uuid.uuid4()), change, revision, maintainer, self.clock()))
+
+    def asked_again(self) -> dict[str, dict]:
+        """The requests still waiting, and those taken up in the last day, by revision."""
+        with closing(self._connect()) as conn:
+            rows = conn.execute("SELECT * FROM review_again WHERE done_at IS NULL OR done_at > ?",
+                                (self.clock() - KEEP_SECONDS,)).fetchall()
+        return {row["revision"]: {"asked_by": row["asked_by"], "asked_at": row["asked_at"],
+                                  "done_at": row["done_at"]} for row in rows}
+
+    def waiting_again(self) -> list[dict]:
+        """For a reviewer server: the patch sets maintainers asked to have reviewed again, not yet taken up."""
+        with closing(self._connect()) as conn:
+            return [{"id": row["id"], "change": row["change"], "revision": row["revision"], "asked_by": row["asked_by"]}
+                    for row in conn.execute("SELECT * FROM review_again WHERE done_at IS NULL ORDER BY asked_at")]
+
+    def taken_up(self, server: str, request_id: object) -> None:
+        with closing(self._connect()) as conn, conn:
+            conn.execute("UPDATE review_again SET done_by = ?, done_at = ? WHERE id = ? AND done_at IS NULL",
+                         (server, self.clock(), request_id))
 
     def forget(self, login: str) -> dict:
         """Deleting someone's account: their trust and check-in go."""

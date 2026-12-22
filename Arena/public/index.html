@@ -533,7 +533,7 @@
     <section data-view="review" hidden aria-labelledby="review-title">
       <p><a class="text-button" href="#goals">← All goals</a></p>
       <h1 id="review-title" class="view-title">Maintainer</h1>
-      <p class="view-lead">For maintainers: what is waiting for you (proposals to approve or reject, and approved changes the reviewers sent back), the people the Arena knows of, and the reviewer keys they have added.</p>
+      <p class="view-lead">For maintainers: what is waiting for you (proposals to approve or reject, approved changes the reviewers sent back, and changes they couldn't vote on), the people the Arena knows of, and the reviewer keys they have added.</p>
       <p id="review-warning" class="notice" hidden></p>
       <h2 class="section-title">Proposals to decide <span class="section-count" id="review-count"></span></h2>
       <p class="muted section-note">Approving one opens a change on the Core server that adds it to the repository; the reviewers then check and merge it.</p>
@@ -541,6 +541,9 @@
       <h2 class="section-title">Approved, but sent back <span class="section-count" id="stuck-count"></span></h2>
       <p class="muted section-note">Changes the Arena opened after a maintainer's decision, which a reviewer then sent back. The reviewers won't look at one again by themselves. If what stopped it has since been fixed (a rule, say), send it for review again; otherwise withdraw it.</p>
       <ul class="item-list" id="stuck-list"></ul>
+      <h2 class="section-title">Needs a person <span class="section-count" id="person-count"></span></h2>
+      <p class="muted section-note">Writers' changes the reviewers couldn't vote on: they gave up (for example when the AI provider kept failing), or a handbook page couldn't be scored. If whatever stopped it has been put right, ask for that patch set to be reviewed again: a reviewer server takes it up within a few minutes, and the change's log says you asked.</p>
+      <ul class="item-list" id="person-list"></ul>
       <h2 class="section-title">People <span class="section-count" id="people-count"></span></h2>
       <p class="muted section-note">Everyone the Arena knows of: who has signed in here, proposed, voted, commented or added a reviewer key, and who has run a writer in the last 30 days (their changes on the Core server). A role is Maintainer or User for someone who has signed in, then Writer, Reviewer key and Trusted reviewer. A trusted reviewer can do the security checks and code reviews on their own computer (the build and CI stay on the servers); make someone one here. Only maintainers see this.</p>
       <div class="keys-table-wrap"><table class="keys-table" id="people-table">

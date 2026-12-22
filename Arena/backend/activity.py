@@ -188,10 +188,12 @@ def shape(change: dict, public_url: str, project: str, changelog=None, config: d
     votes = votes_of(change)
     status, status_text = status_of(change, votes)
     claim = progress = None
+    needs_person = None
     if changelog is not None:
         claim = changelog.claim_state(change, config, now or time.time())
         if change.get("status") == "NEW":
             progress = changelog.progress(change)
+            needs_person = person_needed(change, changelog)
     if change.get("status") == "NEW" and change.get("work_in_progress"):
         status, status_text = "working", "Being worked on" if claim else "Work in progress"
     elif progress:
@@ -218,7 +220,26 @@ def shape(change: dict, public_url: str, project: str, changelog=None, config: d
         "events": events_of(change, changelog),
         "claim": claim,
         "progress": progress,
+        "revision": change.get("current_revision"),
+        # The reviewer couldn't vote on its current patch set (why, in its words), or None.
+        "needs_person": needs_person,
     }
+
+
+def person_needed(change: dict, changelog) -> str | None:
+    """Why the reviewer gave no verdict on a change's current patch set ("a person needs to look at it"), or
+    None: its latest review of that patch set neither passed nor sent it back. Only the reviewer servers'
+    messages count (changelog.trusted)."""
+    if change.get("work_in_progress"):
+        return None
+    patch_set = changelog.current_patch_set(change)
+    latest = next((v for v in reversed(changelog.verdicts(change)) if v["patch_set"] == patch_set), None)
+    if latest is None or latest["passed"] or latest["failed"]:
+        return None
+    said = next((m.get("message", "") for m in reversed(changelog.messages(change))
+                 if m.get("tag") == changelog.REVIEWER and m.get("_revision_number") == patch_set), "")
+    lines = [line for line in said.splitlines()[1:] if line.strip() and not line.startswith("AI reviewer:")]
+    return (" ".join(lines[:2]) or "The reviewer couldn't vote on it.")[:400]
 
 
 class Activity:

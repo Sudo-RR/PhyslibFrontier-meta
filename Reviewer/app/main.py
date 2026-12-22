@@ -267,6 +267,16 @@ class State:
         tmp.replace(STATE)
 
 
+def no_vote(result: object) -> bool:
+    """Whether a patch set's recorded review result gave no verdict: the server gave up, or voted on some labels
+    but not all, with none against (a handbook page couldn't be scored)."""
+    if isinstance(result, str):
+        return result.startswith("gave up")
+    if isinstance(result, dict):
+        return not any(value < 0 for value in result.values()) and len(result) < 3
+    return False
+
+
 class Reviewer:
     def __init__(self):
         with CONFIG.open("rb") as f:
@@ -308,6 +318,7 @@ class Reviewer:
             try:
                 self.abandon_stale()
                 self._prune()
+                self.review_again()
                 self.keep_claims()
                 self.submit_approved()
                 reviewed = False
@@ -1055,6 +1066,36 @@ class Reviewer:
             return self.reviewed_by(change) in (None, desk.PROVIDER)
         except GerritError:
             return False
+
+    def review_again(self) -> None:
+        """Patch sets a maintainer asked, on PhyslibArena's Maintainer page, to have reviewed again. Only one this
+        server couldn't vote on (it gave up, or a page couldn't be scored) is: it is forgotten as reviewed, so the
+        loop reviews it afresh. The Arena can ask for a review, never decide one."""
+        if not self.desk.enabled:
+            return
+        try:
+            requests = (self.desk._request("/api/desk/server/review-again", {}) or {}).get("requests") or []
+        except Exception as error:  # noqa: BLE001 - asked again next time
+            log(f"Couldn't read PhyslibArena's requests to review again: {error}")
+            return
+        for request in requests:
+            rev, number = request.get("revision"), request.get("change")
+            done = self.state.data["reviewed"].get(rev) if isinstance(rev, str) else None
+            if done and no_vote(done.get("result")) and type(number) is int:
+                for kept in ("reviewed", "attempts", "provider_errors", "hand_off_failed"):
+                    self.state.data.get(kept, {}).pop(rev, None)
+                self.state.save()
+                try:
+                    self.note({"_number": number, "project": self.cfg["gerrit"]["project"]}, rev, changelog.STAGE,
+                              f"A maintainer (@{request.get('asked_by')}) asked on PhyslibArena for this patch set to be "
+                              "reviewed again.")
+                except GerritError:
+                    pass
+                log(f"Change {number}: reviewing it again, as @{request.get('asked_by')} asked.")
+            try:
+                self.desk._request("/api/desk/server/review-again/taken", {"id": request.get("id")})
+            except Exception:  # noqa: BLE001 - seen again next time, and then already done
+                pass
 
     def _prune(self) -> None:
         """Forget hand-offs that failed long enough ago, and provider failures on patch sets long since replaced."""

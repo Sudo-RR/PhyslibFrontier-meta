@@ -889,7 +889,7 @@ $("#reviewer-key-form").addEventListener("submit", async (event) => {
 
 // For a maintainer: how many things wait for one, beside "Maintainer" in the header.
 function setWaiting(waiting) {
-  const count = waiting ? waiting.proposals + waiting.stuck : 0;
+  const count = waiting ? waiting.proposals + waiting.stuck + (waiting.needs_person || 0) : 0;
   const badge = $("#waiting-count");
   badge.textContent = String(count);
   badge.hidden = !count;
@@ -899,8 +899,44 @@ function setWaiting(waiting) {
 
 async function showReview() {
   const list = $("#review-list");
-  const { submissions, stuck = [], can_approve: canApprove } = await api("/api/submissions/pending");
-  setWaiting({ proposals: submissions.length, stuck: stuck.length });
+  const { submissions, stuck = [], needs_person: needsPerson = [], can_approve: canApprove } =
+    await api("/api/submissions/pending");
+  setWaiting({ proposals: submissions.length, stuck: stuck.length,
+               needs_person: needsPerson.filter((c) => !c.asked).length });
+  $("#person-count").textContent = needsPerson.length ? String(needsPerson.length) : "";
+  $("#person-list").replaceChildren(...needsPerson.map((change) => {
+    const node = itemNode({
+      title: change.subject,
+      meta: `${change.kind} · change ${change.number}, patch set ${change.patch_set}${change.author ? ` · ${change.author}` : ""}`
+        + ` · ${ago(change.updated)}`,
+      text: change.why,
+    });
+    const actions = node.querySelector(".item-actions");
+    if (change.asked) {
+      actions.append(element("p", change.asked.done_at
+        ? `@${change.asked.asked_by} asked for it to be reviewed again; a reviewer server has taken it up.`
+        : `@${change.asked.asked_by} asked for it to be reviewed again ${ago(change.asked.asked_at)}; waiting for a reviewer server.`,
+        "muted"));
+    } else {
+      const again = element("button", "Review again", "button primary");
+      again.type = "button";
+      again.addEventListener("click", async () => {
+        again.disabled = true;
+        try {
+          await api("/api/review-again", { number: change.number });
+          notice(`Change ${change.number}: asked for it to be reviewed again. A reviewer server takes it up within a few minutes.`);
+          await showReview();
+        } catch (error) {
+          notice(error.message);
+          again.disabled = false;
+        }
+      });
+      actions.append(again);
+    }
+    actions.append(link("Read the reviewer's message ↗", change.url));
+    return node;
+  }));
+  if (!needsPerson.length) $("#person-list").append(emptyNode("Nothing needs a person."));
   $("#review-count").textContent = submissions.length ? String(submissions.length) : "";
   $("#stuck-count").textContent = stuck.length ? String(stuck.length) : "";
   $("#stuck-list").replaceChildren(...stuck.map((change) => {
