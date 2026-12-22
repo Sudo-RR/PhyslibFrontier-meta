@@ -954,7 +954,13 @@ class FakeKeyedAI:
 
 def desk_world(world, answer):
     """A reviewer whose Gerrit, git, sandbox and Arena are stand-ins, with a trusted reviewer answering `answer`."""
+    import base64
     import desk
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    world.alice_key = Ed25519PrivateKey.generate()
+    alice_public = base64.b64encode(world.alice_key.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw)).decode()
     r = reviewer(world)
     r.state = mock.Mock(data={"reviewed": {}, "attempts": {}, "dependencies": {"k": True}})
     r.gerrit = mock.Mock()
@@ -979,8 +985,11 @@ def desk_world(world, answer):
         return True
     r.choose_key = choose_key
     r._submit = mock.Mock()
+    r.gerrit.get.side_effect = lambda path: {"current_revision": "abc"} if "CURRENT_REVISION" in path \
+        else {"messages": []}
     r._chosen_handbooks = lambda task, works_on=None: (DESK_PAGES, None)
-    r.desk = desk.Desk({"desk": {"enabled": True, "take_seconds": 10, "answer_seconds": 60, "poll_seconds": 5}},
+    r.desk = desk.Desk({"desk": {"enabled": True, "take_seconds": 10, "answer_seconds": 60, "poll_seconds": 5,
+                                 "reviewers": [{"login": "alice", "public_key": alice_public}]}},
                        FakeDeskKeys(), lambda message: None, clock=lambda: world.clock[0],
                        sleep=lambda s: world.clock.__setitem__(0, world.clock[0] + s))
     world.clock, world.posted = [0.0], {}
@@ -1000,11 +1009,15 @@ def desk_world(world, answer):
 
 def desk_answer(decision):
     def answer(world):
+        import base64
+        import desk
         payload = world.posted["payload"]
+        result = {"version": payload["version"], "backend": "claude", "model": "m",
+                  "security": {"decision": decision, "reason": "fine" if decision == "pass" else "IO"},
+                  "pages": {"Code": {"Basic.md": {"applies": True, "score": 5, "points": []}}}}
+        signed = base64.b64encode(world.alice_key.sign(desk.signed_text(world.posted["fingerprint"], result))).decode()
         return {"state": "done", "reviewer": "alice", "finished_at": START, "fingerprint": world.posted["fingerprint"],
-                "result": {"version": payload["version"], "backend": "claude", "model": "m",
-                           "security": {"decision": decision, "reason": "fine" if decision == "pass" else "IO"},
-                           "pages": {"Code": {"Basic.md": {"applies": True, "score": 5, "points": []}}}}}
+                "result": result, "signature": signed}
     return answer
 
 

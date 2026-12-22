@@ -464,7 +464,7 @@
       <section class="trusted-reviewer" id="trusted-reviewer" hidden aria-labelledby="trusted-reviewer-title">
         <h2 class="section-title" id="trusted-reviewer-title">Trusted reviewer</h2>
         <p>A maintainer has made you a trusted reviewer. While <code>physlib-frontier review</code> (or <code>physlib-frontier write-review</code>) runs on your computer, the reviewer servers hand you changes' security checks and code reviews, which your Claude does there, reading each change as text with no tools. Nothing of a change ever runs on your computer: the build and CI stay on the servers, which check every answer and name you on the reviews you do.</p>
-        <p>Your writer needs a review token, which says it is you. It is shown once: paste it when <code>physlib-frontier review --set-token</code> asks for it. Making a new one replaces the old.</p>
+        <p>Your writer needs a review token, which says it is you, and lasts 90 days. It is shown once: paste it when <code>physlib-frontier review --set-token</code> asks for it. Making a new one replaces the old. Your writer also signs every answer with a key that never leaves your computer; the servers accept only answers signed with the public key listed for you in <code>Reviewer/reviewer.toml</code>, so give a maintainer the line <code>physlib-frontier review --public-key</code> prints.</p>
         <p class="muted" id="desk-token-state"></p>
         <div class="key-actions">
           <button class="button button--blue-dark" type="button" id="desk-token-new">Make a review token</button>

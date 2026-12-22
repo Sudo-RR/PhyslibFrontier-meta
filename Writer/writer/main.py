@@ -829,6 +829,8 @@ def main() -> int:
     parser.add_argument("--no-upload", action="store_true")
     parser.add_argument("--yes", action="store_true")
     parser.add_argument("--set-token", action="store_true", help="with review: store your review token")
+    parser.add_argument("--public-key", action="store_true",
+                        help="with review: show your reviewer's public key, for Reviewer/reviewer.toml")
     parser.add_argument("--capacity", type=int, default=1,
                         help="with review and write-review: changes to review at once (1 to 4)")
     parser.add_argument("--self-review-only", action="store_true",
@@ -886,6 +888,8 @@ def main() -> int:
         import review   # here: it loads the reviewer's desk.py, which only these commands need
         if args.set_token:
             return review.set_token()
+        if args.public_key:
+            return review.show_public_key()
         if not 1 <= args.capacity <= 4:
             raise SystemExit("--capacity is from 1 to 4.")
         if any(n is not None and n < 1 for n in (args.max_per_hour, args.max_per_day)):

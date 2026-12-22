@@ -23,6 +23,11 @@ from submissions import Submissions  # noqa: E402
 from votes import Votes  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
+try:
+    import cryptography  # noqa: F401 - the reviewer's and the writer's, for the signed answer below
+    SIGNING = True
+except ImportError:
+    SIGNING = False
 SERVER_TOKEN = "server-token"
 VERSION = "abc123def4567890abcd1234"
 
@@ -84,6 +89,7 @@ class Endpoints(unittest.TestCase):
         self.desk.set_trusted("carol", "alice", False)
         self.assertEqual(self.post("/api/desk/reviewer/me", {}, {"Authorization": f"Bearer {token}"})[0], 401)
 
+    @unittest.skipUnless(SIGNING, "needs cryptography (the reviewer's packages)")
     def test_a_whole_job_from_server_to_trusted_reviewer_and_back(self):
         """The reviewer server's own hand-off (Reviewer/app/desk.py) and a trusted reviewer, through these endpoints."""
         sys.path.insert(0, str(ROOT / "Reviewer" / "app"))
@@ -94,10 +100,18 @@ class Endpoints(unittest.TestCase):
         self.assertEqual(self.post("/api/desk/reviewer/online", {"capacity": 1, "version": version},
                                    {"Authorization": f"Bearer {token}"})[0], 200)
 
+        import base64
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        erin_key = Ed25519PrivateKey.generate()
+        erin_public = base64.b64encode(erin_key.public_key().public_bytes(serialization.Encoding.Raw,
+                                                                          serialization.PublicFormat.Raw)).decode()
+
         class Keys:
             enabled, settings, _token, server_id = True, {"arena_url": self.base}, SERVER_TOKEN, "reviewer-1"
-        server_side = desk.Desk({"desk": {"enabled": True, "take_seconds": 30, "answer_seconds": 30,
-                                          "poll_seconds": 0.2}}, Keys(), lambda message: None)
+        server_side = desk.Desk({"desk": {"enabled": True, "take_seconds": 30, "answer_seconds": 30, "poll_seconds": 0.2,
+                                          "reviewers": [{"login": "erin", "public_key": erin_public}]}},
+                                Keys(), lambda message: None)
         self.assertTrue(server_side.online(version))
         pages = {"Code": {"Basic.md": "rules ∀ ℝ"}}
         payload = {"version": version, "change_number": 99, "patch_set": 1, "revision": "abc",
@@ -118,8 +132,9 @@ class Endpoints(unittest.TestCase):
         self.assertEqual(desk.fingerprint(job["payload"]), job["fingerprint"])
         result = {"version": version, "backend": "claude", "model": "m", "security": {"decision": "pass", "reason": ""},
                   "pages": {"Code": {"Basic.md": {"applies": True, "score": 5, "points": []}}}}
+        signed = base64.b64encode(erin_key.sign(desk.signed_text(job["fingerprint"], result))).decode()
         self.assertEqual(self.post("/api/desk/reviewer/answer", {"id": job["id"], "fingerprint": job["fingerprint"],
-                                                                 "result": result},
+                                                                 "result": result, "signature": signed},
                                    {"Authorization": f"Bearer {token}"})[0], 200)
         worker.join(timeout=30)
         ai = found.get("ai")

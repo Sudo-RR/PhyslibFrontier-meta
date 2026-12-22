@@ -78,8 +78,8 @@ class Desk(unittest.TestCase):
         self.assertEqual((taken["id"], taken["fingerprint"], taken["payload"]["change"]), (job, FINGERPRINT, "diff"))
         self.assertIsNone(self.desk.take("alice", VERSION))     # nothing else open
         with self.assertRaises(KeyError):
-            self.desk.answer("carol", job, FINGERPRINT, {"error": "not mine"})   # only its reviewer answers
-        self.desk.answer("alice", job, FINGERPRINT, {"security": {"decision": "pass", "reason": ""}, "pages": {}})
+            self.desk.answer("carol", job, FINGERPRINT, {"error": "not mine"}, "sig")   # only its reviewer answers
+        self.desk.answer("alice", job, FINGERPRINT, {"security": {"decision": "pass", "reason": ""}, "pages": {}}, "sig")
         status = self.desk.status("reviewer-1", job)
         self.assertEqual((status["state"], status["reviewer"], status["fingerprint"]), ("done", "alice", FINGERPRINT))
         self.assertEqual(self.desk.status("reviewer-2", job)["state"], "missing")   # only its own server reads it
@@ -92,7 +92,7 @@ class Desk(unittest.TestCase):
         self.desk.check_in("alice", 1, VERSION)
         self.assertEqual(self.desk.status("reviewer-1", job)["state"], "lapsed")
         with self.assertRaises(KeyError):
-            self.desk.answer("alice", job, FINGERPRINT, {"error": "too late"})
+            self.desk.answer("alice", job, FINGERPRINT, {"error": "too late"}, "sig")
 
     def test_going_offline_gives_jobs_back_to_the_server(self):
         self.trusted()
@@ -136,6 +136,24 @@ class Desk(unittest.TestCase):
         self.assertEqual(self.desk.status("reviewer-1", carols)["state"], "open")
         with self.assertRaises(ValueError):
             self.desk.check_in("bob", 1, VERSION, own_only="yes")
+
+    def test_only_reviewers_with_a_listed_key_go_online_and_tokens_expire(self):
+        desk = rd.ReviewDesk(Path(tempfile.mkdtemp()) / "desk.sqlite3", self.clock, pinned=lambda: {"alice"})
+        desk.set_trusted("alice", "m", True)
+        desk.set_trusted("dave", "m", True)
+        desk.check_in("alice", 1, VERSION)
+        with self.assertRaises(ValueError):
+            desk.check_in("dave", 1, VERSION)         # trusted on the Arena, but no key in reviewer.toml
+        self.assertEqual({k: v["has_key"] for k, v in desk.trusted().items()}, {"alice": True, "dave": False})
+        token = desk.new_token("alice")
+        self.clock.now += rd.TOKEN_SECONDS + 1
+        self.assertIsNone(desk.reviewer_for(f"Bearer {token}"))
+
+    def test_a_server_can_have_only_so_many_jobs_waiting(self):
+        for change in range(rd.MAX_OPEN_PER_SERVER):
+            self.job(change=change)
+        with self.assertRaises(ValueError):
+            self.job(change=999)
 
     def test_deleting_an_account_forgets_the_trust(self):
         token = self.trusted()

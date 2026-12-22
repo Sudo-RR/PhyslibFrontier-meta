@@ -159,7 +159,8 @@ def events_of(change: dict, changelog=None) -> list[dict]:
             failed = any(value.startswith("-") for value in votes.values())
             # Who contributed the key the review used, from its last line ("…, on a key from @alice"). Only on a
             # review that voted: only the reviewer servers can vote, so no one else can claim the credit.
-            credit = KEY_CREDIT.search(text) if parts else None
+            # Only the message's last line, the reviewer's own (a point's text above it can't pose as it).
+            credit = KEY_CREDIT.search(text.rstrip().splitlines()[-1]) if parts and text.strip() else None
             events.append({"at": at, "kind": "sent_back" if failed else "review", "icon": "return" if failed else "check",
                            "text": (("Reviewed: " + ", ".join(parts)) if parts else "Reviewer: no vote, a person needs to look")
                                    + (f" · {credit.group(1)}" if credit else ""),

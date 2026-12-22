@@ -28,7 +28,10 @@ from pathlib import Path
 ONLINE_SECONDS = 90
 RESERVE_SECONDS = 20 * 60
 KEEP_SECONDS = 24 * 3600
+TOKEN_SECONDS = 90 * 24 * 3600   # a review token lasts 90 days; its owner makes a new one on their Profile page
 MAX_CAPACITY = 4
+MAX_OPEN_PER_SERVER = 20
+MAX_PAGES = 80
 # A job's and an answer's request bodies are allowed up to DESK_REQUEST_LIMIT bytes (under Caddy's 2 MB):
 # the change (300,000 characters at most) and its handbook pages; other requests stay small.
 DESK_REQUEST_LIMIT = 1_900_000
@@ -72,6 +75,7 @@ CREATE TABLE IF NOT EXISTS desk_jobs (
     reserved_at REAL,
     result TEXT,
     answer_fingerprint TEXT,
+    signature TEXT,
     finished_at REAL
 );
 CREATE INDEX IF NOT EXISTS desk_jobs_state ON desk_jobs (state, created_at);
@@ -83,9 +87,12 @@ def digest(token: str) -> str:
 
 
 class ReviewDesk:
-    def __init__(self, database: Path, clock=time.time):
+    def __init__(self, database: Path, clock=time.time, pinned=lambda: None):
         self.database = database
         self.clock = clock
+        # The logins with a public key in reviewer.toml ([[desk.reviewers]]), lower-case, or None if unknown: the
+        # reviewer servers accept answers only signed by those keys, so only those may go online.
+        self.pinned = pinned
         with closing(self._connect()) as conn, conn:
             conn.executescript(SCHEMA)
 
@@ -103,8 +110,10 @@ class ReviewDesk:
         with closing(self._connect()) as conn:
             online = {row["login"].lower(): row for row in conn.execute("SELECT * FROM desk_online")}
             tokens = {row[0].lower() for row in conn.execute("SELECT login FROM desk_tokens")}
+            pinned = self.pinned()
             return {row["login"]: {"added_by": row["added_by"], "added_at": row["added_at"],
                                    "has_token": row["login"].lower() in tokens,
+                                   "has_key": pinned is None or row["login"].lower() in pinned,
                                    "online": row["login"].lower() in online
                                    and now - online[row["login"].lower()]["seen_at"] <= ONLINE_SECONDS}
                     for row in conn.execute("SELECT * FROM trusted_reviewers")}
@@ -150,7 +159,10 @@ class ReviewDesk:
             token = conn.execute("SELECT created_at, last_used FROM desk_tokens WHERE login = ?", (login,)).fetchone()
             done = conn.execute("SELECT COUNT(*) FROM desk_jobs WHERE reviewer = ? COLLATE NOCASE AND state = 'done'",
                                 (login,)).fetchone()[0]
+        pinned = self.pinned()
         return {"trusted": self.is_trusted(login), "has_token": token is not None,
+                "has_key": pinned is None or login.lower() in pinned,
+                "token_expires_at": token["created_at"] + TOKEN_SECONDS if token else None,
                 "token_created_at": token["created_at"] if token else None,
                 "token_last_used": token["last_used"] if token else None, "jobs_done_today": done}
 
@@ -161,9 +173,10 @@ class ReviewDesk:
             return None
         hashed = digest(token)
         with closing(self._connect()) as conn, conn:
-            row = conn.execute("SELECT t.token_hash, t.login FROM desk_tokens t JOIN trusted_reviewers r "
+            row = conn.execute("SELECT t.token_hash, t.login, t.created_at FROM desk_tokens t JOIN trusted_reviewers r "
                                "ON r.login = t.login WHERE t.token_hash = ?", (hashed,)).fetchone()
-            if row is None or not hmac.compare_digest(row["token_hash"], hashed):
+            if row is None or not hmac.compare_digest(row["token_hash"], hashed) \
+                    or self.clock() - row["created_at"] > TOKEN_SECONDS:
                 return None
             conn.execute("UPDATE desk_tokens SET last_used = ? WHERE token_hash = ?", (self.clock(), hashed))
             return row["login"]
@@ -177,6 +190,11 @@ class ReviewDesk:
             raise ValueError("No review version.")
         if not isinstance(own_only, bool):
             raise ValueError("own_only is true or false.")
+        pinned = self.pinned()
+        if pinned is not None and login.lower() not in pinned:
+            raise ValueError("Your public key isn't in Reviewer/reviewer.toml yet, so the reviewer servers can't "
+                             "check your answers. Run physlib-frontier review --public-key and give a maintainer the "
+                             "line it prints.")
         with closing(self._connect()) as conn, conn:
             conn.execute("INSERT INTO desk_online (login, capacity, version, seen_at, own_only) VALUES (?, ?, ?, ?, ?) "
                          "ON CONFLICT(login) DO UPDATE SET capacity = excluded.capacity, version = excluded.version, "
@@ -214,6 +232,7 @@ class ReviewDesk:
         if not isinstance(version, str) or not VERSION.fullmatch(version):
             raise ValueError("No review version.")
         with closing(self._connect()) as conn, conn:
+            conn.execute("BEGIN IMMEDIATE")   # the room check and the reservation together, for two takes at once
             self._tidy(conn)
             if not self._room(conn, version, login):
                 return None
@@ -232,17 +251,18 @@ class ReviewDesk:
         return {"id": row["id"], "fingerprint": row["fingerprint"], "payload": json.loads(row["payload"]),
                 "uploader": row["uploader"], "reserved_seconds": RESERVE_SECONDS}
 
-    def answer(self, login: str, job_id: object, fingerprint: object, result: object) -> None:
-        if not isinstance(job_id, str) or not isinstance(fingerprint, str) or not isinstance(result, dict):
-            raise ValueError("Give the job, its fingerprint and the result.")
+    def answer(self, login: str, job_id: object, fingerprint: object, result: object, signature: object = None) -> None:
+        if not isinstance(job_id, str) or not isinstance(fingerprint, str) or not isinstance(result, dict) \
+                or not isinstance(signature, str) or len(signature) > 200:
+            raise ValueError("Give the job, its fingerprint, the result and its signature.")
         text = json.dumps(result, ensure_ascii=False)
         if len(text.encode()) > MAX_RESULT:
             raise ValueError("The result is too large.")
         with closing(self._connect()) as conn, conn:
             self._tidy(conn)
-            if conn.execute("UPDATE desk_jobs SET state = 'done', result = ?, answer_fingerprint = ?, finished_at = ? "
-                            "WHERE id = ? AND state = 'reserved' AND reviewer = ? COLLATE NOCASE",
-                            (text, fingerprint, self.clock(), job_id, login)).rowcount != 1:
+            if conn.execute("UPDATE desk_jobs SET state = 'done', result = ?, answer_fingerprint = ?, signature = ?, "
+                            "finished_at = ? WHERE id = ? AND state = 'reserved' AND reviewer = ? COLLATE NOCASE",
+                            (text, fingerprint, signature, self.clock(), job_id, login)).rowcount != 1:
                 raise KeyError(job_id)
 
     # ------------------------------------------------------------ the reviewer servers
@@ -265,12 +285,18 @@ class ReviewDesk:
         if type(change) is not int or type(patch_set) is not int or not isinstance(version, str) \
                 or not VERSION.fullmatch(version):
             raise ValueError("The job has no change, patch set or version.")
+        pages = payload.get("pages") or {}
+        if not isinstance(pages, dict) or sum(len(p) for p in pages.values() if isinstance(p, dict)) > MAX_PAGES:
+            raise ValueError("The job asks for too many handbook pages.")
         job_id = str(uuid.uuid4())
         with closing(self._connect()) as conn, conn:
             self._tidy(conn)
             # A newer job for the same change and server replaces any it still has open.
             conn.execute("UPDATE desk_jobs SET state = 'cancelled' WHERE server = ? AND change = ? AND state = 'open'",
                          (server, change))
+            if conn.execute("SELECT COUNT(*) FROM desk_jobs WHERE server = ? AND state IN ('open', 'reserved')",
+                            (server,)).fetchone()[0] >= MAX_OPEN_PER_SERVER:
+                raise ValueError("This server has too many jobs waiting.")
             conn.execute("INSERT INTO desk_jobs (id, server, change, patch_set, uploader, version, fingerprint, payload, "
                          "created_at, state) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open')",
                          (job_id, server, change, patch_set, str(uploader or "")[:64], version, fingerprint, text,
@@ -285,6 +311,7 @@ class ReviewDesk:
             return {"state": "missing"}
         return {"state": row["state"], "reviewer": row["reviewer"], "reserved_at": row["reserved_at"],
                 "finished_at": row["finished_at"], "fingerprint": row["answer_fingerprint"],
+                "signature": row["signature"],
                 "result": json.loads(row["result"]) if row["result"] else None}
 
     def cancel(self, server: str, job_id: object) -> None:

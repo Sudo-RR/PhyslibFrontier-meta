@@ -21,6 +21,7 @@ import json
 import mimetypes
 import re
 import time
+import tomllib
 from datetime import datetime, timezone
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -86,6 +87,7 @@ def people_list(sign_ins: dict, proposals: dict, voting: dict, keys: dict, chang
     for login, about in (trusted or {}).items():
         entry = person(login)
         entry["trusted"], entry["online"] = True, bool(about.get("online"))
+        entry["has_key"] = bool(about.get("has_key", True))
     for change in changes:
         owner = change.get("owner")
         if owner and owner.lower() != (arena_account or "").lower():
@@ -104,6 +106,18 @@ def people_list(sign_ins: dict, proposals: dict, voting: dict, keys: dict, chang
         entry.setdefault("online", False)
         entry["roles"] = roles
     return sorted(found.values(), key=lambda e: ("Maintainer" not in e["roles"], e["login"].lower()))
+
+
+def pinned_reviewers(reviewer_dir: Path | None) -> set[str] | None:
+    """The logins with a public key in reviewer.toml's [[desk.reviewers]], lower-case; None without the file."""
+    if reviewer_dir is None or not (reviewer_dir / "reviewer.toml").is_file():
+        return None
+    try:
+        cfg = tomllib.loads((reviewer_dir / "reviewer.toml").read_text())
+    except (OSError, tomllib.TOMLDecodeError):
+        return set()
+    return {entry["login"].lower() for entry in (cfg.get("desk") or {}).get("reviewers", []) or []
+            if isinstance(entry, dict) and isinstance(entry.get("login"), str) and isinstance(entry.get("public_key"), str)}
 
 
 def stuck(changes: list[dict]) -> list[dict]:
@@ -149,7 +163,7 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
     # Reviewer keys, kept as ciphertext in their own database (reviewer_keys.py).
     reviewer_keys = reviewer_keys or ReviewerKeys(data_dir / "reviewer-keys.sqlite3", reviewer_dir)
     # Trusted reviewers, and the jobs reviewer servers hand them (review_desk.py).
-    review_desk = review_desk or ReviewDesk(data_dir / "review-desk.sqlite3")
+    review_desk = review_desk or ReviewDesk(data_dir / "review-desk.sqlite3", pinned=lambda: pinned_reviewers(reviewer_dir))
 
     def submission_activity(submission, viewer: str | None, maintainer: bool) -> dict:
         """A submission as the dashboard shows it. Until a maintainer approves it, only they and its author
@@ -408,7 +422,8 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
                     if path == "/api/desk/reviewer/take":
                         return self.json(HTTPStatus.OK, {"job": review_desk.take(reviewer, payload.get("version"))})
                     if path == "/api/desk/reviewer/answer":
-                        review_desk.answer(reviewer, payload.get("id"), payload.get("fingerprint"), payload.get("result"))
+                        review_desk.answer(reviewer, payload.get("id"), payload.get("fingerprint"), payload.get("result"),
+                                           payload.get("signature"))
                         return self.json(HTTPStatus.OK, {"stored": True})
                 except ValueError as error:
                     return self.json(HTTPStatus.BAD_REQUEST, {"error": str(error)})

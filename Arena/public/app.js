@@ -660,6 +660,10 @@ async function showTrustedReviewer() {
     ? `You have a review token, made ${date(mine.token_created_at)}`
       + (mine.token_last_used ? `, last used ${date(mine.token_last_used)}.` : ", not used yet.")
     : "You don't have a review token yet.";
+  if (!mine.has_key) {
+    $("#desk-token-state").textContent += " Your reviewer's public key isn't in Reviewer/reviewer.toml yet, so you can't "
+      + "go online: run physlib-frontier review --public-key and give a maintainer the line it prints.";
+  }
   $("#desk-token-delete").hidden = !mine.has_token;
   $("#desk-token-new").textContent = mine.has_token ? "Make a new token (replacing it)" : "Make a review token";
 }
@@ -1006,6 +1010,7 @@ async function showPeople() {
     const proposals = p.proposals ? `${p.proposals} (${p.approved} approved)` : "0";
     const last = p.last_sign_in ? date(p.last_sign_in) : (p.signed_in ? "over a week ago" : "—");
     if (p.online) roles.append(element("span", "online", "role-chip role-online"));
+    if (p.trusted && p.has_key === false) roles.append(element("span", "no key in reviewer.toml", "role-chip role-missing"));
     const trust = element("button", p.trusted ? "Remove" : "Make trusted", "button button--secondary button--small");
     trust.type = "button";
     trust.addEventListener("click", async () => {

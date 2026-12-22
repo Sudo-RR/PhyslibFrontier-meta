@@ -33,17 +33,74 @@ MAX_POINTS = 60
 MAX_TEXT = 20_000
 
 
+MAX_PAGES = 80                # handbook pages a job may ask to be scored (the reviewers' are about 20)
+MAX_PAGE_CHARACTERS = 60_000
+
+
+def prompts(config_path: Path) -> tuple[str, str]:
+    """The security check's and the code review's instructions, as this checkout has them."""
+    with open(config_path, "rb") as f:
+        cfg = tomllib.load(f)
+    base = config_path.parent
+    return ((base / cfg["security_review"]["prompt"]).read_text(), (base / cfg["code_review"]["prompt"]).read_text())
+
+
 def review_version(config_path: Path) -> str:
-    """This module, ai.py (the reviewer's frames, schemas and scoring rule), and the [ai], [code_review] and
-    [security_review] settings of reviewer.toml (models and efforts), as a short hash."""
+    """This module, ai.py (the reviewer's frames, schemas and scoring rule), the two prompts, and the [ai],
+    [code_review] and [security_review] settings of reviewer.toml (models and efforts), as a short hash."""
     digest = hashlib.sha256()
     for name in ("ai.py", "desk.py"):
         digest.update(name.encode() + b"\0" + (APP / name).read_bytes() + b"\0")
+    for text in prompts(config_path):
+        digest.update(text.encode() + b"\0")
     with open(config_path, "rb") as f:
         cfg = tomllib.load(f)
     settings = {section: cfg.get(section) for section in ("ai", "code_review", "security_review")}
     digest.update(json.dumps(settings, sort_keys=True, default=str).encode())
     return digest.hexdigest()[:24]
+
+
+def pages_problem(pages: object) -> str | None:
+    """Why a job's handbook pages can't be scored (too many, too long, the wrong shape), or None."""
+    if not isinstance(pages, dict) or not all(isinstance(items, dict) for items in pages.values()):
+        return "the handbook pages have the wrong shape"
+    every = [text for items in pages.values() for text in items.values()]
+    if not every or len(every) > MAX_PAGES:
+        return f"a job scores 1 to {MAX_PAGES} handbook pages"
+    if any(not isinstance(text, str) or len(text) > MAX_PAGE_CHARACTERS for text in every):
+        return "a handbook page is too long"
+    return None
+
+
+# ------------------------------------------------------------ signatures
+
+def signed_text(fingerprint: str, result: dict) -> bytes:
+    """What a trusted reviewer signs: the job's fingerprint (which covers everything reviewed) and the result."""
+    return json.dumps({"fingerprint": fingerprint, "result": result}, sort_keys=True, ensure_ascii=False,
+                      separators=(",", ":")).encode()
+
+
+def pinned_reviewers(cfg: dict) -> dict[str, str]:
+    """The trusted reviewers' public keys, by lower-case login, from reviewer.toml ([[desk.reviewers]]): only an
+    answer signed by one of these counts, so neither the Arena nor a stolen review token can make one."""
+    found = {}
+    for entry in (cfg.get("desk") or {}).get("reviewers", []) or []:
+        if isinstance(entry, dict) and isinstance(entry.get("login"), str) and isinstance(entry.get("public_key"), str):
+            found[entry["login"].lower()] = entry["public_key"]
+    return found
+
+
+def signature_valid(public_key: str, signature: object, fingerprint: str, result: dict) -> bool:
+    """Whether `signature` (base64) is the Ed25519 signature of signed_text by `public_key` (base64, raw)."""
+    import base64
+    from cryptography.exceptions import InvalidSignature
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    try:
+        key = Ed25519PublicKey.from_public_bytes(base64.b64decode(public_key, validate=True))
+        key.verify(base64.b64decode(str(signature), validate=True), signed_text(fingerprint, result))
+        return True
+    except (InvalidSignature, ValueError, TypeError):
+        return False
 
 
 def fingerprint(payload: dict) -> str:
@@ -108,6 +165,16 @@ def check_result(result: object, pages: dict) -> tuple[dict, dict]:
     return checked_security, checked
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A token must never follow a redirect to another address."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+NO_REDIRECTS = urllib.request.build_opener(_NoRedirect)
+
+
 def when(moment: float) -> str:
     return time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(moment))
 
@@ -154,6 +221,7 @@ class Desk:
     """The server's side of the Arena's review desk. Every failure means: review it on the server."""
 
     def __init__(self, cfg: dict, keys, log, clock=time.time, sleep=time.sleep):
+        self.cfg = cfg
         self.settings = cfg.get("desk") or {}
         self.keys = keys                 # reviewer_keys.ReviewerKeys: the Arena's address and this server's token
         self.log, self.clock, self.sleep = log, clock, sleep
@@ -169,7 +237,7 @@ class Desk:
         request = urllib.request.Request(url, data=json.dumps(body, ensure_ascii=False).encode(), headers={
             "Authorization": f"Bearer {self.keys._token}", "X-Reviewer": self.keys.server_id,
             "Content-Type": "application/json", "User-Agent": "physlib-reviewer"})
-        with urllib.request.urlopen(request, timeout=60) as response:
+        with NO_REDIRECTS.open(request, timeout=60) as response:
             return json.loads(response.read(4_000_000) or b"null")
 
     def online(self, version: str, uploader: str | None = None) -> bool:
@@ -188,6 +256,7 @@ class Desk:
         """Post the job, wait for a trusted reviewer to take it and answer, and check the answer: a DeskAI,
         or None to review it on the server."""
         mine = fingerprint(payload)
+        self._uploader = uploader
         try:
             job = (self._request("/api/desk/server/jobs", {"payload": payload, "fingerprint": mine,
                                                             "uploader": uploader}) or {}).get("id")
@@ -225,6 +294,11 @@ class Desk:
         try:
             if status.get("fingerprint") != mine:
                 raise ValueError("its fingerprint isn't this server's: it reviewed something else")
+            key = pinned_reviewers(self.cfg).get(str(reviewer or "").lower())
+            if key is None:
+                raise ValueError(f"@{reviewer} has no public key in reviewer.toml ([[desk.reviewers]])")
+            if not isinstance(result, dict) or not signature_valid(key, status.get("signature"), mine, result):
+                raise ValueError(f"it isn't signed by @{reviewer}'s key")
             if not isinstance(result, dict) or result.get("error"):
                 raise ValueError(f"the reviewer couldn't review it ({(result or {}).get('error', 'no result')})")
             if result.get("version") != payload["version"]:
@@ -235,6 +309,10 @@ class Desk:
                      "reviewing it here.")
             return None
         if not isinstance(reviewer, str) or not reviewer:
+            return None
+        if not self.settings.get("allow_own_changes", True) and reviewer.lower() == str(self._uploader).lower():
+            self.log(f"Change {payload['change_number']}: @{reviewer} reviewed their own change, which this server "
+                     "doesn't accept ([desk] allow_own_changes); reviewing it here.")
             return None
         self.log(f"Change {payload['change_number']}: the AI checks were done by trusted reviewer @{reviewer}.")
         return DeskAI(payload, security, pages, reviewer, float(status.get("finished_at") or self.clock()),

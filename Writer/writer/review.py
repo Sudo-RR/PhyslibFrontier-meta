@@ -43,6 +43,7 @@ WRITER = Path(__file__).resolve().parent.parent
 META = WRITER.parent
 SECRETS = WRITER / "secrets"
 TOKEN_FILE = SECRETS / "review-token"
+SIGNING_KEY = SECRETS / "review-signing-key"   # Ed25519; its public half goes into Reviewer/reviewer.toml
 _spec = importlib.util.spec_from_file_location("reviewer_desk", META / "Reviewer" / "app" / "desk.py")
 desk = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(desk)
@@ -58,15 +59,57 @@ class Stop(Exception):
     """Stop reviewing, saying why."""
 
 
+def write_secret(path: Path, data: bytes) -> None:
+    """A file only you can read, from the moment it exists, in a folder only you can open."""
+    SECRETS.mkdir(mode=0o700, exist_ok=True)
+    os.chmod(SECRETS, 0o700)
+    descriptor = os.open(path, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600)
+    with os.fdopen(descriptor, "wb") as f:
+        f.write(data)
+    os.chmod(path, 0o600)
+
+
+def signing_key():
+    """This trusted reviewer's signing key, made the first time: the servers accept only answers it signs."""
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    if not SIGNING_KEY.is_file():
+        key = Ed25519PrivateKey.generate()
+        write_secret(SIGNING_KEY, key.private_bytes(serialization.Encoding.Raw, serialization.PrivateFormat.Raw,
+                                                    serialization.NoEncryption()))
+    return Ed25519PrivateKey.from_private_bytes(SIGNING_KEY.read_bytes())
+
+
+def public_key_line(login: str = "<your GitHub login>") -> str:
+    import base64
+    from cryptography.hazmat.primitives import serialization
+    public = signing_key().public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+    return f'  {{ login = "{login}", public_key = "{base64.b64encode(public).decode()}" }},'
+
+
+def sign(fingerprint: str, result: dict) -> str:
+    import base64
+    return base64.b64encode(signing_key().sign(desk.signed_text(fingerprint, result))).decode()
+
+
+def show_public_key() -> int:
+    print("Your reviewer's public key. A maintainer adds this line to `reviewers` under [desk] in "
+          "Reviewer/reviewer.toml (with your GitHub login); the reviewer servers then accept answers you sign:\n")
+    print(public_key_line())
+    return 0
+
+
 def set_token() -> int:
     """Ask for the review token (made on the Arena's Profile page) and keep it, readable only by you."""
     token = getpass.getpass("Your review token from PhyslibArena (it isn't shown as you paste it): ").strip()
     if not token.startswith("pfr_"):
         raise SystemExit("That isn't a review token: make one on your Profile page on PhyslibArena.")
-    SECRETS.mkdir(mode=0o700, exist_ok=True)
-    TOKEN_FILE.write_text(token + "\n")
-    os.chmod(TOKEN_FILE, 0o600)
-    print("Stored. Run physlib-frontier review to start reviewing.")
+    write_secret(TOKEN_FILE, (token + "\n").encode())
+    print("Stored.")
+    signing_key()
+    print("Your signing key is in Writer/secrets too. Unless a maintainer already has it, give them this line for "
+          "Reviewer/reviewer.toml (physlib-frontier review --public-key shows it again):\n")
+    print(public_key_line())
     return 0
 
 
@@ -99,7 +142,7 @@ class DeskClient:
                                              "Authorization": f"Bearer {self.token}",
                                              "Content-Type": "application/json", "User-Agent": "physlib-frontier"})
         try:
-            with urllib.request.urlopen(request, timeout=60) as response:
+            with desk.NO_REDIRECTS.open(request, timeout=60) as response:   # the token never follows a redirect
                 return json.loads(response.read(4_000_000) or b"null")
         except urllib.error.HTTPError as error:
             try:
@@ -116,6 +159,12 @@ def answer_for(job: dict, version: str, reviewer: local_review.LocalReview, back
     payload = job["payload"]
     if desk.fingerprint(payload) != job.get("fingerprint") or payload.get("version") != version:
         return {"error": "the job doesn't match its fingerprint or this review version", "version": version}
+    security_prompt, code_prompt = desk.prompts(META / "Reviewer" / "reviewer.toml")
+    if payload.get("security_prompt") != security_prompt or payload.get("code_prompt") != code_prompt:
+        return {"error": "the job's instructions aren't the reviewers' own", "version": version}
+    problem = desk.pages_problem(payload.get("pages"))
+    if problem:
+        return {"error": problem, "version": version}
     # The server's own instructions and pages, exactly as the job carries them (the fingerprint covers them).
     reviewer.handbooks = payload["pages"]
     reviewer.code_prompt = payload["code_prompt"]
@@ -192,6 +241,37 @@ def run(cfg: dict, reviewer_cfg: dict, backend: str, capacity: int, log, until=N
                 log(f"Couldn't tell PhyslibArena you are online: {error}")
             stopping.wait(CHECK_IN_SECONDS)
 
+    def do_job(job: dict) -> None:
+        payload = job["payload"]
+        log(f"Reviewing change {payload['change_number']}, patch set {payload['patch_set']}, for the reviewers: "
+            "the security check and the code review.")
+        # A fresh review for every job: nothing carries over from one to the next.
+        reviewer = local_review.LocalReview(reviewer_cfg, backend, {}, api_key, log,
+                                            parallel=cfg.get("review", {}).get("parallel", 20), writer_cfg=cfg)
+        try:
+            answer = answer_for(job, version, reviewer, backend, model)
+        except Exception as error:  # noqa: BLE001 - the server then reviews it itself
+            answer = {"error": f"the review failed here ({type(error).__name__}: {str(error)[:300]})",
+                      "version": version}
+        mine = desk.fingerprint(payload)
+        try:
+            client.call("answer", {"id": job["id"], "fingerprint": mine, "result": answer,
+                                   "signature": sign(mine, answer)})
+        except (RuntimeError, OSError, Stop) as error:
+            log(f"Couldn't send the answer for change {payload['change_number']} ({error}); the server reviews it "
+                "itself.")
+            return
+        if answer.get("error"):
+            log(f"Change {payload['change_number']}: couldn't review it here ({answer['error']}); the server reviews "
+                "it itself.")
+        else:
+            low = sum(1 for items in answer["pages"].values() for entry in items.values()
+                      if entry.get("error") or entry.get("score", 5) < 5)
+            log(f"Change {payload['change_number']}: security check {answer['security']['decision']}; {low} handbook "
+                "page(s) below 5. Signed and sent; the server goes on with CI and votes.")
+
+    working: list[threading.Thread] = []
+    signing_key()   # made now if need be, so a review never waits on it
     online = threading.Thread(target=stay_online, daemon=True)
     online.start()
     checked = time.monotonic()
@@ -203,7 +283,8 @@ def run(cfg: dict, reviewer_cfg: dict, backend: str, capacity: int, log, until=N
                 if problem:
                     raise Stop(f"{problem}. Start it again to carry on with the latest version")
                 checked = time.monotonic()
-            if limits.reached():
+            working[:] = [thread for thread in working if thread.is_alive()]
+            if limits.reached() or len(working) >= capacity:
                 time.sleep(TAKE_EVERY_SECONDS)
                 continue
             try:
@@ -218,31 +299,9 @@ def run(cfg: dict, reviewer_cfg: dict, backend: str, capacity: int, log, until=N
                 time.sleep(TAKE_EVERY_SECONDS)
                 continue
             limits.count()
-            payload = job["payload"]
-            log(f"Reviewing change {payload['change_number']}, patch set {payload['patch_set']}, for the reviewers: "
-                "the security check and the code review.")
-            # A fresh review for every job: nothing carries over from one to the next.
-            reviewer = local_review.LocalReview(reviewer_cfg, backend, {}, api_key, log,
-                                                parallel=cfg.get("review", {}).get("parallel", 20), writer_cfg=cfg)
-            try:
-                answer = answer_for(job, version, reviewer, backend, model)
-            except Exception as error:  # noqa: BLE001 - the server then reviews it itself
-                answer = {"error": f"the review failed here ({type(error).__name__}: {str(error)[:300]})",
-                          "version": version}
-            try:
-                client.call("answer", {"id": job["id"], "fingerprint": desk.fingerprint(payload), "result": answer})
-            except (RuntimeError, OSError) as error:
-                log(f"Couldn't send the answer for change {payload['change_number']} ({error}); the server reviews "
-                    "it itself.")
-                continue
-            if answer.get("error"):
-                log(f"Change {payload['change_number']}: couldn't review it here ({answer['error']}); the server "
-                    "reviews it itself.")
-            else:
-                low = sum(1 for items in answer["pages"].values() for entry in items.values()
-                          if entry.get("error") or entry.get("score", 5) < 5)
-                log(f"Change {payload['change_number']}: security check {answer['security']['decision']}; "
-                    f"{low} handbook page(s) below 5. Sent; the server goes on with CI and votes.")
+            thread = threading.Thread(target=do_job, args=(job,), daemon=True)
+            thread.start()
+            working.append(thread)
     except KeyboardInterrupt:
         log("Stopping.")
     except Stop as why:

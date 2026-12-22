@@ -4,10 +4,14 @@ off and falling back, and the credit a review then carries.
 Run from Reviewer/: python3 -m unittest discover -s tests
 """
 
+import base64
 import re
 import sys
 import unittest
 from pathlib import Path
+
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 APP = Path(__file__).resolve().parent.parent / "app"
 sys.path.insert(0, str(APP))
@@ -28,6 +32,22 @@ class Unavailable(Exception):
     pass
 
 
+ALICE = Ed25519PrivateKey.generate()
+MALLORY = Ed25519PrivateKey.generate()
+
+
+def public(key):
+    return base64.b64encode(key.public_key().public_bytes(serialization.Encoding.Raw,
+                                                          serialization.PublicFormat.Raw)).decode()
+
+
+def signature(key, result, fingerprint=None):
+    return base64.b64encode(key.sign(desk.signed_text(fingerprint or desk.fingerprint(PAYLOAD), result))).decode()
+
+
+PINNED = {"reviewers": [{"login": "alice", "public_key": public(ALICE)}]}
+
+
 class Fingerprint(unittest.TestCase):
     def test_it_covers_everything_reviewed(self):
         base = desk.fingerprint(PAYLOAD)
@@ -35,6 +55,12 @@ class Fingerprint(unittest.TestCase):
         for field, value in (("change", "other"), ("security_prompt", "x"), ("code_prompt", "x"), ("version", "0" * 24),
                              ("pages", {"Code": {"Basic.md": "other rules"}}), ("patch_set", 3), ("revision", "bar")):
             self.assertNotEqual(base, desk.fingerprint({**PAYLOAD, field: value}), field)
+
+    def test_too_many_or_too_long_pages_are_refused(self):
+        self.assertIsNone(desk.pages_problem(PAGES))
+        self.assertTrue(desk.pages_problem({"Code": {f"{n}.md": "x" for n in range(desk.MAX_PAGES + 1)}}))
+        self.assertTrue(desk.pages_problem({"Code": {"A.md": "x" * (desk.MAX_PAGE_CHARACTERS + 1)}}))
+        self.assertTrue(desk.pages_problem({}))
 
     def test_the_review_version_is_the_same_from_any_checkout(self):
         config = APP.parent / "reviewer.toml"
@@ -88,7 +114,7 @@ class HandOff(unittest.TestCase):
     def desk_with(self, answers, settings=None):
         clock = [0.0]
         made = desk.Desk({"desk": {"enabled": True, "take_seconds": 60, "answer_seconds": 300, "poll_seconds": 5,
-                                   **(settings or {})}}, FakeKeys(), self.logs.append,
+                                   **PINNED, **(settings or {})}}, FakeKeys(), self.logs.append,
                          clock=lambda: clock[0], sleep=lambda s: clock.__setitem__(0, clock[0] + s))
         self.calls = []
 
@@ -105,9 +131,11 @@ class HandOff(unittest.TestCase):
     def setUp(self):
         self.logs = []
 
-    def done(self, **changes):
-        return lambda now: {"state": "done", "reviewer": "alice", "finished_at": 100.0,
-                            "fingerprint": desk.fingerprint(PAYLOAD), "result": GOOD, **changes}
+    def done(self, key=ALICE, **changes):
+        answer = {"state": "done", "reviewer": "alice", "finished_at": 100.0, "fingerprint": desk.fingerprint(PAYLOAD),
+                  "result": GOOD, **changes}
+        answer.setdefault("signature", signature(key, answer["result"]))
+        return lambda now: answer
 
     def test_an_answer_for_exactly_this_job_is_used(self):
         ai = self.desk_with(self.done()).hand_off(PAYLOAD, "bob", Unavailable)
@@ -125,6 +153,21 @@ class HandOff(unittest.TestCase):
                        self.done(result={"error": "couldn't"}), self.done(result={**GOOD, "pages": {}}),
                        self.done(reviewer=None)):
             self.assertIsNone(self.desk_with(answer).hand_off(PAYLOAD, "bob", Unavailable))
+
+    def test_only_an_answer_signed_by_the_reviewers_listed_key_counts(self):
+        forged_by_the_arena = self.done(signature=None)
+        signed_by_someone_else = self.done(key=MALLORY)
+        tampered_after_signing = self.done(signature=signature(ALICE, {**GOOD, "security": {"decision": "block",
+                                                                                            "reason": ""}}))
+        not_listed = self.done(reviewer="carol")
+        for answer in (forged_by_the_arena, signed_by_someone_else, tampered_after_signing, not_listed):
+            self.assertIsNone(self.desk_with(answer).hand_off(PAYLOAD, "bob", Unavailable))
+        self.assertIsNotNone(self.desk_with(self.done()).hand_off(PAYLOAD, "bob", Unavailable))
+
+    def test_a_server_may_refuse_reviews_of_their_own_changes(self):
+        made = self.desk_with(self.done(), {"allow_own_changes": False})
+        self.assertIsNone(made.hand_off(PAYLOAD, "alice", Unavailable))
+        self.assertIsNotNone(self.desk_with(self.done()).hand_off(PAYLOAD, "alice", Unavailable))
 
     def test_no_one_takes_it_so_the_server_reviews_it(self):
         made = self.desk_with(lambda now: {"state": "open"})

@@ -64,6 +64,14 @@ enabled = true
 take_seconds = 120
 answer_seconds = 900
 poll_seconds = 5
+# Whether a trusted reviewer's answer counts for a change they uploaded themselves (write-review, and review
+# --self-review-only). CI still runs here either way.
+allow_own_changes = true
+# The trusted reviewers' public keys. An answer counts only if it is signed by the key listed for the reviewer
+# who gave it, so neither PhyslibArena nor someone with only a stolen review token can make one. A trusted
+# reviewer runs `physlib-frontier review --public-key` and a maintainer adds the line it prints here.
+reviewers = [
+]
 
 # The votes this reviewer casts. Each label runs from -1 to +1
 # (Core/project.config). A change merges only when every label has a +1
