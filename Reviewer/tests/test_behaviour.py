@@ -13,6 +13,7 @@ import importlib.util
 import sys
 import tempfile
 import tomllib
+import types
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -922,6 +923,153 @@ def static_fails(world, what):
 @steps.step("the static security checks find nothing")
 def static_passes(world):
     assert world.found == [], world.found
+
+# ------------------------------------------------------------ trusted reviewers
+
+DESK_PAGES = {"Code": {"Basic.md": "rules"}}
+
+
+class FakeDeskKeys:
+    enabled = True
+    settings = {"arena_url": "https://arena"}
+    _token = "t"
+    server_id = "reviewer-1"
+
+
+class FakeKeyedAI:
+    provider, answered = "anthropic", True
+
+    def security_review(self, prompt, change):
+        return {"decision": "pass", "reason": ""}
+
+    def review_pages(self, prompt, handbooks, change):
+        return {(h, p): {"applies": True, "score": 5, "points": []} for h, items in handbooks.items() for p in items}
+
+    def credit(self):
+        return "on a key from @dana"
+
+    def finish(self):
+        pass
+
+
+def desk_world(world, answer):
+    """A reviewer whose Gerrit, git, sandbox and Arena are stand-ins, with a trusted reviewer answering `answer`."""
+    import desk
+    r = reviewer(world)
+    r.state = mock.Mock(data={"reviewed": {}, "attempts": {}, "dependencies": {"k": True}})
+    r.gerrit = mock.Mock()
+    r.gerrit.get.return_value = {"messages": []}
+    r.gerrit.change_id.side_effect = lambda c: str(c["_number"])
+    r.repo = mock.Mock()
+    r.repo.changed_files.return_value = ["PhyslibFrontier/Optics/Mirror.lean"]
+    r.repo.diff.return_value = "+lemma mirror : True := trivial"
+    r.repo.file.return_value = None
+    r.tasks = TASKS
+    r.security_prompt, r.code_review_prompt = "security instructions", "review instructions"
+    r.sandbox = mock.Mock()
+    r.sandbox.dependencies.return_value = ("deps", None)
+    r.sandbox.ci.return_value = [types.SimpleNamespace(passed=True, name="build", timed_out=False, log_tail="")]
+    r.review_version = "abc123def4567890abcd1234"
+    r.ai = None
+    world.leased = []
+
+    def choose_key(change):
+        world.leased.append(change["_number"])
+        r.ai = FakeKeyedAI()
+        return True
+    r.choose_key = choose_key
+    r._submit = mock.Mock()
+    r._chosen_handbooks = lambda task, works_on=None: (DESK_PAGES, None)
+    r.desk = desk.Desk({"desk": {"enabled": True, "take_seconds": 10, "answer_seconds": 60, "poll_seconds": 5}},
+                       FakeDeskKeys(), lambda message: None, clock=lambda: world.clock[0],
+                       sleep=lambda s: world.clock.__setitem__(0, world.clock[0] + s))
+    world.clock, world.posted = [0.0], {}
+
+    def arena(path, body):
+        if path.endswith("/available"):
+            return {"available": True}
+        if path.endswith("/jobs"):
+            world.posted = body
+            return {"id": "job-1"}
+        if path.endswith("/job"):
+            return answer(world)
+        return {}
+    r.desk._request = arena
+    world.reviewer = r
+
+
+def desk_answer(decision):
+    def answer(world):
+        payload = world.posted["payload"]
+        return {"state": "done", "reviewer": "alice", "finished_at": START, "fingerprint": world.posted["fingerprint"],
+                "result": {"version": payload["version"], "backend": "claude", "model": "m",
+                           "security": {"decision": decision, "reason": "fine" if decision == "pass" else "IO"},
+                           "pages": {"Code": {"Basic.md": {"applies": True, "score": 5, "points": []}}}}}
+    return answer
+
+
+@steps.step("a trusted reviewer, @alice, is online and passes the change")
+def alice_passes(world):
+    desk_world(world, desk_answer("pass"))
+
+
+@steps.step("a trusted reviewer, @alice, is online and blocks the change")
+def alice_blocks(world):
+    desk_world(world, desk_answer("block"))
+
+
+@steps.step("a trusted reviewer is online but never takes the change")
+def no_one_takes(world):
+    desk_world(world, lambda world: {"state": "open"})
+
+
+@steps.step("the reviewer reviews a change")
+def reviews_a_change(world):
+    c = change([], 1, task="Task: clean-up")
+    c["_number"], c["current_revision"] = 79, "abc"
+    with mock.patch.object(main, "dependency_files", return_value={"lake-manifest.json": "{}"}), \
+            mock.patch.object(main, "dependency_key", return_value="k"), \
+            mock.patch.object(main, "CHECKOUT", Path(tempfile.mkdtemp())), \
+            mock.patch.object(main, "LOGS", Path(tempfile.mkdtemp())):
+        world.reviewer.review(c)
+    world.review = world.reviewer.gerrit.post_review.call_args[0][2]
+
+
+@steps.step("no reviewer key was leased")
+def no_key(world):
+    assert world.leased == [], world.leased
+
+
+@steps.step("the change was built and its CI run on the server")
+def built(world):
+    assert world.reviewer.sandbox.ci.called
+
+
+@steps.step("nothing was built")
+def not_built(world):
+    assert not world.reviewer.sandbox.ci.called and not world.reviewer.sandbox.dependencies.called
+
+
+@steps.step("the review passes, naming @alice and when she finished")
+def passes_naming(world):
+    review = world.review
+    assert review["labels"] == {"Security-Check": 1, "Verified": 1, "Code-Review": 1}, review["labels"]
+    assert "trusted reviewer @alice" in review["message"] and "2026-12-17 10:00 UTC" in review["message"], review["message"]
+    assert main.MODEL_LINE.search(review["message"]), review["message"]
+
+
+@steps.step("the security check blocks it, naming @alice")
+def blocks_naming(world):
+    review = world.review
+    assert review["labels"] == {"Security-Check": -1}, review["labels"]
+    assert "trusted reviewer @alice" in review["message"], review["message"]
+
+
+@steps.step("a reviewer key was leased and the server did the checks itself")
+def leased(world):
+    assert world.leased == [79], world.leased
+    assert "on a key from @dana" in world.review["message"] and "@alice" not in world.review["message"]
+
 
 if LOADED:
     CFG = tomllib.loads((ROOT / "Reviewer" / "reviewer.toml").read_text())

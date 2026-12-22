@@ -1,0 +1,102 @@
+"""`physlib-frontier review` (writer/review.py): a trusted reviewer's computer answering the servers' jobs.
+
+Run from Writer/: python3 -m unittest discover -s tests
+"""
+
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "writer"))
+try:
+    import main
+    import review
+    LOADED = True
+except ImportError:
+    LOADED = False
+
+PAGES = {"Code": {"Basic.md": "rules", "Naming.md": "names"}}
+
+
+def job(version):
+    payload = {"version": version, "change_number": 7, "patch_set": 2, "revision": "f00",
+               "change": "<change>diff</change>", "security_prompt": "server security", "code_prompt": "server review",
+               "pages": PAGES}
+    return {"id": "job-1", "payload": payload, "fingerprint": review.desk.fingerprint(payload)}
+
+
+class FakeLocalReview:
+    """Records what it was asked to review, with what; answers like local_review.LocalReview.run."""
+
+    def __init__(self, error=None):
+        self.error, self.seen = error, None
+
+    def run(self, change):
+        self.seen = (change, self.handbooks, self.code_prompt, self.security_instructions)
+        if self.error:
+            return {"passed": False, "security": None, "pages": {}, "error": self.error, "kind": "full"}
+        return {"passed": False, "error": None, "kind": "full", "security": {"decision": "pass", "reason": "fine"},
+                "pages": {("Code", "Basic.md"): {"applies": True, "score": 5, "points": []},
+                          ("Code", "Naming.md"): RuntimeError("no answer")}}
+
+
+@unittest.skipUnless(LOADED, "needs the writer's packages")
+class Answer(unittest.TestCase):
+    version = "abc123def4567890abcd1234"
+
+    def test_it_reviews_exactly_the_job_with_the_servers_own_instructions(self):
+        reviewer = FakeLocalReview()
+        answer = review.answer_for(job(self.version), self.version, reviewer, "claude", "m")
+        self.assertEqual(reviewer.seen, ("<change>diff</change>", PAGES, "server review", "server security"))
+        security, pages = review.desk.check_result(answer, PAGES)   # what the server will accept
+        self.assertEqual(security["decision"], "pass")
+        self.assertIn("error", pages[("Code", "Naming.md")])
+        self.assertEqual(answer["version"], self.version)
+
+    def test_a_job_that_doesnt_match_isnt_reviewed(self):
+        reviewer = FakeLocalReview()
+        tampered = job(self.version)
+        tampered["payload"]["change"] = "something else"
+        self.assertIn("error", review.answer_for(tampered, self.version, reviewer, "claude", "m"))
+        self.assertIsNone(reviewer.seen)
+        other = job("0" * 24)
+        self.assertIn("error", review.answer_for(other, self.version, reviewer, "claude", "m"))
+        self.assertIsNone(reviewer.seen)
+
+    def test_a_review_that_couldnt_finish_says_so(self):
+        answer = review.answer_for(job(self.version), self.version, FakeLocalReview("too large"), "claude", "m")
+        self.assertEqual(answer["error"], "too large")
+
+
+@unittest.skipUnless(LOADED, "needs the writer's packages")
+class Refusals(unittest.TestCase):
+    def test_only_claude_reviews(self):
+        with self.assertRaises(SystemExit):
+            review.run({"arena": {"url": "https://arena"}}, {"ai": {"model": "m"}}, "codex", 1, print)
+
+    def test_no_token_no_review(self):
+        with mock.patch.object(review, "TOKEN_FILE", Path(tempfile.mkdtemp()) / "missing"):
+            with self.assertRaises(SystemExit):
+                review.run({"arena": {"url": "https://arena"}}, {"ai": {"model": "m"}}, "claude", 1, print)
+            with self.assertRaises(SystemExit):
+                review.write_and_review([], {"arena": {"url": "https://arena"}}, {}, "claude", 1, print)
+
+    def test_only_the_latest_version_reviews(self):
+        token = Path(tempfile.mkdtemp()) / "review-token"
+        token.write_text("pfr_x\n")
+        with mock.patch.object(review, "TOKEN_FILE", token), \
+                mock.patch.object(review, "out_of_date", return_value="this copy isn't the latest"):
+            with self.assertRaises(SystemExit) as stopped:
+                review.run({"arena": {"url": "https://arena"}}, {"ai": {"model": "m"}}, "claude", 1, print)
+        self.assertIn("latest", str(stopped.exception))
+
+    def test_write_review_passes_its_options_to_work(self):
+        self.assertEqual(main.strip_option(["--loop", "--capacity", "2", "--question", "q"], "--capacity"),
+                         ["--loop", "--question", "q"])
+        self.assertEqual(main.strip_option(["--capacity=3", "--loop"], "--capacity"), ["--loop"])
+
+
+if __name__ == "__main__":
+    unittest.main()

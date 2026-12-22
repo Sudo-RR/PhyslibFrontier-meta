@@ -129,6 +129,24 @@ If a review crashes, for example because the network fails, the reviewer tries a
 
 Everything the reviewer remembers is in the `physlib-reviewer_data` Docker volume: what it has reviewed, the full CI logs of each review in `logs/`, and the security review's reasons for blocking.
 
+## Trusted reviewers
+
+A maintainer can make someone a **trusted reviewer**, on PhyslibArena's Maintainer page. While their writer runs `physlib-frontier review` (or `write-review`, which also writes), it is online on the Arena, and a reviewer server hands them a change's two AI checks, the security check and the code review, instead of doing them on a reviewer key ([`app/desk.py`](app/desk.py), the Arena's [`review_desk.py`](../Arena/backend/review_desk.py), the writer's [`writer/review.py`](../Writer/writer/review.py)).
+
+| Step | Where |
+| --- | --- |
+| What a change may touch, and its other text checks | The server |
+| The AI security check and the code review | The trusted reviewer's computer, reading the change as text |
+| The static security checks, the build and CI | The server, in the sandbox, only if the trusted reviewer's security check passed |
+| The votes, and merging | The server, naming the trusted reviewer |
+
+- **Only text leaves the server.** A job carries the change exactly as the server describes it for its own AI checks, and the prompts and handbook pages it would use itself. The trusted reviewer's model gets it on standard input, with no tools (Claude Code in its safe mode, or the API); nothing of the change is checked out, built or run on their computer.
+- **Only an exact, current answer counts.** The job's fingerprint covers the change, its patch set, the prompts and the pages; the answer must carry the server's own fingerprint and its own *review version*, a hash of `app/ai.py`, `app/desk.py` and reviewer.toml's `[ai]`, `[code_review]` and `[security_review]`. The writer also refuses to review unless its copy is exactly the latest `main`, with nothing edited, and checks again every 30 minutes. Answers are checked strictly (`desk.check_result`).
+- **The review names who did it, and when:** its last line reads, for example, `AI reviewer: claude-opus-5-5 (Anthropic), on the computer of trusted reviewer @alice with Claude Code, finished 2026-12-22 14:05 UTC`.
+- **No one waits long.** The server hands a change off only while a trusted reviewer with its review version is online with room for it (a check-in every 30 seconds, lapsing after 90). It then waits up to `take_seconds` (2 minutes) for someone to take it and `answer_seconds` (15 minutes) for the answer (`[desk]` in `reviewer.toml`), and otherwise, or if anything is wrong, does both checks itself on a reviewer key. If the Arena can't be reached, no one is online.
+- **The writer and the reviewer never share anything,** even on one person's computer: each check is a fresh model call with nothing from the writer, and `write-review` writes in a separate process.
+- **What can't be checked:** that a trusted reviewer ran unmodified code. The version and fingerprint catch an out-of-date or mismatched reviewer, not a deliberately altered one; that is why only people a maintainer trusts can do it, and why a maintainer can remove that trust at once (which ends their token and the jobs they hold). The static security checks still run on the server either way.
+
 ## Writing CI scripts
 
 See [`CI-scripts/README.md`](CI-scripts/README.md) for what each script checks and how to write a new one.

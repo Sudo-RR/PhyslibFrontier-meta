@@ -25,6 +25,14 @@ A change is reviewed by one provider's model throughout: each review that used a
 model (MODEL_LINE), and later patch sets get keys of the first one's provider only. That line also
 says who contributed the keys it used ("on a key from @alice"), for owners who chose to be named.
 
+A trusted reviewer can do a review's two AI checks, the security check and the code review, on their own
+computer (desk.py): when one is online, through PhyslibArena, the server hands them both checks, with the
+change as text and the prompts and handbook pages it would use itself, and goes on with CI only if their
+security check passed. It accepts their answer only for exactly what it asked (its fingerprint) and only
+from the same review version as its own, and falls back to reviewing the change itself whenever no one
+takes it or anything is wrong. Its review then names the trusted reviewer and when they finished. Nothing
+that runs the change's code ever leaves the server.
+
 A goal (a question, direction or paper) comes from the repository
 (Questions/<id>/Question.md, Directions/<id>.md, Papers/<arXiv id>/_defaults.json),
 as it is on the target branch where the change starts; the reviewer asks PhyslibArena only
@@ -51,6 +59,7 @@ import traceback
 from pathlib import Path
 
 import changelog
+import desk
 import handbooks
 from reviewer_keys import KeyedAI, NoKey, ReviewerKeys
 import ai
@@ -266,7 +275,10 @@ class Reviewer:
         # The AI reviewer for the review under way (reviewer_keys.KeyedAI), on the key chosen for it.
         self.keys = ReviewerKeys(self.cfg, os.environ["GERRIT_USER"], STATE.parent,
                                  CONFIG.parent / "reviewer-keys" / "servers.json", log)
-        self.ai: KeyedAI | None = None
+        self.ai: KeyedAI | desk.DeskAI | None = None
+        # Trusted reviewers' AI checks on their own computers, through the Arena (desk.py).
+        self.desk = desk.Desk(self.cfg, self.keys, log)
+        self.review_version = desk.review_version(CONFIG)
         self.account_id: int | None = None   # this reviewer's Gerrit account (run_forever)
         self.repo = Repo(self.gerrit.project_url(self.cfg["gerrit"]["project"]), self.cfg["gerrit"]["branch"])
         self.sandbox = Sandbox(self.cfg, os.environ["SANDBOX_IMAGE"], os.environ["SANDBOX_RUNTIME"],
@@ -301,7 +313,9 @@ class Reviewer:
                     if change["current_revision"] not in self.state.data["reviewed"]:
                         if changelog.closed_for_good(change, self.cfg):
                             continue   # restored after being closed for good: keep_claims abandons it again
-                        if not self.choose_key(change):
+                        # With a trusted reviewer online, no key is leased now: review() hands them the AI
+                        # checks, and leases one only if it falls back to doing them itself.
+                        if not self.desk.online(self.review_version) and not self.choose_key(change):
                             continue   # another change may have its author's own key
                         self.review_with_retries(change)
                         reviewed = True
@@ -635,6 +649,22 @@ class Reviewer:
                                     paper=None if task and task.get("made_by") == "arena"
                                     else self._paper_text(rev, commit_message))
 
+        arena_change = bool(task and task.get("made_by") == "arena")
+        chosen, no_pages = (None, None) if arena_change else \
+            self._chosen_handbooks(task, "question" if cleaned_question else None)
+        if self.ai is None:
+            # A trusted reviewer was online: hand them the security check and the code review together, or
+            # do them here on a reviewer key if they don't take it or their answer can't be used.
+            if not arena_change and chosen and self._may_hand_off(change):
+                self.note(change, rev, changelog.STAGE, "Next: the security check and the code review, by a trusted "
+                                                        "reviewer on their own computer (the build and CI stay here).")
+                self.ai = self.desk.hand_off({
+                    "version": self.review_version, "change_number": number, "patch_set": patch_set,
+                    "revision": rev, "change": described, "security_prompt": self.security_prompt,
+                    "code_prompt": self.code_review_prompt, "pages": chosen}, uploader(change), ReviewUnavailable)
+            if self.ai is None and not self.choose_key(change):
+                raise NoKey("no trusted reviewer did it, and there is no reviewer key")
+
         # 1. Security check, before anything else.
         try:
             security = self.ai.security_review(self.security_prompt, described)
@@ -717,8 +747,7 @@ class Reviewer:
                                                 "Next: the code review, one AI reviewer per handbook page.")
 
         # 4. Code review.
-        code_review, message, comments = self._code_review(described, changed, task,
-                                                           "question" if cleaned_question else None)
+        code_review, message, comments = self._code_review(described, changed, chosen, no_pages)
         if code_review is not None:
             labels["Code-Review"] = votes["code_review_approve"] if code_review else votes["code_review_changes"]
         parts.append(message)
@@ -963,25 +992,41 @@ class Reviewer:
                         return f"`{path}` line {number}: `{field}` must be a non-empty string."
         return None
 
-    def _code_review(self, described: str, changed: list[str], task: dict | None,
-                     works_on: str | None = None) -> tuple[bool | None, str, dict]:
-        """Score the change against every page of the handbooks its task needs, one AI reviewer per page.
+    def _chosen_handbooks(self, task: dict | None, works_on: str | None = None) -> tuple[dict | None, str | None]:
+        """The handbook pages a change is scored against, {handbook: {page: text}}, or (None, why there are none).
 
-        Every change gets the handbooks without a `works_on`, such as the Code
-        handbook; a question, direction or paper change also gets that task's
-        handbook. Returns the verdict (True if every page scores 5, False if
-        any scores less, None if none scored less but some couldn't be
-        scored), the message to post, and the line comments.
-        """
+        Every change gets the handbooks without a `works_on`, such as the Code handbook; a question, direction
+        or paper change also gets that task's handbook."""
         cfg = self.cfg["code_review"]
         handbooks.refresh_physlib(cfg, HANDBOOK, log)
         physlib = handbooks.physlib_pages(cfg, HANDBOOK, log)
         if not physlib and any(h.get("with_physlib") for h in cfg.get("handbook", [])):
-            return None, "Code review: no vote, because Physlib's contribution handbook couldn't be loaded.", {}
+            return None, "Code review: no vote, because Physlib's contribution handbook couldn't be loaded."
         chosen = handbooks.for_task(cfg, CONFIG.parent, physlib, (task or {}).get("works_on") or works_on)
+        if not sum(len(pages) for pages in chosen.values()):
+            return None, "Code review: no vote, because no handbook pages were found."
+        return chosen, None
+
+    def _may_hand_off(self, change: dict) -> bool:
+        """Whether this change's AI checks may go to a trusted reviewer: one is online, and the change hasn't
+        been reviewed with another provider's model (a change is one provider's throughout)."""
+        if not self.desk.online(self.review_version):
+            return False
+        try:
+            return self.reviewed_by(change) in (None, desk.PROVIDER)
+        except GerritError:
+            return False
+
+    def _code_review(self, described: str, changed: list[str], chosen: dict | None,
+                     no_pages: str | None = None) -> tuple[bool | None, str, dict]:
+        """Score the change against every page of the chosen handbooks, one AI reviewer per page.
+
+        Returns the verdict (True if every page scores 5, False if any scores less, None if none scored less
+        but some couldn't be scored), the message to post, and the line comments.
+        """
+        if not chosen:
+            return None, no_pages or "Code review: no vote, because no handbook pages were found.", {}
         total = sum(len(pages) for pages in chosen.values())
-        if not total:
-            return None, "Code review: no vote, because no handbook pages were found.", {}
         results = self.ai.review_pages(self.code_review_prompt, chosen, described)
         low = {key: r for key, r in results.items() if isinstance(r, dict) and r["score"] < 5}
         unavailable = {key: r for key, r in results.items() if isinstance(r, ReviewUnavailable)}

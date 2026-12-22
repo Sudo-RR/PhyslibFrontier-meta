@@ -53,6 +53,17 @@ updates = 4
 [reviewer_keys]
 arena_url = "https://arena.physlib.io/"
 
+# Trusted reviewers (app/desk.py): when one is online on PhyslibArena, this server hands them a change's
+# security check and code review, which they do on their own computer (`physlib-frontier review`), reading
+# the change as text only; the build and CI always run here. If no one takes the job within take_seconds,
+# or the answer doesn't come within answer_seconds of taking it, or it can't be used, the server does both
+# checks itself. Needs this server registered with the Arena for reviewer keys (its token).
+[desk]
+enabled = true
+take_seconds = 120
+answer_seconds = 900
+poll_seconds = 5
+
 # The votes this reviewer casts. Each label runs from -1 to +1
 # (Core/project.config). A change merges only when every label has a +1
 # and no -1, so a single -1 from any reviewer blocks it.

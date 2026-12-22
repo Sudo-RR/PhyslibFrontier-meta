@@ -8,6 +8,12 @@
                                            improves the answer (likewise --direction ID or --paper ID)
     ./Writer/write work --task revise      improve a change the reviewers didn't accept, using their feedback
     ./Writer/write work --change N         revise change N
+    ./Writer/write review                  for a trusted reviewer: do the reviewer servers' security checks
+                                           and code reviews on your computer (reading changes as text; the
+                                           build and CI stay on the servers) until Ctrl-C
+    ./Writer/write review --set-token      store your review token, made on your Profile page on PhyslibArena
+    ./Writer/write write-review [work options]  for a trusted reviewer: work (in a separate process) and
+                                           review for the servers at the same time
     ./Writer/write doctor                  check that everything the writer needs is in place
     ./Writer/write list                    list the tasks
     ./Writer/write questions               list the questions, open ones first (from the Core server)
@@ -820,6 +826,9 @@ def main() -> int:
     parser.add_argument("--note", default="")
     parser.add_argument("--no-upload", action="store_true")
     parser.add_argument("--yes", action="store_true")
+    parser.add_argument("--set-token", action="store_true", help="with review: store your review token")
+    parser.add_argument("--capacity", type=int, default=1,
+                        help="with review and write-review: changes to review at once (1 to 4)")
     args = parser.parse_args()
     if args.goal:
         raise SystemExit("--goal is now --question.")
@@ -867,11 +876,35 @@ def main() -> int:
         return 0
     if args.task == "doctor":
         return doctor(cfg, args.agent)
+    if args.task in ("review", "write-review"):
+        import review   # here: it loads the reviewer's desk.py, which only these commands need
+        if args.set_token:
+            return review.set_token()
+        if not 1 <= args.capacity <= 4:
+            raise SystemExit("--capacity is from 1 to 4.")
+        backend = choose_agent(args.agent, cfg)
+        if args.task == "review":
+            return review.run(cfg, reviewer_cfg, backend, args.capacity, log)
+        passed = strip_option(sys.argv[2:], "--capacity")   # the rest go to `work`
+        return review.write_and_review(passed, cfg, reviewer_cfg, backend, args.capacity, log)
     if args.task == "work":
         return work(args, cfg, reviewer_cfg, tasks, project_url)
     if args.loop or args.work_task or args.change:
         raise SystemExit("--loop, --task and --change go with work, for example: ./Writer/write work --loop")
     return run_round(args, args.task, args.yes, cfg, reviewer_cfg, tasks, project_url)
+
+
+def strip_option(argv: list[str], name: str) -> list[str]:
+    """The arguments without an option and its value (`--name N` or `--name=N`)."""
+    kept, skip = [], False
+    for arg in argv:
+        if skip:
+            skip = False
+        elif arg == name:
+            skip = True
+        elif not arg.startswith(name + "="):
+            kept.append(arg)
+    return kept
 
 
 def run_round(args, task_id: str, yes: bool, cfg: dict, reviewer_cfg: dict, tasks: dict, project_url: str) -> int:

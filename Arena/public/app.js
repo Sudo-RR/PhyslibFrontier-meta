@@ -639,8 +639,53 @@ async function showMine(argument) {
     return node;
   }));
   if (!submissions.length) list.append(emptyNode("You haven't submitted anything yet."));
+  await showTrustedReviewer();
   await showReviewerKeys();
 }
+
+// ------------------------------------------------------------ being a trusted reviewer (Profile)
+
+async function showTrustedReviewer() {
+  const section = $("#trusted-reviewer");
+  let mine;
+  try {
+    mine = await api("/api/desk/mine");
+  } catch {
+    section.hidden = true;
+    return;
+  }
+  section.hidden = !mine.trusted;
+  if (!mine.trusted) return;
+  $("#desk-token-state").textContent = mine.has_token
+    ? `You have a review token, made ${date(mine.token_created_at)}`
+      + (mine.token_last_used ? `, last used ${date(mine.token_last_used)}.` : ", not used yet.")
+    : "You don't have a review token yet.";
+  $("#desk-token-delete").hidden = !mine.has_token;
+  $("#desk-token-new").textContent = mine.has_token ? "Make a new token (replacing it)" : "Make a review token";
+}
+
+$("#desk-token-new").addEventListener("click", async () => {
+  const shown = $("#desk-token-shown");
+  try {
+    const { token } = await api("/api/desk/token", {});
+    shown.replaceChildren(document.createTextNode("Your review token, shown only now: "), element("code", token),
+                          document.createTextNode(". Run physlib-frontier review --set-token and paste it there."));
+    shown.hidden = false;
+    await showTrustedReviewer();
+  } catch (error) {
+    notice(error.message);
+  }
+});
+
+$("#desk-token-delete").addEventListener("click", async () => {
+  try {
+    await api("/api/desk/token/delete", {});
+    $("#desk-token-shown").hidden = true;
+    await showTrustedReviewer();
+  } catch (error) {
+    notice(error.message);
+  }
+});
 
 // ------------------------------------------------------------ deleting the account (Profile)
 
@@ -950,7 +995,7 @@ async function showPeople() {
   try {
     ({ people } = await api("/api/people"));
   } catch (error) {
-    body.replaceChildren(keysRow([`Couldn't load the people: ${error.message}`], 8));
+    body.replaceChildren(keysRow([`Couldn't load the people: ${error.message}`], 9));
     return;
   }
   $("#people-count").textContent = people.length ? String(people.length) : "";
@@ -960,10 +1005,24 @@ async function showPeople() {
     if (!p.roles.length) roles.append(element("span", "—", "muted"));
     const proposals = p.proposals ? `${p.proposals} (${p.approved} approved)` : "0";
     const last = p.last_sign_in ? date(p.last_sign_in) : (p.signed_in ? "over a week ago" : "—");
+    if (p.online) roles.append(element("span", "online", "role-chip role-online"));
+    const trust = element("button", p.trusted ? "Remove" : "Make trusted", "button button--secondary button--small");
+    trust.type = "button";
+    trust.addEventListener("click", async () => {
+      trust.disabled = true;
+      try {
+        await api("/api/trusted", { login: p.login, trusted: !p.trusted });
+        notice(p.trusted ? `@${p.login} is no longer a trusted reviewer.` : `@${p.login} is now a trusted reviewer.`);
+        await showPeople();
+      } catch (error) {
+        notice(error.message);
+        trust.disabled = false;
+      }
+    });
     return keysRow([link(`@${p.login}`, `https://github.com/${encodeURIComponent(p.login)}`), roles, last, proposals,
-                    String(p.votes), String(p.comments), String(p.reviewer_keys), String(p.changes)]);
+                    String(p.votes), String(p.comments), String(p.reviewer_keys), String(p.changes), trust]);
   }));
-  if (!people.length) body.append(keysRow(["No one yet."], 8));
+  if (!people.length) body.append(keysRow(["No one yet."], 9));
 }
 
 // Everyone's reviewer keys, for maintainers: whose, and how each was set up (never the key itself).

@@ -103,7 +103,7 @@ def body_of(text: str) -> str:
     return re.sub(r"^Patch Set \d+:[^\n]*\n*", "", text).strip()
 
 
-KEY_CREDIT = re.compile(r"^AI reviewer: \S+ \(\w+\), (on (?:a key|keys|a contributed key|\d+ contributed keys)[^\n]*)$",
+KEY_CREDIT = re.compile(r"^AI reviewer: \S+ \(\w+\), (on (?:a key|keys|a contributed key|\d+ contributed keys|the computer of trusted reviewer)[^\n]*)$",
                         re.MULTILINE)
 
 
