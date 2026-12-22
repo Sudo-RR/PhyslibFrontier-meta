@@ -87,13 +87,14 @@ def request_text(method: str, path: str, moment: str, body: bytes) -> bytes:
     return f"{method}\n{path}\n{moment}\n{hashlib.sha256(body).hexdigest()}".encode()
 
 
-def pinned_reviewers(cfg: dict) -> dict[str, str]:
-    """The trusted reviewers' public keys, by lower-case login, from reviewer.toml ([[desk.reviewers]]): only an
-    answer signed by one of these counts, so the Arena can't make one."""
-    found = {}
+def pinned_reviewers(cfg: dict) -> dict[str, list[str]]:
+    """The trusted reviewers' public keys, a list by lower-case login (one line, and key, for each computer they
+    review from), from reviewer.toml ([desk] reviewers): only an answer signed by one of these counts, so the
+    Arena can't make one."""
+    found: dict[str, list[str]] = {}
     for entry in (cfg.get("desk") or {}).get("reviewers", []) or []:
         if isinstance(entry, dict) and isinstance(entry.get("login"), str) and isinstance(entry.get("public_key"), str):
-            found[entry["login"].lower()] = entry["public_key"]
+            found.setdefault(entry["login"].lower(), []).append(entry["public_key"])
     return found
 
 
@@ -301,11 +302,12 @@ class Desk:
         try:
             if status.get("fingerprint") != mine:
                 raise ValueError("its fingerprint isn't this server's: it reviewed something else")
-            key = pinned_reviewers(self.cfg).get(str(reviewer or "").lower())
-            if key is None:
-                raise ValueError(f"@{reviewer} has no public key in reviewer.toml ([[desk.reviewers]])")
-            if not isinstance(result, dict) or not signature_valid(key, status.get("signature"), mine, job, result):
-                raise ValueError(f"it isn't signed by @{reviewer}'s key")
+            keys = pinned_reviewers(self.cfg).get(str(reviewer or "").lower(), [])
+            if not keys:
+                raise ValueError(f"@{reviewer} has no public key in reviewer.toml ([desk] reviewers)")
+            if not isinstance(result, dict) or not any(
+                    signature_valid(key, status.get("signature"), mine, job, result) for key in keys):
+                raise ValueError(f"it isn't signed by any of @{reviewer}'s keys")
             if not isinstance(result, dict) or result.get("error"):
                 raise ValueError(f"the reviewer couldn't review it ({(result or {}).get('error', 'no result')})")
             if result.get("version") != payload["version"]:

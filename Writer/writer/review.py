@@ -137,7 +137,8 @@ def issue_url(login: str) -> str:
     """A link that opens an issue on the repository asking a maintainer to add this computer's key."""
     title = f"Trusted reviewer key for @{login}"
     body = (f"Please add my reviewer's public key to `Reviewer/reviewer.toml`, under `reviewers` in `[desk]`, so the "
-            f"reviewer servers accept the reviews I sign:\n\n```toml\n{public_key_line(login)}\n```\n\n"
+            f"reviewer servers accept the reviews I sign{' from this computer too (a line of its own; keep my other ones)' if listed_keys(login) else ''}:"
+            f"\n\n```toml\n{public_key_line(login)}\n```\n\n"
             "(Printed by `physlib-frontier review --public-key`. It's only the public half: the private key never "
             "leaves my computer.)")
     return f"{REPOSITORY}/issues/new?" + urllib.parse.urlencode({"title": title, "body": body})
@@ -151,18 +152,18 @@ def show_public_key(login: str | None) -> int:
     return 0
 
 
-def listed_key(login: str) -> str | None:
-    """The public key Reviewer/reviewer.toml lists for this login, in this copy of the repository."""
+def listed_keys(login: str) -> list[str]:
+    """The public keys Reviewer/reviewer.toml lists for this login (one per computer), in this copy of it."""
     import tomllib
     with open(META / "Reviewer" / "reviewer.toml", "rb") as f:
-        return desk.pinned_reviewers(tomllib.load(f)).get(login.lower())
+        return desk.pinned_reviewers(tomllib.load(f)).get(login.lower(), [])
 
 
 def setup_steps(login: str, trusted: bool | None, listed: bool, mismatch: bool) -> str:
     """Where this trusted reviewer is in setting up, as a checklist."""
     tick = lambda done: "[x]" if done else "[ ]"  # noqa: E731
     first = ("" if trusted is None else tick(trusted)) or "[?]"
-    second = ("A key is listed for you, but it isn't this computer's: open this issue to replace it"
+    second = ("Keys are listed for you, but not this computer's: open this issue to add this computer's too"
               if mismatch else "Your public key is in Reviewer/reviewer.toml: open this issue to ask for it")
     return (f"To review for the reviewer servers, as @{login}:\n"
             f"  {first} 1. A maintainer makes you a trusted reviewer on PhyslibArena (its Maintainer page): ask one.\n"
@@ -222,8 +223,9 @@ def ready(cfg: dict, login: str | None) -> tuple[DeskClient, dict]:
     if not login:
         raise SystemExit("The writer isn't set up yet. Run `physlib-frontier setup` first.")
     signing_key()
-    listed = listed_key(login)
-    mismatch = listed is not None and listed != public_key()
+    keys = listed_keys(login)
+    listed = public_key() in keys
+    mismatch = bool(keys) and not listed
     client = DeskClient(cfg["arena"]["url"], login)
     try:
         return client, client.call("me")
@@ -234,7 +236,7 @@ def ready(cfg: dict, login: str | None) -> tuple[DeskClient, dict]:
             raise SystemExit("Not reviewing yet: your key is in Reviewer/reviewer.toml, but PhyslibArena hasn't "
                              "updated to that version. Try again in a few minutes.") from None
         trusted = False if why.reason == "not_trusted" else True if why.reason in ("no_key", "bad_signature") else None
-        raise SystemExit(f"Not reviewing yet ({why}).\n\n" + setup_steps(login, trusted, bool(listed), mismatch)) from None
+        raise SystemExit(f"Not reviewing yet ({why}).\n\n" + setup_steps(login, trusted, listed, mismatch)) from None
 
 
 def answer_for(job: dict, version: str, reviewer: local_review.LocalReview, backend: str, model: str) -> dict:

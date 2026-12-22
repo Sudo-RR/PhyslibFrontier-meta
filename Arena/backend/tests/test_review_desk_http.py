@@ -100,9 +100,10 @@ class Endpoints(unittest.TestCase):
         self.assertEqual((status, answer["reason"]), (401, "not_trusted"))
         self.desk.set_trusted("carol", "alice", True)
         self.assertEqual(self.as_reviewer("carol", carol, "/api/desk/reviewer/me", {})[1]["reason"], "no_key")
-        self.pinned["carol"] = public(carol)
+        self.pinned["carol"] = [public(carol)]
         self.assertEqual(self.as_reviewer("carol", carol, "/api/desk/reviewer/me", {}),
-                         (200, {"login": "carol", "trusted": True, "has_key": True}))
+                         (200, {"login": "carol", "trusted": True, "has_key": True,
+                                "computer": rd.key_id(public(carol))}))
         # Someone else's key, or a server's token, isn't carol.
         self.assertEqual(self.as_reviewer("carol", Ed25519PrivateKey.generate(), "/api/desk/reviewer/me", {})[1]
                          ["reason"], "bad_signature")
@@ -118,7 +119,7 @@ class Endpoints(unittest.TestCase):
         sys.path.insert(0, str(ROOT / "Reviewer" / "app"))
         import desk
         erin = Ed25519PrivateKey.generate()
-        self.pinned["erin"] = public(erin)
+        self.pinned["erin"] = [public(erin)]
         self.desk.set_trusted("erin", "alice", True)
         version = desk.review_version(ROOT / "Reviewer" / "reviewer.toml")
         self.assertEqual(self.as_reviewer("erin", erin, "/api/desk/reviewer/online",

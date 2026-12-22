@@ -88,6 +88,7 @@ def people_list(sign_ins: dict, proposals: dict, voting: dict, keys: dict, chang
         entry = person(login)
         entry["trusted"], entry["online"] = True, bool(about.get("online"))
         entry["has_key"] = bool(about.get("has_key", True))
+        entry["computers_online"] = about.get("computers_online", 0)
     for change in changes:
         owner = change.get("owner")
         if owner and owner.lower() != (arena_account or "").lower():
@@ -108,16 +109,20 @@ def people_list(sign_ins: dict, proposals: dict, voting: dict, keys: dict, chang
     return sorted(found.values(), key=lambda e: ("Maintainer" not in e["roles"], e["login"].lower()))
 
 
-def pinned_reviewers(reviewer_dir: Path | None) -> dict[str, str]:
-    """The trusted reviewers' public keys in reviewer.toml ([desk] reviewers), by lower-case login."""
+def pinned_reviewers(reviewer_dir: Path | None) -> dict[str, list[str]]:
+    """The trusted reviewers' public keys in reviewer.toml ([desk] reviewers), a list by lower-case login: one
+    line, and key, for each computer they review from."""
     if reviewer_dir is None or not (reviewer_dir / "reviewer.toml").is_file():
         return {}
     try:
         cfg = tomllib.loads((reviewer_dir / "reviewer.toml").read_text())
     except (OSError, tomllib.TOMLDecodeError):
         return {}
-    return {entry["login"].lower(): entry["public_key"] for entry in (cfg.get("desk") or {}).get("reviewers", []) or []
-            if isinstance(entry, dict) and isinstance(entry.get("login"), str) and isinstance(entry.get("public_key"), str)}
+    found: dict[str, list[str]] = {}
+    for entry in (cfg.get("desk") or {}).get("reviewers", []) or []:
+        if isinstance(entry, dict) and isinstance(entry.get("login"), str) and isinstance(entry.get("public_key"), str):
+            found.setdefault(entry["login"].lower(), []).append(entry["public_key"])
+    return found
 
 
 def stuck(changes: list[dict]) -> list[dict]:
@@ -430,32 +435,33 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
                     body = self.read_body(DESK_REQUEST_LIMIT if path == "/api/desk/reviewer/answer" else REQUEST_LIMIT)
                 except ValueError as error:
                     return self.json(HTTPStatus.BAD_REQUEST, {"error": str(error)})
-                reviewer, why = review_desk.reviewer_for(
+                reviewer, computer, why = review_desk.reviewer_for(
                     self.headers.get("X-Reviewer-Login"), self.headers.get("X-Reviewer-Time"),
                     self.headers.get("X-Reviewer-Signature"), "POST", path, body)
                 if reviewer is None:
                     return self.json(HTTPStatus.UNAUTHORIZED, {"reason": why, "error": {
                         "not_trusted": "A maintainer hasn't made you a trusted reviewer on PhyslibArena.",
-                        "no_key": "Your public key isn't in Reviewer/reviewer.toml (as PhyslibArena has it) yet.",
+                        "no_key": "No public key of yours is in Reviewer/reviewer.toml (as PhyslibArena has it) yet.",
                         "stale": "This computer's clock is more than two minutes out.",
                         "replayed": "That request was sent before.",
-                    }.get(why, "This request isn't signed with the key listed for you in Reviewer/reviewer.toml.")})
+                    }.get(why, "This request isn't signed with a key listed for you in Reviewer/reviewer.toml.")})
                 try:
                     payload = self.read_json(body=body)
                     if path == "/api/desk/reviewer/me":
-                        return self.json(HTTPStatus.OK, {"login": reviewer, "trusted": True, "has_key": True})
+                        return self.json(HTTPStatus.OK, {"login": reviewer, "trusted": True, "has_key": True,
+                                                         "computer": computer})
                     if path == "/api/desk/reviewer/online":
                         review_desk.check_in(reviewer, payload.get("capacity"), payload.get("version"),
-                                             payload.get("own_only", False), payload.get("paused", False))
+                                             payload.get("own_only", False), payload.get("paused", False), computer)
                         return self.json(HTTPStatus.OK, {"online": True})
                     if path == "/api/desk/reviewer/offline":
-                        review_desk.check_out(reviewer)
+                        review_desk.check_out(reviewer, computer)
                         return self.json(HTTPStatus.OK, {"online": False})
                     if path == "/api/desk/reviewer/take":
-                        return self.json(HTTPStatus.OK, {"job": review_desk.take(reviewer, payload.get("version"))})
+                        return self.json(HTTPStatus.OK, {"job": review_desk.take(reviewer, payload.get("version"), computer)})
                     if path == "/api/desk/reviewer/answer":
                         review_desk.answer(reviewer, payload.get("id"), payload.get("fingerprint"), payload.get("result"),
-                                           payload.get("signature"))
+                                           payload.get("signature"), computer)
                         return self.json(HTTPStatus.OK, {"stored": True})
                 except ValueError as error:
                     return self.json(HTTPStatus.BAD_REQUEST, {"error": str(error)})
