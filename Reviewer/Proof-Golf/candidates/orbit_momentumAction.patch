@@ -1,22 +1,21 @@
 diff --git a/PhyslibFrontier/Relativity/Poincare/MomentumAction.lean b/PhyslibFrontier/Relativity/Poincare/MomentumAction.lean
-index 39a0b80..4f2df17 100644
+index 39a0b80..384426b 100644
 --- a/PhyslibFrontier/Relativity/Poincare/MomentumAction.lean
 +++ b/PhyslibFrontier/Relativity/Poincare/MomentumAction.lean
-@@ -75,13 +75,10 @@ lemma momentumAction_smul_ofTranslation (a : SpaceTime 3) (p : Vector 3) :
+@@ -75,13 +75,13 @@ lemma momentumAction_smul_ofTranslation (a : SpaceTime 3) (p : Vector 3) :
  exactly the same orbit of each four-momentum. -/
  lemma orbit_momentumAction (p : Vector 3) :
      @MulAction.orbit ISL2C _ momentumAction.toSMul p = MulAction.orbit (restricted 3) p := by
 -  ext q
--  constructor
--  · rintro ⟨g, rfl⟩
--    exact ⟨toRestrictedLorentzGroup g.lorentz, rfl⟩
++  ext
+   constructor
+   · rintro ⟨g, rfl⟩
+     exact ⟨toRestrictedLorentzGroup g.lorentz, rfl⟩
 -  · rintro ⟨Λ, rfl⟩
--    obtain ⟨A, rfl⟩ := toRestrictedLorentzGroup_surjective Λ
++  · rintro ⟨Λ, h⟩
+     obtain ⟨A, rfl⟩ := toRestrictedLorentzGroup_surjective Λ
 -    exact ⟨ofSL2C A, rfl⟩
-+  refine Set.ext fun q =>
-+    ⟨fun ⟨g, h⟩ => ⟨toRestrictedLorentzGroup g.lorentz, h⟩, fun ⟨Λ, h⟩ => ?_⟩
-+  obtain ⟨A, rfl⟩ := toRestrictedLorentzGroup_surjective Λ
-+  exact ⟨ofSL2C A, h⟩
++    exact ⟨ofSL2C A, h⟩
  
  /-- The full momentum stabilizer consists of arbitrary translations together with the lifts
  of the restricted Lorentz little group. -/
