@@ -210,7 +210,8 @@ def loadEvidence (library : Kernel.Environment) (file : System.FilePath) :
   let (data, _) ← readModuleData file
   let imports := data.imports.map (·.module)
   if data.isModule || !imports.contains root || imports.any (fun m => m != root && m != `Init) then
-    return .error s!"must import only `{root}`, with the one line `import {root}` (it imports {imports.toList})"
+    let named := imports.foldl (fun names m => if m == `Init || names.contains m then names else names.push m) #[]
+    return .error s!"must import only `{root}`, with the one line `import {root}` (it imports {named.toList})"
   let constants := data.constants.foldl (fun map c => map.insert c.name c) ({} : Std.HashMap Name ConstantInfo)
   match ← (library.replay constants).toBaseIO with
   | .error e => return .error s!"is rejected by Lean's kernel: {e}"
@@ -242,6 +243,7 @@ def checkQuestion (cache : IO.Ref (NameMap (Array Name))) (library : Kernel.Envi
   let mut found : Array String := #[]
   for name in cdata.constNames do
     if let some user := privateToUserName? name then
+      if user.isInternalDetail then continue   -- generated from a private declaration, which is named already
       found := found.push (line "Challenge" user
         "is private: a private name depends on the file, so Solution.lean couldn't repeat it; remove `private`")
   -- The declarations a person wrote (not the ones Lean generates with internal names). The targets are its
