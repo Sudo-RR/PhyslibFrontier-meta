@@ -73,6 +73,7 @@ allow_own_changes = true
 # asking for it; a maintainer adds the line here:
 #   { login = "alice", public_key = "<44 characters>" },
 reviewers = [
+  { login = "jstoobysmith", public_key = "80EmK6Nwq6iM6/0UyI1sjieoOf3vCGgxwMHql5zO4Pc=" },
 ]
 
 # The votes this reviewer casts. Each label runs from -1 to +1
