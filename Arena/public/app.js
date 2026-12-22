@@ -2327,8 +2327,11 @@ async function route() {
 
 // ------------------------------------------------------------ start
 
-// Header menus, as on physlib.io: pointing at a tab (or clicking it) opens its links in a panel across the
-// page, over a blurred backdrop. One is open at a time; Escape, a click elsewhere or leaving the header closes it.
+// Header menus, as on physlib.io: resting the pointer on a tab (or clicking it) opens its links in a small
+// panel under it. One is open at a time; Escape, a click elsewhere or leaving the header closes it. A tab
+// must be rested on for a moment before it opens or takes over, and the menu waits before closing once the
+// pointer has left, so a pointer on its way to a link does not lose the menu.
+const MENU_REST = 110, MENU_LINGER = 340;
 const menus = [...document.querySelectorAll(".nav-menu")];
 const scrim = $(".nav-scrim");
 const pointer = matchMedia("(hover: hover) and (pointer: fine)");
@@ -2347,7 +2350,12 @@ for (const menu of menus) {
     scrim.hidden = !menus.some((m) => m.open);
   });
   const summary = menu.querySelector("summary");
-  summary.addEventListener("mouseenter", () => { if (pointer.matches) openMenu(menu); });
+  summary.addEventListener("mouseenter", () => {
+    if (!pointer.matches || menu.open) return;
+    clearTimeout(menuTimer);
+    menuTimer = setTimeout(() => openMenu(menu), MENU_REST);
+  });
+  summary.addEventListener("mouseleave", () => { if (pointer.matches && !menu.open) clearTimeout(menuTimer); });
   // With a mouse, the tab opened on pointing at it, so a click keeps it open rather than closing it.
   summary.addEventListener("click", (event) => {
     if (pointer.matches && menu.open) event.preventDefault();
@@ -2355,9 +2363,13 @@ for (const menu of menus) {
   for (const a of menu.querySelectorAll(".nav-menu-links a")) a.addEventListener("click", closeMenus);
 }
 for (const a of document.querySelectorAll("#arena-nav > a")) {
-  a.addEventListener("mouseenter", () => { if (pointer.matches) closeMenus(); });
+  a.addEventListener("mouseenter", () => {
+    if (!pointer.matches) return;
+    clearTimeout(menuTimer);
+    menuTimer = setTimeout(closeMenus, MENU_REST);
+  });
 }
-$(".arena-header").addEventListener("mouseleave", () => { if (pointer.matches) menuTimer = setTimeout(closeMenus, 200); });
+$(".arena-header").addEventListener("mouseleave", () => { if (pointer.matches) menuTimer = setTimeout(closeMenus, MENU_LINGER); });
 $(".arena-header").addEventListener("mouseenter", () => clearTimeout(menuTimer));
 scrim.addEventListener("click", closeMenus);
 
