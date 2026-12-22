@@ -2123,21 +2123,28 @@ function emptyColumn(words) {
   return element("p", words, "work-empty");
 }
 
-function filterProgress() {
+function progressSearch() {
   const words = $("#progress-search").elements.q.value.toLowerCase().split(/\s+/).filter(Boolean);
+  return { active: words.length > 0, matches: (text) => words.every((word) => text.includes(word)) };
+}
+
+function filterProgress(search = progressSearch()) {
   // The search and the kind chips narrow the goals and tasks waiting for work.
   // Of the items that match, the first waitingShown are shown; "Show more" shows the rest.
   let matching = 0;
   for (const node of document.querySelectorAll("#items-waiting .work-item[data-search]")) {
-    const matches = (!waitingKind || node.dataset.kind === waitingKind) && words.every((word) => node.dataset.search.includes(word));
+    const matches = (!waitingKind || node.dataset.kind === waitingKind) && search.matches(node.dataset.search);
     if (matches) matching++;
     node.hidden = !matches || matching > waitingShown;
   }
+  const list = $("#items-waiting");
+  list.querySelector(".work-empty")?.remove();
+  if (!matching) list.append(emptyColumn(waitingKind || search.active ? "No matching goals or tasks." : "Every goal is being worked on."));
   const more = $("#waiting-more");
   more.hidden = matching <= waitingShown;
   more.textContent = `Show ${matching - waitingShown} more`;
   const counted = [...document.querySelectorAll("#items-waiting .work-item:not(.proposed)")]
-    .filter((node) => (!waitingKind || node.dataset.kind === waitingKind) && words.every((word) => node.dataset.search.includes(word)));
+    .filter((node) => (!waitingKind || node.dataset.kind === waitingKind) && search.matches(node.dataset.search));
   $("#count-waiting").textContent = String(counted.length);
   for (const chip of document.querySelectorAll("#waiting-filter .filter-chip")) chip.setAttribute("aria-pressed", String(chip.dataset.kind === waitingKind));
 }
@@ -2196,10 +2203,12 @@ function renderProgress() {
                 element("p", `by @${s.author} · waiting for a maintainer · ${ago(s.created_at)}`, "work-item-meta"));
     waitingNodes.push(item);
   }
-  $("#items-waiting").replaceChildren(...(waitingNodes.length ? waitingNodes : [emptyColumn("Every goal is being worked on.")]));
+  $("#items-waiting").replaceChildren(...waitingNodes);
 
   // Being worked on: writers writing, or revising after review; and how many writers on each kind of task.
-  const working = live.filter((c) => c.status === "working" || c.status === "sent_back").sort((a, b) => b.updated - a.updated);
+  const search = progressSearch();
+  const matchesChange = (c) => search.matches([c.number, c.subject, c.author, titles[changeGoal(c)]].join(" ").toLowerCase());
+  const working = live.filter(matchesChange).filter((c) => c.status === "working" || c.status === "sent_back").sort((a, b) => b.updated - a.updated);
   $("#count-working").textContent = String(working.length);
   const byKind = {};
   for (const change of working) {
@@ -2210,17 +2219,17 @@ function renderProgress() {
     ? Object.entries(byKind).map(([words, n]) => (n === 1 ? `1 on a ${words.toLowerCase()}` : `${n} on ${words.toLowerCase()}s`)).join(" · ")
     : "Writers writing or revising a change.";
   $("#items-working").replaceChildren(...(working.length ? working.map((c) => workingItem(c, titles))
-    : [emptyColumn("No writer is working right now. When one starts on a goal, it shows here.")]));
+    : [emptyColumn(search.active ? "No matching work in progress." : "No writer is working right now. When one starts on a goal, it shows here.")]));
 
   // Under review.
-  const reviewing = live.filter((c) => c.status === "in_review" || c.status === "approved").sort((a, b) => b.updated - a.updated);
+  const reviewing = live.filter(matchesChange).filter((c) => c.status === "in_review" || c.status === "approved").sort((a, b) => b.updated - a.updated);
   $("#count-review").textContent = String(reviewing.length);
   $("#items-review").replaceChildren(...(reviewing.length ? reviewing.map((c) => reviewItem(c, titles))
-    : [emptyColumn("Nothing is being reviewed right now.")]));
+    : [emptyColumn(search.active ? "No matching changes under review." : "Nothing is being reviewed right now.")]));
 
   // Recently merged: the last 7 days.
   const open = new Set([...document.querySelectorAll("#items-merged details[open]")].map((d) => d.dataset.number));
-  const week = merged.filter((c) => c.updated > Date.now() / 1000 - 7 * DAY);
+  const week = merged.filter((c) => c.updated > Date.now() / 1000 - 7 * DAY && matchesChange(c));
   $("#count-merged").textContent = String(week.length);
   const shown = week.slice(0, mergedShown);
   const mergedNodes = [];
@@ -2232,17 +2241,17 @@ function renderProgress() {
     node.querySelector("details").open = open.has(String(change.number));
     mergedNodes.push(node);
   }
-  $("#items-merged").replaceChildren(...(mergedNodes.length ? mergedNodes : [emptyColumn("Nothing merged in the last 7 days.")]));
+  $("#items-merged").replaceChildren(...(mergedNodes.length ? mergedNodes : [emptyColumn(search.active ? "No matching changes in the last 7 days." : "Nothing merged in the last 7 days.")]));
   $("#merged-more").hidden = week.length <= mergedShown;
 
   // Finished goals, folded away below.
-  const finished = goals.filter((goal) => goal.status === "Finished");
+  const finished = goals.filter((goal) => goal.status === "Finished" && search.matches(goal.search));
   $("#goal-finished").hidden = !finished.length;
   $("#goal-finished-summary").textContent = `Finished goals · ${finished.length}`;
   $("#items-finished").replaceChildren(...finished.map((goal) => waitingItem(goal, votes)));
 
   $("#progress-updated").textContent = `As of ${new Date().toLocaleTimeString()}; it updates every 30 seconds. ${data.activity.error || ""}`;
-  filterProgress();
+  filterProgress(search);
 }
 
 async function showProgress() {
@@ -2254,7 +2263,7 @@ async function showProgress() {
   if (error) notice(error);
 }
 
-$("#progress-search").addEventListener("input", filterProgress);
+$("#progress-search").addEventListener("input", () => { if (progressData) renderProgress(); });
 $("#progress-search").addEventListener("submit", (event) => event.preventDefault());
 $("#merged-more").addEventListener("click", () => { mergedShown += 20; renderProgress(); });
 $("#waiting-more").addEventListener("click", () => { waitingShown = Infinity; filterProgress(); });
