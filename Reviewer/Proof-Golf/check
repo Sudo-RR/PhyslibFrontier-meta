@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+"""Check a golfed proof: one existing proof replaced by a shorter one that costs Lean less, with no AI review.
+
+    check <project> <patch>
+
+`<project>` is a built git checkout of PhyslibFrontier and `<patch>` a diff against its HEAD. In order, stopping
+at the first that fails:
+
+1. Scope: the patch modifies one library file and nothing else.
+2. Security: CI-scripts/05-static-security, before anything of the patch runs.
+3. Scope and statement: the file differs only inside one lemma's proof, and the lemma still states the same thing
+   (golf.lean).
+4. Length: the new proof has strictly fewer tokens.
+5. Efficiency: every run of the new proof uses strictly fewer heartbeats than every run of the old one.
+6. Build: the reviewer's own build command, so everything that uses the lemma still compiles.
+7. Every other CI script, as the reviewer runs them. 80-question-evidence has Lean's kernel check the library again.
+
+Exits with 0 only if all of it passes. The checkout's source is left as it was found.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import os
+import subprocess
+import sys
+import tarfile
+import tempfile
+import tomllib
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+CI_SCRIPTS = HERE.parent / "CI-scripts"
+sys.path.insert(0, str(CI_SCRIPTS / "lib"))
+from common import GREEN, LIBRARY, RED, RESET  # noqa: E402
+
+RUNS = 3            # heartbeat counts of each version: they can vary slightly from one process to the next
+PARALLEL = 2        # Lean processes at once, each loading Mathlib
+
+
+class Rejected(Exception):
+    """The golfed proof doesn't meet one of the criteria."""
+
+
+def passed(criterion: str, detail: str) -> None:
+    print(f"{GREEN}PASS{RESET} {criterion}: {detail}", flush=True)
+
+
+def git(project: Path, *args: str) -> bytes:
+    done = subprocess.run(["git", "-C", str(project), *args], capture_output=True)
+    if done.returncode:
+        raise Rejected(f"git {args[0]}: {done.stderr.decode(errors='replace').strip()}")
+    return done.stdout
+
+
+def export(project: Path, tree: str, folder: Path) -> None:
+    with tarfile.open(fileobj=io.BytesIO(git(project, "archive", "--format=tar", tree))) as tar:
+        tar.extractall(folder, filter="data")
+
+
+def one_library_file(name_status: str) -> str:
+    """The one file changed, from `git diff --name-status --no-renames`, which must be a library file modified in place."""
+    changes = [line.split("\t", 1) for line in name_status.splitlines()]
+    if len(changes) != 1:
+        raise Rejected(f"Scope: must modify exactly one file, not {len(changes)}.")
+    status, path = changes[0]
+    if status != "M" or not path.startswith(f"{LIBRARY}/") or not path.endswith(".lean"):
+        raise Rejected(f"Scope: must modify an existing Lean file in {LIBRARY}/, not {status} {path}.")
+    return path
+
+
+def golf(project: Path, mode: str, path: str, original: Path, replacement: Path) -> dict:
+    """Run golf.lean on the two versions of `path`."""
+    module = path.removesuffix(".lean").replace("/", ".")
+    done = subprocess.run(["lake", "env", "lean", "--run", str(HERE / "golf.lean"), mode, module,
+                           str(original / path), str(replacement / path)], cwd=project, capture_output=True, text=True)
+    try:
+        result = json.loads(done.stdout.splitlines()[-1])
+    except (IndexError, json.JSONDecodeError):
+        raise Rejected(f"golf.lean {mode} didn't finish:\n{(done.stdout + done.stderr)[-3000:]}") from None
+    if "problem" in result:
+        raise Rejected(f"Proof: {result['problem']}")
+    return result
+
+
+def compare(project: Path, path: str, original: Path, replacement: Path) -> dict:
+    """Criteria 3 to 5; returns the measurements."""
+    result = golf(project, "compare", path, original, replacement)
+    passed("Scope", f"only the proof of {result['declaration']} ({path}:{result['line']}) changed")
+    passed("Statement", "unchanged")
+    old, new = result["original"], result["replacement"]
+    if new >= old:
+        raise Rejected(f"Length: {old} -> {new} tokens; must be strictly fewer.")
+    passed("Length", f"{old} -> {new} tokens")
+
+    modes = ["original", "replacement"] * RUNS
+    with ThreadPoolExecutor(PARALLEL) as pool:
+        counts = list(pool.map(lambda mode: golf(project, mode, path, original, replacement)["heartbeats"], modes))
+    result["original_heartbeats"], result["replacement_heartbeats"] = counts[::2], counts[1::2]
+    detail = f"{counts[::2]} -> {counts[1::2]} heartbeats (thousandths)"
+    if max(counts[1::2]) >= min(counts[::2]):
+        raise Rejected(f"Efficiency: {detail}; every run must use strictly fewer than every run of the original.")
+    passed("Efficiency", detail)
+    return result
+
+
+def command(criterion: str, args: list[str], project: Path, env: dict[str, str]) -> None:
+    done = subprocess.run(args, cwd=project, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    if done.returncode:
+        raise Rejected(f"{criterion}:\n{done.stdout[-6000:]}")
+    passed(criterion, "no problems found")
+
+
+def check(project: Path, patch: Path) -> None:
+    if git(project, "status", "--porcelain", "--untracked-files=no"):
+        raise SystemExit(f"{project} has uncommitted changes.")
+    build = tomllib.loads((HERE.parent / "reviewer.toml").read_text(encoding="utf-8"))["ci"]["build_command"]
+    with tempfile.TemporaryDirectory() as folder:
+        base, source = Path(folder, "base"), Path(folder, "source")
+        try:
+            git(project, "apply", "--index", str(patch))
+            path = one_library_file(git(project, "diff", "--cached", "--name-status", "--no-renames").decode())
+            export(project, "HEAD", base)
+            export(project, git(project, "write-tree").decode().strip(), source)
+            # What the reviewer gives the CI scripts (CI-scripts/README.md).
+            inputs = {"CI_CHANGED_FILES": f"{path}\n", "CI_TASK": "\n", "CI_COMMIT_MESSAGE": "\n"}
+            env = {**os.environ, "CI_SOURCE": str(source), "CI_BASE": str(base)}
+            for name, text in inputs.items():
+                env[name] = str(Path(folder, name))
+                Path(env[name]).write_text(text, encoding="utf-8")
+            scripts = sorted(p for p in CI_SCRIPTS.iterdir() if p.is_file() and os.access(p, os.X_OK))
+            before = [p for p in scripts if p.name.startswith("0")]
+            for script in before:
+                command(script.name, [str(script)], project, env)
+            compare(project, path, base, source)
+            command("Build", build, project, env)
+            for script in scripts:
+                if script not in before:
+                    command(script.name, [str(script)], project, env)
+        finally:
+            git(project, "reset", "-q", "--hard", "HEAD")
+
+
+def main() -> int:
+    if len(sys.argv) != 3:
+        raise SystemExit("usage: check <project> <patch>")
+    try:
+        check(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve())
+    except Rejected as problem:
+        print(f"{RED}FAIL{RESET} {problem}")
+        return 1
+    print(f"{GREEN}Accepted.{RESET}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
