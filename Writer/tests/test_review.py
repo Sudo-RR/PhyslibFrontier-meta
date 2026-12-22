@@ -104,6 +104,25 @@ class Answer(unittest.TestCase):
 
 
 @unittest.skipUnless(LOADED, "needs the writer's packages")
+class OneAtATime(unittest.TestCase):
+    def test_a_second_review_or_write_review_stops_saying_what_to_do(self):
+        lock = Path(tempfile.mkdtemp()) / "review.lock"
+        with mock.patch.object(review, "REVIEW_LOCK", lock):
+            held = review.one_at_a_time("review")
+            for command, says in (("write-review", "use physlib-frontier work"), ("review", "--capacity")):
+                with self.assertRaises(SystemExit) as stopped:
+                    review.one_at_a_time(command)
+                self.assertIn("physlib-frontier review is already running", str(stopped.exception))
+                self.assertIn(says, str(stopped.exception))
+            held.close()                                   # review stopped
+            held = review.one_at_a_time("write-review")
+            with self.assertRaises(SystemExit) as stopped:
+                review.one_at_a_time("review")
+            self.assertIn("write-review reviews only its own change", str(stopped.exception))
+            held.close()
+
+
+@unittest.skipUnless(LOADED, "needs the writer's packages")
 class RateLimits(unittest.TestCase):
     def test_at_most_so_many_an_hour_and_a_day(self):
         now = [0.0]

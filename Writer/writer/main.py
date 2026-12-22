@@ -893,6 +893,7 @@ def main() -> int:
         if any(n is not None and n < 1 for n in (args.max_per_hour, args.max_per_day)):
             raise SystemExit("--max-per-hour and --max-per-day are at least 1.")
         backend = choose_agent(args.agent, cfg)
+        held = review.one_at_a_time(args.task)   # for as long as it runs; one of these at a time on a computer
         if args.task == "review":
             return review.run(cfg, reviewer_cfg, backend, args.capacity, log, own_only=args.self_review_only,
                               limits=review.Limits(args.max_per_hour, args.max_per_day), login=login)
