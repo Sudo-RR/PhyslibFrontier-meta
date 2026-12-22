@@ -20,6 +20,7 @@ import argparse
 import json
 import mimetypes
 import re
+import time
 from datetime import datetime, timezone
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -360,6 +361,10 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
                     if user.login not in maintainers:
                         return self.json(HTTPStatus.FORBIDDEN, {"error": "Only maintainers can change or remove entries."})
                     return self.json(HTTPStatus.OK, {"change_url": self.moderate(user.login, payload)})
+                if path == "/api/stuck":
+                    if user.login not in maintainers:
+                        return self.json(HTTPStatus.FORBIDDEN, {"error": "Only maintainers can do this."})
+                    return self.json(HTTPStatus.OK, {"done": self.act_on_stuck(user.login, payload)})
                 if path == "/api/submissions/decide":
                     if user.login not in maintainers:
                         return self.json(HTTPStatus.FORBIDDEN, {"error": "Only maintainers can decide."})
@@ -371,6 +376,25 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
             except (CoreError, arxiv.ArxivError) as error:
                 return self.json(HTTPStatus.BAD_GATEWAY, {"error": str(error)})
             return self.json(HTTPStatus.NOT_FOUND, {"error": "Page not found."})
+
+        def act_on_stuck(self, maintainer: str, payload: dict) -> str:
+            """A maintainer acts on one of the Arena's own changes that a reviewer sent back (stuck_changes):
+            "review" gives it a new patch set, which the reviewers review afresh; "withdraw" abandons it. Only
+            such a change: the Arena's account is never used on anything else this way."""
+            number = payload.get("number")
+            if isinstance(number, bool) or not isinstance(number, int) \
+                    or number not in {c["number"] for c in stuck_changes()}:
+                raise ValueError("That change isn't one of the Arena's changes waiting for a maintainer.")
+            if payload.get("action") == "review":
+                how = core.review_again(number, f"Review-again: requested by @{maintainer} on PhyslibArena, "
+                                                f"{time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime())}")
+                activity.refresh()
+                return ("Sent for review again" + (", brought up to date with main." if how == "rebased" else "."))
+            if payload.get("action") == "withdraw":
+                core.withdraw(number, f"Withdrawn on PhyslibArena by @{maintainer}, after the reviewers sent it back.")
+                activity.refresh()
+                return "Withdrawn."
+            raise ValueError("Review again or withdraw.")
 
         def votable(self) -> set[str]:
             """Everything that can be upvoted: what PhyslibFrontier holds now."""

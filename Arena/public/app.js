@@ -870,12 +870,36 @@ async function showReview() {
       meta: `${change.kind} · change ${change.number} · sent back ${ago(change.updated)}`,
       text: sentBackReason(change),
     });
-    node.querySelector(".item-actions").append(link("Read the reviewer's message ↗", change.url));
+    const actions = node.querySelector(".item-actions");
+    // Review again: a new version of the same files, which the reviewers review afresh. Withdraw: abandon it,
+    // after a second click to confirm.
+    const again = element("button", "Review again", "button primary");
+    const withdraw = element("button", "Withdraw", "button");
+    for (const button of [again, withdraw]) { button.type = "button"; button.disabled = !canApprove; }
+    const act = async (action) => {
+      again.disabled = withdraw.disabled = true;
+      try {
+        const { done } = await api("/api/stuck", { number: change.number, action });
+        notice(`Change ${change.number}: ${done}`);
+        await showReview();
+      } catch (error) {
+        notice(error.message);
+        again.disabled = withdraw.disabled = !canApprove;
+      }
+    };
+    again.addEventListener("click", () => act("review"));
+    withdraw.addEventListener("click", () => {
+      if (withdraw.dataset.confirm) return act("withdraw");
+      withdraw.dataset.confirm = "1";
+      withdraw.textContent = "Withdraw it: click again";
+      withdraw.classList.add("button--danger");
+    });
+    actions.append(again, withdraw, link("Read the reviewer's message ↗", change.url));
     return node;
   }));
   if (!stuck.length) $("#stuck-list").append(emptyNode("Nothing is stuck."));
   const warning = $("#review-warning");
-  warning.textContent = canApprove ? "" : "The Arena has no Gerrit account set up, so approving is turned off. Rejecting still works.";
+  warning.textContent = canApprove ? "" : "The Arena has no Gerrit account set up, so approving, reviewing again and withdrawing are turned off. Rejecting still works.";
   warning.hidden = canApprove;
   list.replaceChildren(...submissions.map((submission) => {
     const node = itemNode({
