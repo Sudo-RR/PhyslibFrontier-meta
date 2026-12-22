@@ -30,6 +30,7 @@ leaves this computer. There is no token or password to keep.
 from __future__ import annotations
 
 import base64
+import fcntl
 import importlib.util
 import json
 import os
@@ -49,6 +50,7 @@ META = WRITER.parent
 SECRETS = WRITER / "secrets"
 SIGNING_KEY = SECRETS / "review-signing-key"   # Ed25519; its public half goes into Reviewer/reviewer.toml
 SIGNED = WRITER / ".data" / "review-signed.json"
+REVIEW_LOCK = WRITER / ".data" / "review.lock"   # one `review` or `write-review` at a time on a computer
 _spec = importlib.util.spec_from_file_location("reviewer_desk", META / "Reviewer" / "app" / "desk.py")
 desk = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(desk)
@@ -187,6 +189,42 @@ def out_of_date(branch: str = "main") -> str | None:
     if git("status", "--porcelain", "--untracked-files=no").stdout.strip():
         return f"files in {META} have been edited: undo that (git -C {META} stash)"
     return None
+
+
+def one_at_a_time(command: str):
+    """Hold this computer's review lock for `command` ("review" or "write-review") while it runs, or stop with a
+    message saying what to do instead: one runs at a time, since they share this computer's key and check-in on
+    the Arena. Returns the open lock file, to keep for as long as the command runs."""
+    REVIEW_LOCK.parent.mkdir(parents=True, exist_ok=True)
+    held = open(REVIEW_LOCK, "a+")
+    try:
+        fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        held.seek(0)
+        running = (held.read().split() or ["review"])[0]
+        held.close()
+        raise SystemExit(already_running(command, running)) from None
+    held.seek(0)
+    held.truncate()
+    held.write(f"{command} {os.getpid()}\n")
+    held.flush()
+    return held
+
+
+def already_running(command: str, running: str) -> str:
+    """What to do when `command` is started while `running` is running on this computer."""
+    same = (f"physlib-frontier {running} is already running on this computer. Only one review or write-review runs "
+            "at a time on a computer, since they share its key.")
+    if command == "write-review" and running == "review":
+        return (same + " It reviews your own changes too, so to write while it runs, use physlib-frontier work: "
+                "your change is reviewed when it's uploaded, by this computer or a server. Or stop review (Ctrl-C) "
+                "and run write-review again.")
+    if command == "review" and running == "write-review":
+        return (same + " write-review reviews only its own change, and stops once that change has merged or been "
+                "abandoned (or carries on with --loop). Stop it (Ctrl-C) to review anyone's changes instead.")
+    if command == "review":
+        return same + " To review more changes at once, stop it and start it again with --capacity 2 (up to 4)."
+    return same + " To make another change at the same time, use physlib-frontier work."
 
 
 class DeskClient:
