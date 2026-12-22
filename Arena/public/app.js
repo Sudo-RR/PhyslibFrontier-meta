@@ -2426,6 +2426,10 @@ phoneNav.addEventListener("click", (event) => { if (event.target.closest("a")) c
 document.addEventListener("click", (event) => {
   for (const menu of menus) if (!menu.contains(event.target)) menu.open = false;
   const anchor = event.target.closest("[data-anchor]");
+  // The overview has no fragment target of its own. Return to its start even on a repeat click.
+  if (!anchor && event.target.closest('a[href="#about"]') && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+    window.scrollTo(0, 0);
+  }
   if (anchor?.dataset.writerTab) showWriterTab(anchor.dataset.writerTab);
   if (anchor) pendingAnchor = anchor.dataset.anchor;   // for a page that is still loading (showBehaviour)
   if (anchor) setTimeout(() => openAnchor(anchor.dataset.anchor), 50);
