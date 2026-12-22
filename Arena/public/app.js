@@ -939,7 +939,31 @@ async function showReview() {
     return node;
   }));
   if (!submissions.length) list.append(emptyNode("No proposals are waiting."));
+  showPeople();
   showAllKeys();
+}
+
+// Everyone the Arena knows of, for maintainers, with their roles and what they have done.
+async function showPeople() {
+  const body = $("#people-table tbody");
+  let people;
+  try {
+    ({ people } = await api("/api/people"));
+  } catch (error) {
+    body.replaceChildren(keysRow([`Couldn't load the people: ${error.message}`], 8));
+    return;
+  }
+  $("#people-count").textContent = people.length ? String(people.length) : "";
+  body.replaceChildren(...people.map((p) => {
+    const roles = element("span", undefined, "people-roles");
+    for (const role of p.roles) roles.append(element("span", role, `role-chip role-${role.toLowerCase().replace(/\W+/g, "-")}`));
+    if (!p.roles.length) roles.append(element("span", "—", "muted"));
+    const proposals = p.proposals ? `${p.proposals} (${p.approved} approved)` : "0";
+    const last = p.last_sign_in ? date(p.last_sign_in) : (p.signed_in ? "over a week ago" : "—");
+    return keysRow([link(`@${p.login}`, `https://github.com/${encodeURIComponent(p.login)}`), roles, last, proposals,
+                    String(p.votes), String(p.comments), String(p.reviewer_keys), String(p.changes)]);
+  }));
+  if (!people.length) body.append(keysRow(["No one yet."], 8));
 }
 
 // Everyone's reviewer keys, for maintainers: whose, and how each was set up (never the key itself).
@@ -972,14 +996,14 @@ async function showAllKeys() {
   if (!keys.length) body.append(keysRow(["No one has added a reviewer key yet."]));
 }
 
-function keysRow(cells) {
+function keysRow(cells, columns = 10) {
   const row = element("tr");
   for (const cell of cells) {
     if (cell instanceof HTMLTableCellElement) row.append(cell);
     else {
       const td = element("td");
       td.append(cell);
-      if (cells.length === 1) td.colSpan = 10;
+      if (cells.length === 1) td.colSpan = columns;
       row.append(td);
     }
   }

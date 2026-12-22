@@ -58,6 +58,46 @@ LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
 ARENA_TASK = re.compile(r"^(?:add|edit|remove)-|-to-")
 
 
+def people_list(sign_ins: dict, proposals: dict, voting: dict, keys: dict, changes: list[dict], maintainers: set[str],
+                arena_account: str | None) -> list[dict]:
+    """Everyone the Arena knows of, for the maintainers: who has signed in, made a proposal, voted, commented or
+    added a reviewer key here, and who owns a change on the Core server in the activity feed's 30 days (a writer:
+    Gerrit usernames are GitHub logins), with their roles and how much of each they have done. Logins match
+    whatever their case; the Arena's own Gerrit account isn't a person. A role is Maintainer or User for someone
+    who has signed in (a maintainer always counts as one), then Writer and Reviewer key for what they do."""
+    found: dict[str, dict] = {}
+
+    def person(login: str) -> dict:
+        key = login.lower()
+        if key not in found:
+            found[key] = {"login": login, "signed_in": False, "last_sign_in": None, "proposals": 0, "approved": 0,
+                          "votes": 0, "comments": 0, "reviewer_keys": 0, "changes": 0}
+        return found[key]
+
+    for login, last in sign_ins.items():
+        entry = person(login)
+        entry["signed_in"], entry["last_sign_in"] = True, last
+    for source in (proposals, voting):
+        for login, counts in source.items():
+            person(login).update(counts)
+    for login, count in keys.items():
+        person(login)["reviewer_keys"] = count
+    for change in changes:
+        owner = change.get("owner")
+        if owner and owner.lower() != (arena_account or "").lower():
+            person(owner)["changes"] += 1
+    lowered = {login.lower() for login in maintainers}
+    for entry in found.values():
+        maintainer = entry["login"].lower() in lowered
+        roles = (["Maintainer"] if maintainer else ["User"] if entry["signed_in"] else [])
+        if entry["changes"]:
+            roles.append("Writer")
+        if entry["reviewer_keys"]:
+            roles.append("Reviewer key")
+        entry["roles"] = roles
+    return sorted(found.values(), key=lambda e: ("Maintainer" not in e["roles"], e["login"].lower()))
+
+
 def stuck(changes: list[dict]) -> list[dict]:
     """The changes the Arena opened for a maintainer's decision (adding, editing, moving or removing a goal)
     that a reviewer sent back, from the activity feed. The reviewers won't look at one again by themselves, so
@@ -112,6 +152,11 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
 
     def stuck_changes() -> list[dict]:
         return stuck(activity.changes())
+
+    def people() -> list[dict]:
+        return people_list(auth.last_sign_ins() if auth else {}, submissions.counts_by_author(),
+                           votes.activity_by_person(), reviewer_keys.counts_by_owner(), activity.changes(),
+                           maintainers, core.user or ((activity.config or {}).get("arena") or {}).get("account"))
 
     def waiting(maintainer: bool) -> dict | None:
         """For a maintainer: how many things wait for one (proposals to decide, and stuck changes)."""
@@ -208,6 +253,10 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
             maintainer = bool(user and user.login in maintainers)
             if path == "/api/reviewer-keys/setup":
                 return self.json(HTTPStatus.OK, reviewer_keys.setup())
+            if path == "/api/people":
+                if not maintainer:
+                    return self.json(HTTPStatus.FORBIDDEN, {"error": "Only maintainers can see the list of people."})
+                return self.json(HTTPStatus.OK, {"people": people()})
             if path == "/api/reviewer-keys/all":
                 if not maintainer:
                     return self.json(HTTPStatus.FORBIDDEN, {"error": "Only maintainers can see everyone's reviewer keys."})

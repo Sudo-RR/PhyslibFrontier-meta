@@ -209,6 +209,7 @@ def shape(change: dict, public_url: str, project: str, changelog=None, config: d
         "paper": papers[-1] if papers else None,
         "kind": TASK_KINDS.get(task, task or "No task"),
         "author": (commit.get("author") or {}).get("name"),
+        "owner": (change.get("owner") or {}).get("username"),
         "patch_set": revision.get("_number", 1),
         "votes": votes,
         "created": gerrit_time(change["created"]),

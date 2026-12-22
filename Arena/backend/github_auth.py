@@ -124,6 +124,19 @@ class GithubAuth:
         with closing(self._connect()) as conn, conn:
             conn.executescript(SCHEMA)
 
+    def last_sign_ins(self) -> dict[str, float | None]:
+        """Everyone who has signed in (their login, as bound to their GitHub account), with when they last signed
+        in if they still have a session that hasn't expired, else None."""
+        conn = self._connect()
+        try:
+            seen = {login: None for (login,) in conn.execute("SELECT login FROM github_logins")}
+            lower = {login.lower(): login for login in seen}
+            for login, expires in conn.execute("SELECT login, MAX(expires_at) FROM github_sessions GROUP BY lower(login)"):
+                seen[lower.get(login.lower(), login)] = expires - SESSION_SECONDS
+            return seen
+        finally:
+            conn.close()
+
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self._database)
         conn.execute('PRAGMA foreign_keys = ON')

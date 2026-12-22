@@ -70,6 +70,9 @@ body { display: flex; flex-direction: column; min-height: 100vh; }
 .keys-table tbody tr:last-child td { border-bottom: 0; }
 .keys-table .key-state-cell.key-working { color: var(--status-green, inherit); }
 .keys-table .key-state-cell.key-invalid, .keys-table .key-state-cell.key-unreadable { color: var(--status-vermilion, inherit); }
+.people-roles { display: inline-flex; gap: .3rem; }
+.role-chip { padding: .1rem .5rem; border: 1px solid var(--border); border-radius: var(--radius-pill); font-size: .75rem; }
+.role-chip.role-maintainer { border-color: var(--interaction-blue); color: var(--interaction-blue); }
 .section-count { margin-left: .35rem; color: var(--muted); font-weight: 500; }
 .section-note { max-width: 42rem; margin: -4px 0 14px; font-size: .9375rem; }
 .arena-header-links a[aria-current] { color: var(--foreground); background: color-mix(in srgb, var(--foreground) 6%, transparent); }
