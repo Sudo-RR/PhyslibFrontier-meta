@@ -243,6 +243,11 @@ class Activity:
                 self._fetched_at = self.clock()
             return self._changes
 
+    def refresh(self) -> None:
+        """Read the changes afresh on the next request (after the Arena changed one)."""
+        with self._lock:
+            self._fetched_at = None
+
     def _fetch(self) -> list[dict]:
         params = [("q", f"project:{self.project} -age:{DAYS}d"), ("n", "100"), ("o", "LABELS"),
                   ("o", "MESSAGES"), ("o", "CURRENT_REVISION"), ("o", "CURRENT_COMMIT"),
