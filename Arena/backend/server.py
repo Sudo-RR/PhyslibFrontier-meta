@@ -53,6 +53,19 @@ STATIC_FILES = {
 }
 MODERATED_FILE_LIMIT = 20_000      # as the reviewers allow for a file from the Arena
 LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
+# The tasks of the changes the Arena opens itself (Writer/tasks.toml, `made_by = "arena"`).
+ARENA_TASK = re.compile(r"^(?:add|edit|remove)-|-to-")
+
+
+def stuck(changes: list[dict]) -> list[dict]:
+    """The changes the Arena opened for a maintainer's decision (adding, editing, moving or removing a goal)
+    that a reviewer sent back, from the activity feed. The reviewers won't look at one again by themselves, so
+    it waits for a maintainer. A change only being brought up to date with main isn't one: the reviewer does that."""
+    return [{"number": c["number"], "subject": c["subject"], "url": c["url"], "kind": c["kind"], "task": c["task"],
+             "status_text": c["status_text"], "updated": c["updated"], "events": c["events"]}
+            for c in changes
+            if ARENA_TASK.search(c.get("task") or "") and c["status"] == "sent_back"
+            and any(value < 0 for value in c["votes"].values())]
 
 
 def item_file(kind: str, item_id: str) -> str:
@@ -95,6 +108,15 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
                 "created_at": submission.created_at, "decided_at": submission.decided_at,
                 "decided_by": submission.decided_by, "item_id": submission.item_id,
                 "change_url": submission.change_url}
+
+    def stuck_changes() -> list[dict]:
+        return stuck(activity.changes())
+
+    def waiting(maintainer: bool) -> dict | None:
+        """For a maintainer: how many things wait for one (proposals to decide, and stuck changes)."""
+        if not maintainer:
+            return None
+        return {"proposals": len(submissions.pending()), "stuck": len(stuck_changes())}
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "PhyslibArena"
@@ -194,6 +216,7 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
                     "sign_in": auth is not None,
                     "submissions_open": signing_in,
                     "user": {"login": user.login, "maintainer": maintainer} if user else None,
+                    "waiting": waiting(maintainer),
                     "core_url": core.public_url,
                     "mirror_url": mirror_url,
                 })
@@ -251,7 +274,7 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
                 if not maintainer:
                     return self.json(HTTPStatus.FORBIDDEN, {"error": "Only maintainers can see the holding area."})
                 return self.json(HTTPStatus.OK, {"submissions": [s.public() for s in submissions.pending()],
-                                                 "can_approve": core.can_write})
+                                                 "stuck": stuck_changes(), "can_approve": core.can_write})
             return self.json(HTTPStatus.NOT_FOUND, {"error": "Page not found."})
 
         # ------------------------------------------------------------ POST
