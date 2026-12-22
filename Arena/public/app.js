@@ -2594,7 +2594,16 @@ document.addEventListener("click", (event) => {
   const anchor = event.target.closest("[data-anchor]");
   if (anchor?.dataset.writerTab) showWriterTab(anchor.dataset.writerTab);
   if (anchor) pendingAnchor = anchor.dataset.anchor;   // for a page that is still loading (showBehaviour)
-  if (anchor) setTimeout(() => openAnchor(anchor.dataset.anchor), 50);
+  if (anchor) setTimeout(() => {
+    if (anchor.closest(".mobile-section-jumps")) {
+      const target = document.getElementById(anchor.dataset.anchor);
+      if (target) {
+        target.tabIndex = -1;
+        target.focus({ preventScroll: true });
+      }
+    }
+    openAnchor(anchor.dataset.anchor);
+  }, 50);
 });
 document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;
