@@ -2346,6 +2346,11 @@ for (const menu of menus) {
     if (menu.open) for (const other of menus) if (other !== menu) other.open = false;
     scrim.hidden = !menus.some((m) => m.open);
   });
+  const overview = menu.previousElementSibling;
+  if (overview?.matches(".nav-split > a")) {
+    overview.addEventListener("mouseenter", () => { if (pointer.matches) openMenu(menu); });
+    overview.addEventListener("click", closeMenus);
+  }
   const summary = menu.querySelector("summary");
   summary.addEventListener("mouseenter", () => { if (pointer.matches) openMenu(menu); });
   // With a mouse, the tab opened on pointing at it, so a click keeps it open rather than closing it.
@@ -2382,7 +2387,14 @@ function showPhoneNav(menu) {
         open.type = "button";
         open.insertAdjacentHTML("beforeend", CHEVRON);
         open.addEventListener("click", () => showPhoneNav(node));
-        items.push(open);
+        const overview = node.querySelector(":scope > a");
+        if (overview) {
+          const row = element("div", undefined, "phone-nav-split");
+          open.setAttribute("aria-label", node.querySelector("summary").getAttribute("aria-label"));
+          open.replaceChildren(open.querySelector("svg"));
+          row.append(phoneLink(overview), open);
+          items.push(row);
+        } else items.push(open);
       }
     }
   } else {

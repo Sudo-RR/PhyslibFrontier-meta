@@ -42,14 +42,17 @@
       <nav class="arena-header-links" id="arena-nav" aria-label="Arena">
         <a class="site-nav-type" href="#workflow">Workflow</a>
         <a class="site-nav-type nav-waiting" href="#maintainer" id="nav-waiting" data-maintainer hidden>Maintainer<span class="nav-count" id="waiting-count" hidden></span></a>
-        <details class="nav-menu">
-          <summary class="site-nav-type">About</summary>
-          <div class="nav-menu-list"><div class="site-frame nav-menu-links">
-            <a href="#about">Overview</a>
-            <a href="#reviewing">Review process</a>
-            <a href="#behaviour">How it behaves</a>
-          </div></div>
-        </details>
+        <div class="nav-split">
+          <a class="site-nav-type" href="#about">About</a>
+          <details class="nav-menu">
+            <summary aria-label="More about Arena"><span class="sr-only">About</span></summary>
+            <div class="nav-menu-list"><div class="site-frame nav-menu-links">
+              <a href="#about">Overview</a>
+              <a href="#reviewing">Review process</a>
+              <a href="#behaviour">How it behaves</a>
+            </div></div>
+          </details>
+        </div>
       </nav>
       <div class="arena-header-auth">
         <a class="button button--blue-dark site-nav-type" id="sign-in" href="/auth/github/start" hidden>Sign in</a>
