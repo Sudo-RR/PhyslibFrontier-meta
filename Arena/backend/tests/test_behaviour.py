@@ -66,6 +66,25 @@ class InfoTest(unittest.TestCase):
             self.assertEqual(feature["scenario_count"], written, feature["part"])
             self.assertTrue(feature["edit_url"].endswith(f"/edit/main/Behaviour/{feature['part']}.feature"))
 
+    def test_every_rule_is_in_exactly_one_stage(self):
+        info = Behaviour(META / "Behaviour").info()
+        named = {f"{f['part']}: {r['name']}" for f in info["features"] for r in f["rules"]}
+        import tomllib
+        listed = [name for stage in tomllib.loads((META / "Behaviour" / "Stages.toml").read_text())["stage"]
+                  for name in stage["rules"]]
+        self.assertEqual(sorted(listed), sorted(named), "Behaviour/Stages.toml must name every rule once")
+        self.assertNotIn("other", [stage["key"] for stage in info["stages"]])
+
+    def test_a_rule_no_stage_names_is_shown_under_other_rules(self):
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "Writer.feature").write_text(SAMPLE)
+            (Path(folder) / "Stages.toml").write_text(
+                '[[stage]]\nkey = "a"\nname = "A"\nrules = ["Writer: The first rule", "Writer: No such rule"]\n')
+            stages = Behaviour(Path(folder)).info()["stages"]
+        self.assertEqual([s["key"] for s in stages], ["a", "other"])
+        self.assertEqual(len(stages[0]["rules"]), 1)
+        self.assertTrue(stages[1]["rules"])
+
     def test_unavailable_without_the_folder(self):
         self.assertEqual(Behaviour(None).info(), {"available": False})
         with tempfile.TemporaryDirectory() as empty:

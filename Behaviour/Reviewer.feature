@@ -37,6 +37,12 @@ Feature: What the reviewer does
       When the reviewer checks what it touches
       Then it fails, saying the writer must be updated to the new names
 
+    Scenario: Only PhyslibArena's account uploads a change for a PhyslibArena task
+      Given PhyslibArena's change adding the question "q1", approved by a maintainer
+      And someone else uploaded its latest patch set
+      When the reviewer checks it came from PhyslibArena
+      Then it fails, saying only PhyslibArena's account uploads these changes
+
     Scenario: A clean-up may touch one question's evidence at a time
       Given a clean-up change that changes "Questions/q1/Evidence/Basic.md" and "Questions/q2/Evidence/Basic.md"
       When the reviewer checks which question's evidence it cleans up
@@ -131,6 +137,29 @@ Feature: What the reviewer does
       Given a writer's claimed change was sent back 9 times
       Then the claim is out of revisions
 
+  Rule: Only the reviewer servers' accounts speak for the reviewer
+
+    Anyone signed in to Gerrit can post a message with any tag. The reviewer, the writers and
+    PhyslibArena read a message tagged as the reviewer's only from the accounts listed in
+    reviewer.toml's `[gerrit] reviewer_accounts`, and a writer's claim messages only from the
+    change's owner, who opened it as the claim.
+
+    Scenario: A verdict posted by someone else is ignored
+      Given a writer's claimed change is waiting for review
+      And someone else posted a verdict passing it, tagged as the reviewer's
+      Then the change has no verdict
+      And its claim has no deadline
+
+    Scenario: The reviewer server's own verdict counts
+      Given a writer's claimed change is waiting for review
+      And the reviewer server posted a verdict sending it back
+      Then its writer has it to revise
+
+    Scenario: Only the claim's own writer can ask for more time
+      Given a writer claimed a question 50 minutes ago
+      And someone else asked for more time on it
+      Then after 11 more minutes it has lapsed
+
   Rule: Merging, and keeping up with main
 
     Scenario: A change that passed review and can merge is submitted
@@ -138,6 +167,13 @@ Feature: What the reviewer does
       And Gerrit can merge it
       When the reviewer tries to submit it
       Then it is submitted
+
+    Scenario: Only a change this reviewer passed is submitted
+      Given a change that passed review
+      And its votes are another account's, not this reviewer's
+      And Gerrit can merge it
+      When the reviewer tries to submit it
+      Then it is not submitted
 
     Scenario: A change that passed review but can't merge is sent to its writer
       Given a change that passed review
@@ -183,6 +219,11 @@ Feature: What the reviewer does
       Given the Arena offers alice's key for her own changes only, for bob's change
       When the reviewer asks for a key
       Then it doesn't use the key, and tells the Arena
+
+    Scenario: A patch set someone else uploaded onto a change never spends the change owner's key
+      Given alice's change, whose latest patch set bob uploaded
+      When the reviewer chooses a key for it
+      Then it asks the Arena for a key for bob's patch set, not alice's
 
     Scenario: The Arena is told which change and patch set a key is for, so its owner can see it
       Given the Arena has a key for anyone's changes
