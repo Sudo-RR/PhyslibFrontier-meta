@@ -28,7 +28,7 @@ body { display: flex; flex-direction: column; min-height: 100vh; }
   font: 500 .74em/1 var(--mono);
   letter-spacing: .075em;
 }
-.arena-header-auth { min-width: 0; }
+.arena-header-auth { min-width: 0; flex-shrink: 0; }
 .arena-header-auth .button { min-height: 0; padding: .35rem .85rem; border: 1px solid color-mix(in srgb, var(--foreground) 32%, transparent);
   border-radius: var(--radius-pill); background: none; color: var(--foreground); font-weight: 400; }
 .arena-header-auth .button:hover { opacity: 1; border-color: var(--foreground); }
@@ -115,7 +115,7 @@ body { display: flex; flex-direction: column; min-height: 100vh; }
 @media (prefers-reduced-motion: reduce) { .nav-menu-list { animation: none; } }
 
 /* The phone menu: a full-screen list, each menu opening in place, as on physlib.io. */
-.nav-burger { display: none; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; background: none; color: var(--foreground); cursor: pointer; }
+.nav-burger { display: none; flex-shrink: 0; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; background: none; color: var(--foreground); cursor: pointer; }
 .phone-nav { position: fixed; inset: 0; z-index: 50; overflow-y: auto; background: var(--background); }
 .phone-nav[hidden] { display: none; }
 .phone-nav-head { display: flex; align-items: center; justify-content: space-between; min-height: 62px; }
@@ -127,10 +127,13 @@ body { display: flex; flex-direction: column; min-height: 100vh; }
 .phone-nav-item svg { flex: none; color: var(--muted); }
 .phone-nav-back { justify-self: start; display: grid; place-items: center; width: 36px; height: 36px; margin-left: -8px; padding: 0; border: 0; background: none; color: var(--foreground); cursor: pointer; }
 .phone-nav-label { margin: 8px 0 14px; color: var(--muted); font-size: 1rem; }
-@media (max-width: 640px) {
+@media (max-width: 900px) {
   .arena-header-links { display: none; }
   .arena-header-inner > .arena-wordmark { margin-inline-end: auto; }
   .nav-burger { display: grid; }
+}
+@media (max-width: 360px) {
+  .arena-header-inner .arena-wordmark-suffix { display: none; }
 }
 .arena-theme {
   display: grid;
