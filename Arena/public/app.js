@@ -848,9 +848,32 @@ $("#reviewer-key-form").addEventListener("submit", async (event) => {
   }
 });
 
+// For a maintainer: how many things wait for one, beside "Waiting for you" in the header.
+function setWaiting(waiting) {
+  const count = waiting ? waiting.proposals + waiting.stuck : 0;
+  const badge = $("#waiting-count");
+  badge.textContent = String(count);
+  badge.hidden = !count;
+  $("#nav-waiting").setAttribute("aria-label", count ? `Waiting for you: ${count}` : "Waiting for you");
+  $(".nav-burger").classList.toggle("has-waiting", Boolean(count));   // on a phone, a dot on the menu button
+}
+
 async function showReview() {
   const list = $("#review-list");
-  const { submissions, can_approve: canApprove } = await api("/api/submissions/pending");
+  const { submissions, stuck = [], can_approve: canApprove } = await api("/api/submissions/pending");
+  setWaiting({ proposals: submissions.length, stuck: stuck.length });
+  $("#review-count").textContent = submissions.length ? String(submissions.length) : "";
+  $("#stuck-count").textContent = stuck.length ? String(stuck.length) : "";
+  $("#stuck-list").replaceChildren(...stuck.map((change) => {
+    const node = itemNode({
+      title: change.subject.replace(/^[A-Z][a-z]+ [a-z]+:\s*/, ""),
+      meta: `${change.kind} · change ${change.number} · sent back ${ago(change.updated)}`,
+      text: sentBackReason(change),
+    });
+    node.querySelector(".item-actions").append(link("Read the reviewer's message ↗", change.url));
+    return node;
+  }));
+  if (!stuck.length) $("#stuck-list").append(emptyNode("Nothing is stuck."));
   const warning = $("#review-warning");
   warning.textContent = canApprove ? "" : "The Arena has no Gerrit account set up, so approving is turned off. Rejecting still works.";
   warning.hidden = canApprove;
@@ -891,7 +914,7 @@ async function showReview() {
     actions.append(note, approve, reject);
     return node;
   }));
-  if (!submissions.length) list.append(emptyNode("Nothing is waiting."));
+  if (!submissions.length) list.append(emptyNode("No proposals are waiting."));
 }
 
 // ------------------------------------------------------------ activity
@@ -2083,7 +2106,7 @@ async function route() {
   // Directions and papers are lists on the Goals page, and their own pages belong under it.
   const page = { goals: "workflow", activity: "workflow", board: "workflow", progress: "workflow", directions: "workflow",
                  papers: "workflow", submit: "workflow", question: "entry", direction: "entry", paper: "entry" }[view] || view;
-  const area = { entry: "workflow", submit: "workflow", mine: "workflow", review: "workflow", moderate: "workflow" }[page] || page;
+  const area = { entry: "workflow", submit: "workflow", mine: "workflow", moderate: "workflow" }[page] || page;
   if (view !== "submit" && $("#submit-dialog").open) $("#submit-dialog").close();
   for (const section of document.querySelectorAll("main > section")) {
     section.hidden = section.dataset.view !== page;
@@ -2162,6 +2185,7 @@ function showPhoneNav(menu) {
   const items = [];
   if (!menu) {
     for (const node of $("#arena-nav").children) {
+      if (node.hidden) continue;
       if (node.matches("a")) items.push(phoneLink(node));
       else {
         const open = element("button", node.querySelector("summary").textContent, "phone-nav-item");
@@ -2329,6 +2353,7 @@ async function start() {
   for (const node of document.querySelectorAll("[data-my-login]")) node.textContent = user ? user.login : "you";
   for (const node of document.querySelectorAll("[data-signed-in]")) node.hidden = !user;
   for (const node of document.querySelectorAll("[data-maintainer]")) node.hidden = !user?.maintainer;
+  setWaiting(state.waiting);
   window.addEventListener("hashchange", route);
   await route();
 }

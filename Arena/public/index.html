@@ -41,6 +41,7 @@
       <a class="arena-wordmark" href="#home" aria-label="Physlib Arena home"><span aria-hidden="true">Phys<span class="arena-wordmark-lib">lib</span></span><span class="arena-wordmark-suffix" aria-hidden="true">ARENA</span></a>
       <nav class="arena-header-links" id="arena-nav" aria-label="Arena">
         <a class="site-nav-type" href="#workflow">Workflow</a>
+        <a class="site-nav-type nav-waiting" href="#review" id="nav-waiting" data-maintainer hidden>Waiting for you<span class="nav-count" id="waiting-count" hidden></span></a>
         <details class="nav-menu">
           <summary class="site-nav-type">View the code</summary>
           <div class="nav-menu-list"><div class="site-frame nav-menu-links">
@@ -239,7 +240,7 @@
         <aside class="ways-to-help" aria-labelledby="ways-to-help-title">
           <h2 id="ways-to-help-title">Ways to help</h2>
           <ul>
-            <li id="ways-approve" hidden><a href="#review"><strong>Approve proposals</strong><span>the holding area, for maintainers</span></a></li>
+            <li id="ways-approve" hidden><a href="#review"><strong>Waiting for you</strong><span>proposals to approve, and changes sent back, for maintainers</span></a></li>
             <li><a href="#submit"><strong>Propose a goal</strong><span>a direction, a question or a paper for writers to work on</span></a></li>
             <li><a href="#home" data-anchor="run-writer-title"><strong>Run a writer</strong><span>put your Claude or ChatGPT subscription, or a local model, to work</span></a></li>
             <li><a href="#mine/reviewer-keys"><strong>Help review</strong><span>add an Anthropic or OpenAI API key for the AI review</span></a></li>
@@ -514,10 +515,15 @@
 
     <section data-view="review" hidden aria-labelledby="review-title">
       <p><a class="text-button" href="#goals">← All goals</a></p>
-      <h1 id="review-title" class="view-title">Holding area</h1>
-      <p class="view-lead">Submissions waiting for a maintainer. Approving one opens a change on the Core server that adds it to the repository; the reviewers then check and merge it.</p>
+      <h1 id="review-title" class="view-title">Waiting for you</h1>
+      <p class="view-lead">Everything that needs a maintainer: proposals to approve or reject, and approved changes the reviewers sent back.</p>
       <p id="review-warning" class="notice" hidden></p>
+      <h2 class="section-title">Proposals to decide <span class="section-count" id="review-count"></span></h2>
+      <p class="muted section-note">Approving one opens a change on the Core server that adds it to the repository; the reviewers then check and merge it.</p>
       <ul class="item-list" id="review-list"></ul>
+      <h2 class="section-title">Approved, but sent back <span class="section-count" id="stuck-count"></span></h2>
+      <p class="muted section-note">Changes the Arena opened after a maintainer's decision, which a reviewer then sent back. The reviewers won't look at one again by themselves: read why on the Core server, then upload a fixed version there, which gets a fresh review, or abandon it.</p>
+      <ul class="item-list" id="stuck-list"></ul>
     </section>
 
     <section data-view="about" class="page-editorial-layout about-layout" hidden aria-labelledby="about-title">
