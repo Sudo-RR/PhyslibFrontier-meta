@@ -1088,7 +1088,9 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
     # A task without its own goal, such as clean-up, may also clean up one question's evidence. The
     # reviewers then review it with that question and the Evidence handbook, so the agent gets both.
     question_handbooks = handbook.for_task(reviewer_cfg["code_review"], DATA, "question", log) \
-        if not works_on and any(rule.startswith("./Questions/") for rule in task.get("permissions", [])) else None
+        if not works_on and any(rule.startswith("./Questions/")
+                                and not rule.endswith(("/Evidence/Challenge.lean", "/Evidence/Solution.lean"))
+                                for rule in task.get("permissions", [])) else None
     handbooks = question_handbooks or task_handbooks
     system = system_prompt(task_id, task, task_prompt, question, direction, directions, handbooks, paper, feedback,
                            scratchpad)
@@ -1131,7 +1133,8 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
             return None
         changed, deleted = workspace.changes(base)
         questions = sorted({path.split("/")[1] for path in changed + deleted
-                            if path.startswith("Questions/") and path.count("/") >= 2 and may_change(path)})
+                            if path.startswith("Questions/") and path.count("/") >= 2 and may_change(path)
+                            and not path.endswith(("/Evidence/Challenge.lean", "/Evidence/Solution.lean"))})
         return questions[0] if len(questions) == 1 else None
 
     def local_check(change: str, indent: str = "") -> dict:
