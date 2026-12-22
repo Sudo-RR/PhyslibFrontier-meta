@@ -225,6 +225,10 @@ class ReviewerKeys:
                  "total_reviews": r["total_reviews"], "resting_until": self._resting_until(r),
                  "uses": uses[r["id"]]} for r in rows]
 
+    def counts_by_owner(self) -> dict[str, int]:
+        with closing(self._connect()) as conn:
+            return dict(conn.execute("SELECT owner, COUNT(*) FROM reviewer_keys GROUP BY owner"))
+
     def everyone(self) -> list[dict]:
         """Every key, for the maintainers: whose it is and how its owner set it up, with what it has done, by
         owner then newest first. Never the ciphertext, nor even the last characters of the key."""
