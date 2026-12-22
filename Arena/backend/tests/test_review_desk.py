@@ -1,13 +1,21 @@
-"""The review desk (review_desk.py): trusted reviewers, their tokens and check-ins, and the jobs reviewer servers
-hand them.
+"""The review desk (review_desk.py): trusted reviewers, their signed requests and check-ins, and the jobs
+reviewer servers hand them.
 
 Run from the repository root: python3 -m unittest discover -s Arena/backend/tests
 """
 
+import base64
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+try:
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    SIGNING = True
+except ImportError:
+    SIGNING = False
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import review_desk as rd  # noqa: E402
@@ -24,38 +32,27 @@ class Clock:
         return self.now
 
 
+PINNED = {"alice": "A" * 43 + "=", "bob": "B" * 43 + "="}
+
+
 class Desk(unittest.TestCase):
     def setUp(self):
         self.clock = Clock()
-        self.desk = rd.ReviewDesk(Path(tempfile.mkdtemp()) / "desk.sqlite3", self.clock)
+        self.desk = rd.ReviewDesk(Path(tempfile.mkdtemp()) / "desk.sqlite3", self.clock, pinned=lambda: PINNED)
 
     def trusted(self, login="alice", capacity=1):
         self.desk.set_trusted(login, "maintainer", True)
-        token = self.desk.new_token(login)
         self.desk.check_in(login, capacity, VERSION)
-        return token
 
     def job(self, change=10, version=VERSION, server="reviewer-1"):
         return self.desk.post(server, {"change_number": change, "patch_set": 2, "version": version, "change": "diff"},
                               FINGERPRINT, "bob")
 
-    def test_only_a_trusted_reviewers_token_counts(self):
-        with self.assertRaises(PermissionError):
-            self.desk.new_token("mallory")
-        token = self.trusted()
-        self.assertEqual(self.desk.reviewer_for(f"Bearer {token}"), "alice")
-        self.assertIsNone(self.desk.reviewer_for("Bearer pfr_wrong"))
-        self.assertIsNone(self.desk.reviewer_for(None))
-        again = self.desk.new_token("alice")   # a new token replaces the old
-        self.assertIsNone(self.desk.reviewer_for(f"Bearer {token}"))
-        self.assertEqual(self.desk.reviewer_for(f"Bearer {again}"), "alice")
-
     def test_removing_trust_ends_everything(self):
-        token = self.trusted()
+        self.trusted()
         job = self.job()
         self.assertEqual(self.desk.take("alice", VERSION)["id"], job)
         self.desk.set_trusted("alice", "maintainer", False)
-        self.assertIsNone(self.desk.reviewer_for(f"Bearer {token}"))
         self.assertEqual(self.desk.status("reviewer-1", job)["state"], "lapsed")
         self.assertFalse(self.desk.available(VERSION))
 
@@ -137,17 +134,12 @@ class Desk(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.desk.check_in("bob", 1, VERSION, own_only="yes")
 
-    def test_only_reviewers_with_a_listed_key_go_online_and_tokens_expire(self):
-        desk = rd.ReviewDesk(Path(tempfile.mkdtemp()) / "desk.sqlite3", self.clock, pinned=lambda: {"alice"})
-        desk.set_trusted("alice", "m", True)
-        desk.set_trusted("dave", "m", True)
-        desk.check_in("alice", 1, VERSION)
+    def test_only_reviewers_with_a_listed_key_go_online(self):
+        self.desk.set_trusted("dave", "m", True)
         with self.assertRaises(ValueError):
-            desk.check_in("dave", 1, VERSION)         # trusted on the Arena, but no key in reviewer.toml
-        self.assertEqual({k: v["has_key"] for k, v in desk.trusted().items()}, {"alice": True, "dave": False})
-        token = desk.new_token("alice")
-        self.clock.now += rd.TOKEN_SECONDS + 1
-        self.assertIsNone(desk.reviewer_for(f"Bearer {token}"))
+            self.desk.check_in("dave", 1, VERSION)        # trusted on the Arena, but no key in reviewer.toml
+        self.trusted()
+        self.assertEqual({k: v["has_key"] for k, v in self.desk.trusted().items()}, {"alice": True, "dave": False})
 
     def test_a_paused_reviewer_takes_nothing_new_but_keeps_what_it_holds(self):
         self.trusted(capacity=2)
@@ -166,10 +158,69 @@ class Desk(unittest.TestCase):
             self.job(change=999)
 
     def test_deleting_an_account_forgets_the_trust(self):
-        token = self.trusted()
+        self.trusted()
         self.assertEqual(self.desk.forget("alice"), {"trusted_reviewer": 1})
-        self.assertIsNone(self.desk.reviewer_for(f"Bearer {token}"))
         self.assertFalse(self.desk.is_trusted("alice"))
+
+
+@unittest.skipUnless(SIGNING, "needs cryptography (Arena/backend/requirements.txt)")
+class SignedRequests(unittest.TestCase):
+    def setUp(self):
+        self.clock = Clock()
+        self.key = Ed25519PrivateKey.generate()
+        public = base64.b64encode(self.key.public_key().public_bytes(serialization.Encoding.Raw,
+                                                                     serialization.PublicFormat.Raw)).decode()
+        self.pinned = {"alice": public}
+        self.desk = rd.ReviewDesk(Path(tempfile.mkdtemp()) / "desk.sqlite3", self.clock, pinned=lambda: self.pinned)
+        self.desk.set_trusted("Alice", "maintainer", True)
+
+    def signed(self, body=b"{}", path="/api/desk/reviewer/take", moment=None, key=None):
+        moment = str(int(self.clock.now if moment is None else moment))
+        signature = base64.b64encode((key or self.key).sign(rd.request_text("POST", path, moment, body))).decode()
+        return moment, signature
+
+    def test_a_trusted_reviewer_signing_with_their_listed_key(self):
+        moment, signature = self.signed()
+        self.assertEqual(self.desk.reviewer_for("alice", moment, signature, "POST", "/api/desk/reviewer/take", b"{}"),
+                         ("Alice", ""))
+
+    def test_what_is_refused_and_why(self):
+        moment, signature = self.signed()
+        cases = [
+            (("alice", moment, signature, "POST", "/api/desk/reviewer/answer", b"{}"), "bad_signature"),  # other path
+            (("alice", moment, signature, "POST", "/api/desk/reviewer/take", b'{"x":1}'), "bad_signature"),  # body
+            (("alice", *self.signed(key=Ed25519PrivateKey.generate()), "POST", "/api/desk/reviewer/take", b"{}"),
+             "bad_signature"),                                                                        # someone else
+            (("alice", *self.signed(moment=self.clock.now - rd.REQUEST_SECONDS - 1), "POST",
+              "/api/desk/reviewer/take", b"{}"), "stale"),
+            (("carol", moment, signature, "POST", "/api/desk/reviewer/take", b"{}"), "not_trusted"),
+            (("alice", moment, None, "POST", "/api/desk/reviewer/take", b"{}"), "bad_signature"),
+        ]
+        for arguments, reason in cases:
+            self.assertEqual(self.desk.reviewer_for(*arguments), (None, reason), arguments)
+        self.desk.set_trusted("carol", "maintainer", True)
+        self.assertEqual(self.desk.reviewer_for("carol", moment, signature, "POST", "/api/desk/reviewer/take", b"{}"),
+                         (None, "no_key"))
+
+    def test_a_request_counts_only_once(self):
+        moment, signature = self.signed()
+        arguments = ("alice", moment, signature, "POST", "/api/desk/reviewer/take", b"{}")
+        self.assertEqual(self.desk.reviewer_for(*arguments)[0], "Alice")
+        self.assertEqual(self.desk.reviewer_for(*arguments), (None, "replayed"))
+
+    def test_removing_trust_or_the_key_stops_them_at_once(self):
+        self.desk.set_trusted("alice", "maintainer", False)
+        self.assertEqual(self.desk.reviewer_for("alice", *self.signed(), "POST", "/api/desk/reviewer/take", b"{}")[1],
+                         "not_trusted")
+        self.desk.set_trusted("alice", "maintainer", True)
+        self.pinned = {}
+        self.assertEqual(self.desk.reviewer_for("alice", *self.signed(), "POST", "/api/desk/reviewer/take", b"{}")[1],
+                         "no_key")
+
+    def test_the_writer_signs_the_same_text(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "Reviewer" / "app"))
+        import desk
+        self.assertEqual(desk.request_text("POST", "/p", "1", b"x"), rd.request_text("POST", "/p", "1", b"x"))
 
 
 if __name__ == "__main__":

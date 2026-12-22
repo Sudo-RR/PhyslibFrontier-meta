@@ -126,18 +126,68 @@ class Refusals(unittest.TestCase):
         with self.assertRaises(SystemExit):
             review.run({"arena": {"url": "https://arena"}}, {"ai": {"model": "m"}}, "codex", 1, print)
 
-    def test_no_token_no_review(self):
-        with mock.patch.object(review, "TOKEN_FILE", Path(tempfile.mkdtemp()) / "missing"):
-            with self.assertRaises(SystemExit):
-                review.run({"arena": {"url": "https://arena"}}, {"ai": {"model": "m"}}, "claude", 1, print)
-            with self.assertRaises(SystemExit):
-                review.write_and_review([], {"arena": {"url": "https://arena"}}, {}, "claude", 1, print)
+    def keys_in(self, folder):
+        return mock.patch.multiple(review, SECRETS=folder / "secrets", SIGNING_KEY=folder / "secrets" / "key")
+
+    def test_not_set_up_says_what_to_do(self):
+        with self.assertRaises(SystemExit) as stopped:
+            review.ready({"arena": {"url": "https://arena"}}, None)
+        self.assertIn("setup", str(stopped.exception))
+
+    def test_the_steps_still_to_do_with_a_link_to_ask_for_the_key(self):
+        folder = Path(tempfile.mkdtemp())
+        refused = review.Stop("A maintainer hasn't made you a trusted reviewer on PhyslibArena.", "not_trusted")
+        with self.keys_in(folder), mock.patch.object(review.DeskClient, "call", side_effect=refused), \
+                mock.patch.object(review, "listed_key", return_value=None):
+            with self.assertRaises(SystemExit) as stopped:
+                review.ready({"arena": {"url": "https://arena"}}, "alice")
+            key = review.public_key()
+        text = str(stopped.exception)
+        self.assertIn("[ ] 1. A maintainer makes you a trusted reviewer", text)
+        self.assertIn("[ ] 2.", text)
+        self.assertIn("/issues/new?", text)
+        self.assertIn(key.replace("+", "%2B").replace("/", "%2F").replace("=", "%3D"), text)   # the key, in the link
+
+    def test_a_key_listed_for_another_computer_is_pointed_out(self):
+        folder = Path(tempfile.mkdtemp())
+        refused = review.Stop("not signed with the listed key", "bad_signature")
+        with self.keys_in(folder), mock.patch.object(review.DeskClient, "call", side_effect=refused), \
+                mock.patch.object(review, "listed_key", return_value="B" * 43 + "="):
+            with self.assertRaises(SystemExit) as stopped:
+                review.ready({"arena": {"url": "https://arena"}}, "alice")
+        self.assertIn("isn't this computer's", str(stopped.exception))
+        self.assertIn("[x] 1.", str(stopped.exception))
+
+    def test_every_request_is_signed_with_this_computers_key(self):
+        folder = Path(tempfile.mkdtemp())
+        sent = {}
+
+        class Response:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def read(self, limit):
+                return b'{"ok": true}'
+
+        def opened(request, timeout):
+            sent.update(request.headers, data=request.data, url=request.full_url)
+            return Response()
+        with self.keys_in(folder), mock.patch.object(review.desk.NO_REDIRECTS, "open", side_effect=opened):
+            review.DeskClient("https://arena", "alice").call("take", {"version": "v"})
+            key = review.public_key()
+        self.assertEqual(sent["X-reviewer-login"], "alice")
+        self.assertNotIn("Authorization", sent)
+        text = review.desk.request_text("POST", "/api/desk/reviewer/take", sent["X-reviewer-time"], sent["data"])
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+        import base64
+        Ed25519PublicKey.from_public_bytes(base64.b64decode(key)).verify(base64.b64decode(sent["X-reviewer-signature"]),
+                                                                         text)
 
     def test_only_the_latest_version_reviews(self):
-        token = Path(tempfile.mkdtemp()) / "review-token"
-        token.write_text("pfr_x\n")
-        with mock.patch.object(review, "TOKEN_FILE", token), \
-                mock.patch.object(review, "out_of_date", return_value="this copy isn't the latest"):
+        with mock.patch.object(review, "out_of_date", return_value="this copy isn't the latest"):
             with self.assertRaises(SystemExit) as stopped:
                 review.run({"arena": {"url": "https://arena"}}, {"ai": {"model": "m"}}, "claude", 1, print)
         self.assertIn("latest", str(stopped.exception))

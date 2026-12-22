@@ -81,9 +81,15 @@ def signed_text(fingerprint: str, job: str, result: dict) -> bytes:
                       separators=(",", ":")).encode()
 
 
+def request_text(method: str, path: str, moment: str, body: bytes) -> bytes:
+    """What a trusted reviewer's writer signs for each request to the Arena (Arena/backend/review_desk.py checks
+    the same text)."""
+    return f"{method}\n{path}\n{moment}\n{hashlib.sha256(body).hexdigest()}".encode()
+
+
 def pinned_reviewers(cfg: dict) -> dict[str, str]:
     """The trusted reviewers' public keys, by lower-case login, from reviewer.toml ([[desk.reviewers]]): only an
-    answer signed by one of these counts, so neither the Arena nor a stolen review token can make one."""
+    answer signed by one of these counts, so the Arena can't make one."""
     found = {}
     for entry in (cfg.get("desk") or {}).get("reviewers", []) or []:
         if isinstance(entry, dict) and isinstance(entry.get("login"), str) and isinstance(entry.get("public_key"), str):
@@ -167,7 +173,7 @@ def check_result(result: object, pages: dict) -> tuple[dict, dict]:
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    """A token must never follow a redirect to another address."""
+    """A request carrying a token or a signature must never follow a redirect to another address."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None

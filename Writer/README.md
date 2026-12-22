@@ -117,11 +117,15 @@ Goals (questions, directions and papers) come only from the repository on the Co
 
 ## Reviewing as a trusted reviewer
 
-A maintainer can make you a **trusted reviewer** on PhyslibArena. You can then do the reviewer servers' security checks and code reviews on your own Claude, which saves their reviewer keys:
+A maintainer can make you a **trusted reviewer** on PhyslibArena. You can then do the reviewer servers' security checks and code reviews on your own Claude, which saves their reviewer keys. Two steps, which `physlib-frontier review` walks you through:
+
+1. A maintainer makes you a trusted reviewer on PhyslibArena (its Maintainer page).
+2. Your public key goes into `Reviewer/reviewer.toml`: `physlib-frontier review --public-key` prints it, with a link that opens a filled-in issue asking for it, and a maintainer adds it.
+
+There is no token or password: your writer signs everything it sends with a key made on your computer, which never leaves it.
 
 ```sh
-physlib-frontier review --set-token   # once: paste the review token from your Profile page (it lasts 90 days)
-physlib-frontier review --public-key  # the line a maintainer adds to Reviewer/reviewer.toml, so your answers count
+physlib-frontier review --public-key  # your public key, and a link to ask for it to be listed
 physlib-frontier review               # review anyone's changes until Ctrl-C
 physlib-frontier review --self-review-only --max-per-hour 6 --max-per-day 40   # only your own, and at most so many
 physlib-frontier write-review         # make one change (as work, in a separate process) and review it yourself

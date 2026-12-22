@@ -68,8 +68,10 @@ poll_seconds = 5
 # --self-review-only). CI still runs here either way.
 allow_own_changes = true
 # The trusted reviewers' public keys. An answer counts only if it is signed by the key listed for the reviewer
-# who gave it, so neither PhyslibArena nor someone with only a stolen review token can make one. A trusted
-# reviewer runs `physlib-frontier review --public-key` and a maintainer adds the line it prints here.
+# who gave it, so PhyslibArena can't make one; the Arena also checks their requests against these keys. A
+# trusted reviewer runs `physlib-frontier review --public-key`, which prints the line and a link that opens an issue
+# asking for it; a maintainer adds the line here:
+#   { login = "alice", public_key = "<44 characters>" },
 reviewers = [
 ]
 

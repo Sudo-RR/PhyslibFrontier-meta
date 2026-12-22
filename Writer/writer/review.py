@@ -19,13 +19,17 @@ What this computer does with a change, and what it doesn't:
   edits, before it starts and every UP_TO_DATE_SECONDS, and stops if not (the launcher updates it). The
   servers also refuse an answer made with any other review version.
 
-Only a trusted reviewer can do this: a maintainer makes someone one on the Arena's Maintainer page, and they
-make a review token on their Profile page (`physlib-frontier review --set-token` stores it).
+Only a trusted reviewer can do this. Two steps, which `physlib-frontier review` walks you through:
+1. a maintainer makes you a trusted reviewer on the Arena's Maintainer page;
+2. your public key goes into Reviewer/reviewer.toml (`physlib-frontier review --public-key` gives a link that
+   opens an issue asking for it, and a maintainer adds it).
+Your writer then signs every request to the Arena, and every answer, with the private half, which never
+leaves this computer. There is no token or password to keep.
 """
 
 from __future__ import annotations
 
-import getpass
+import base64
 import importlib.util
 import json
 import os
@@ -34,6 +38,7 @@ import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -42,7 +47,6 @@ import local_review
 WRITER = Path(__file__).resolve().parent.parent
 META = WRITER.parent
 SECRETS = WRITER / "secrets"
-TOKEN_FILE = SECRETS / "review-token"
 SIGNING_KEY = SECRETS / "review-signing-key"   # Ed25519; its public half goes into Reviewer/reviewer.toml
 SIGNED = WRITER / ".data" / "review-signed.json"
 _spec = importlib.util.spec_from_file_location("reviewer_desk", META / "Reviewer" / "app" / "desk.py")
@@ -58,7 +62,11 @@ BACKENDS = ("claude", "api")   # Claude, as the reviewers use: a change is one p
 
 
 class Stop(Exception):
-    """Stop reviewing, saying why."""
+    """Stop reviewing, saying why (`reason`: what the Arena gave, such as "not_trusted" or "no_key")."""
+
+    def __init__(self, message: str, reason: str = ""):
+        super().__init__(message)
+        self.reason = reason
 
 
 def write_secret(path: Path, data: bytes) -> None:
@@ -82,15 +90,17 @@ def signing_key():
     return Ed25519PrivateKey.from_private_bytes(SIGNING_KEY.read_bytes())
 
 
-def public_key_line(login: str = "<your GitHub login>") -> str:
-    import base64
+def public_key() -> str:
     from cryptography.hazmat.primitives import serialization
     public = signing_key().public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
-    return f'  {{ login = "{login}", public_key = "{base64.b64encode(public).decode()}" }},'
+    return base64.b64encode(public).decode()
+
+
+def public_key_line(login: str = "<your GitHub login>") -> str:
+    return f'  {{ login = "{login}", public_key = "{public_key()}" }},'
 
 
 def sign(fingerprint: str, job: str, result: dict) -> str:
-    import base64
     return base64.b64encode(signing_key().sign(desk.signed_text(fingerprint, job, result))).decode()
 
 
@@ -119,25 +129,46 @@ class Signed:
             return True
 
 
-def show_public_key() -> int:
-    print("Your reviewer's public key. A maintainer adds this line to `reviewers` under [desk] in "
-          "Reviewer/reviewer.toml (with your GitHub login); the reviewer servers then accept answers you sign:\n")
-    print(public_key_line())
+REPOSITORY = os.environ.get("PHYSLIB_FRONTIER_REPO_URL",
+                            "https://github.com/physlib-community/PhyslibFrontier-meta.git").removesuffix(".git")
+
+
+def issue_url(login: str) -> str:
+    """A link that opens an issue on the repository asking a maintainer to add this computer's key."""
+    title = f"Trusted reviewer key for @{login}"
+    body = (f"Please add my reviewer's public key to `Reviewer/reviewer.toml`, under `reviewers` in `[desk]`, so the "
+            f"reviewer servers accept the reviews I sign:\n\n```toml\n{public_key_line(login)}\n```\n\n"
+            "(Printed by `physlib-frontier review --public-key`. It's only the public half: the private key never "
+            "leaves my computer.)")
+    return f"{REPOSITORY}/issues/new?" + urllib.parse.urlencode({"title": title, "body": body})
+
+
+def show_public_key(login: str | None) -> int:
+    login = login or "<your GitHub login>"
+    print("Your reviewer's public key, for Reviewer/reviewer.toml (under `reviewers` in [desk]):\n")
+    print(public_key_line(login))
+    print(f"\nTo ask a maintainer to add it, open this issue (it's filled in):\n{issue_url(login)}")
     return 0
 
 
-def set_token() -> int:
-    """Ask for the review token (made on the Arena's Profile page) and keep it, readable only by you."""
-    token = getpass.getpass("Your review token from PhyslibArena (it isn't shown as you paste it): ").strip()
-    if not token.startswith("pfr_"):
-        raise SystemExit("That isn't a review token: make one on your Profile page on PhyslibArena.")
-    write_secret(TOKEN_FILE, (token + "\n").encode())
-    print("Stored.")
-    signing_key()
-    print("Your signing key is in Writer/secrets too. Unless a maintainer already has it, give them this line for "
-          "Reviewer/reviewer.toml (physlib-frontier review --public-key shows it again):\n")
-    print(public_key_line())
-    return 0
+def listed_key(login: str) -> str | None:
+    """The public key Reviewer/reviewer.toml lists for this login, in this copy of the repository."""
+    import tomllib
+    with open(META / "Reviewer" / "reviewer.toml", "rb") as f:
+        return desk.pinned_reviewers(tomllib.load(f)).get(login.lower())
+
+
+def setup_steps(login: str, trusted: bool | None, listed: bool, mismatch: bool) -> str:
+    """Where this trusted reviewer is in setting up, as a checklist."""
+    tick = lambda done: "[x]" if done else "[ ]"  # noqa: E731
+    first = ("" if trusted is None else tick(trusted)) or "[?]"
+    second = ("A key is listed for you, but it isn't this computer's: open this issue to replace it"
+              if mismatch else "Your public key is in Reviewer/reviewer.toml: open this issue to ask for it")
+    return (f"To review for the reviewer servers, as @{login}:\n"
+            f"  {first} 1. A maintainer makes you a trusted reviewer on PhyslibArena (its Maintainer page): ask one.\n"
+            f"  {tick(listed and not mismatch)} 2. {second}, and a maintainer adds it:\n"
+            f"         {issue_url(login)}\n"
+            "Then run physlib-frontier review again (once it's merged, and you have the latest version).")
 
 
 def git(*args: str) -> subprocess.CompletedProcess:
@@ -158,27 +189,52 @@ def out_of_date(branch: str = "main") -> str | None:
 
 
 class DeskClient:
-    """The Arena's review desk, as this trusted reviewer (their review token)."""
+    """The Arena's review desk, as this trusted reviewer: every request signed with this computer's key."""
 
-    def __init__(self, arena_url: str, token: str):
-        self.url, self.token = arena_url.rstrip("/"), token
+    def __init__(self, arena_url: str, login: str):
+        self.url, self.login = arena_url.rstrip("/"), login
 
     def call(self, path: str, body: dict | None = None):
-        request = urllib.request.Request(self.url + "/api/desk/reviewer/" + path,
-                                         data=json.dumps(body or {}, ensure_ascii=False).encode(), headers={
-                                             "Authorization": f"Bearer {self.token}",
-                                             "Content-Type": "application/json", "User-Agent": "physlib-frontier"})
+        full = "/api/desk/reviewer/" + path
+        data = json.dumps(body or {}, ensure_ascii=False).encode()
+        moment = str(int(time.time()))
+        signature = base64.b64encode(signing_key().sign(desk.request_text("POST", full, moment, data))).decode()
+        request = urllib.request.Request(self.url + full, data=data, headers={
+            "X-Reviewer-Login": self.login, "X-Reviewer-Time": moment, "X-Reviewer-Signature": signature,
+            "Content-Type": "application/json", "User-Agent": "physlib-frontier"})
         try:
-            with desk.NO_REDIRECTS.open(request, timeout=60) as response:   # the token never follows a redirect
+            with desk.NO_REDIRECTS.open(request, timeout=60) as response:   # never follows a redirect elsewhere
                 return json.loads(response.read(4_000_000) or b"null")
         except urllib.error.HTTPError as error:
             try:
-                why = json.loads(error.read(10_000)).get("error", "")
+                answer = json.loads(error.read(10_000))
             except ValueError:
-                why = ""
+                answer = {}
             if error.code == 401:
-                raise Stop(why or "PhyslibArena doesn't accept this review token") from None
-            raise RuntimeError(f"PhyslibArena refused (HTTP {error.code}): {why}") from None
+                raise Stop(answer.get("error") or "PhyslibArena didn't accept this computer's signature",
+                           answer.get("reason", "")) from None
+            raise RuntimeError(f"PhyslibArena refused (HTTP {error.code}): {answer.get('error', '')}") from None
+
+
+def ready(cfg: dict, login: str | None) -> tuple[DeskClient, dict]:
+    """The Arena's desk and who this trusted reviewer is, once everything is set up; otherwise stop, showing the
+    steps still to do."""
+    if not login:
+        raise SystemExit("The writer isn't set up yet. Run `physlib-frontier setup` first.")
+    signing_key()
+    listed = listed_key(login)
+    mismatch = listed is not None and listed != public_key()
+    client = DeskClient(cfg["arena"]["url"], login)
+    try:
+        return client, client.call("me")
+    except Stop as why:
+        if why.reason == "stale":
+            raise SystemExit(f"Not reviewing: {why}") from None
+        if why.reason == "no_key" and listed and not mismatch:
+            raise SystemExit("Not reviewing yet: your key is in Reviewer/reviewer.toml, but PhyslibArena hasn't "
+                             "updated to that version. Try again in a few minutes.") from None
+        trusted = False if why.reason == "not_trusted" else True if why.reason in ("no_key", "bad_signature") else None
+        raise SystemExit(f"Not reviewing yet ({why}).\n\n" + setup_steps(login, trusted, bool(listed), mismatch)) from None
 
 
 def answer_for(job: dict, version: str, reviewer: local_review.LocalReview, backend: str, model: str) -> dict:
@@ -225,7 +281,7 @@ class Limits:
 
 
 def run(cfg: dict, reviewer_cfg: dict, backend: str, capacity: int, log, until=None, own_only: bool = False,
-        limits: Limits | None = None) -> int:
+        limits: Limits | None = None, login: str | None = None) -> int:
     """Review for the servers until Ctrl-C (or until `until()` says so): 0 when stopped, 1 on a problem.
     With own_only, only changes this person uploaded. With limits, at most so many an hour or a day: at a
     limit it goes offline, so the servers don't wait for it, and comes back once it is under it."""
@@ -233,17 +289,10 @@ def run(cfg: dict, reviewer_cfg: dict, backend: str, capacity: int, log, until=N
     if backend not in BACKENDS:
         raise SystemExit("Reviewing for the servers uses Claude, as the reviewers do: Claude Code (--agent claude) "
                          "or your Anthropic API key (--agent api).")
-    if not TOKEN_FILE.is_file():
-        raise SystemExit("No review token yet. Make one on your Profile page on PhyslibArena, then run "
-                         "physlib-frontier review --set-token.")
     problem = out_of_date(BRANCH)
     if problem:
         raise SystemExit(f"Not reviewing: {problem}. Only the latest version may review.")
-    client = DeskClient(cfg["arena"]["url"], TOKEN_FILE.read_text().strip())
-    try:
-        me = client.call("me")
-    except Stop as why:
-        raise SystemExit(f"Not reviewing: {why}.") from None
+    client, me = ready(cfg, login)
     version = desk.review_version(META / "Reviewer" / "reviewer.toml")
     model = reviewer_cfg["ai"]["model"]
     api_key = (SECRETS / "anthropic-api-key").read_text().strip() if backend == "api" else None
@@ -349,24 +398,22 @@ def run(cfg: dict, reviewer_cfg: dict, backend: str, capacity: int, log, until=N
     return code
 
 
-def write_and_review(argv: list[str], cfg: dict, reviewer_cfg: dict, backend: str, capacity: int, log) -> int:
+def write_and_review(argv: list[str], cfg: dict, reviewer_cfg: dict, backend: str, capacity: int, log,
+                     login: str | None = None) -> int:
     """`write-review`: write a change (`work`, in a separate process) and review it, and only it, for the
     servers in this one, so the two never share anything. Like `work`, one change by default, seen through
     review until it merges or is abandoned; with --loop, one after another until Ctrl-C."""
-    if not TOKEN_FILE.is_file():
-        raise SystemExit("write-review is for trusted reviewers: make a review token on your Profile page on "
-                         "PhyslibArena, run physlib-frontier review --set-token, then try again. To write "
-                         "without reviewing, use physlib-frontier work.")
     try:
-        DeskClient(cfg["arena"]["url"], TOKEN_FILE.read_text().strip()).call("me")
-    except Stop as why:
-        raise SystemExit(f"write-review is for trusted reviewers ({why}). Use physlib-frontier work to write "
-                         "without reviewing.") from None
+        ready(cfg, login)   # set up as a trusted reviewer, or stop with the steps still to do
+    except SystemExit as why:
+        raise SystemExit(f"write-review is for trusted reviewers; to write without reviewing, use physlib-frontier "
+                         f"work.\n\n{why}") from None
     command = [sys.executable, str(WRITER / "writer" / "main.py"), "work", *argv]
     log("Writing in a separate process: " + " ".join(["work", *argv]))
     writer = subprocess.Popen(command, env={**os.environ})
     try:
-        run(cfg, reviewer_cfg, backend, capacity, log, until=lambda: writer.poll() is not None, own_only=True)
+        run(cfg, reviewer_cfg, backend, capacity, log, until=lambda: writer.poll() is not None, own_only=True,
+            login=login)
     finally:
         if writer.poll() is None:
             writer.terminate()

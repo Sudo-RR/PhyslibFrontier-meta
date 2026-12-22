@@ -1,24 +1,26 @@
 """The review desk: where reviewer servers hand a review's AI checks to trusted reviewers who are online.
 
-A maintainer makes someone a trusted reviewer (the Maintainer page). They make a personal token on their
-Profile page, which their writer (`physlib-frontier review`) uses to check in while it runs, take jobs, and
-answer them. A reviewer server, with its own token (reviewer_keys.server_for), asks whether anyone is
-online, posts a job (a change's security check and code review, with everything they read), and reads the
-answer. The Arena only passes things along and keeps them for a day: the server checks every answer
-(Reviewer/app/desk.py) and falls back to reviewing the change itself whenever anything is missing or wrong.
+A trusted reviewer is someone a maintainer has marked trusted here (the Maintainer page) whose public key is
+in Reviewer/reviewer.toml ([desk] reviewers), which only a merged change can alter. Their writer
+(`physlib-frontier review`) signs every request it makes here with the private half of that key: to check in
+while it runs, take jobs, and answer them (each answer signed too, for the reviewer servers). There is no
+token or password to keep. A reviewer server, with its own token (reviewer_keys.server_for), asks whether
+anyone is online, posts a job (a change's security check and code review, with everything they read), and
+reads the answer. The Arena only passes things along and keeps them for a day: the server checks every
+answer's signature against reviewer.toml itself (Reviewer/app/desk.py) and falls back to reviewing the change
+itself whenever anything is missing or wrong.
 
-A check-in lasts ONLINE_SECONDS. A taken job is reserved for its reviewer for RESERVE_SECONDS. Tokens are
-kept only as hashes, and shown once. Removing someone's trust deletes their token, takes them offline and
-ends the jobs they hold.
+A check-in lasts ONLINE_SECONDS. A taken job is reserved for its reviewer for RESERVE_SECONDS. A signed
+request counts only within REQUEST_SECONDS of when it says it was made, and only once. Removing someone's
+trust here takes them offline at once and ends the jobs they hold.
 """
 
 from __future__ import annotations
 
+import base64
 import hashlib
-import hmac
 import json
 import re
-import secrets
 import sqlite3
 import time
 import uuid
@@ -28,7 +30,7 @@ from pathlib import Path
 ONLINE_SECONDS = 90
 RESERVE_SECONDS = 20 * 60
 KEEP_SECONDS = 24 * 3600
-TOKEN_SECONDS = 90 * 24 * 3600   # a review token lasts 90 days; its owner makes a new one on their Profile page
+REQUEST_SECONDS = 120          # how old (or how far ahead) a reviewer's signed request may be
 MAX_CAPACITY = 4
 MAX_OPEN_PER_SERVER = 20
 MAX_PAGES = 80
@@ -37,7 +39,6 @@ MAX_PAGES = 80
 DESK_REQUEST_LIMIT = 1_900_000
 MAX_PAYLOAD = DESK_REQUEST_LIMIT
 MAX_RESULT = 1_000_000
-TOKEN_PREFIX = "pfr_"
 VERSION = re.compile(r"[0-9a-f]{8,64}")
 LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
 
@@ -47,12 +48,7 @@ CREATE TABLE IF NOT EXISTS trusted_reviewers (
     added_by TEXT NOT NULL,
     added_at REAL NOT NULL
 );
-CREATE TABLE IF NOT EXISTS desk_tokens (
-    token_hash TEXT PRIMARY KEY,
-    login TEXT NOT NULL COLLATE NOCASE,
-    created_at REAL NOT NULL,
-    last_used REAL
-);
+DROP TABLE IF EXISTS desk_tokens;
 CREATE TABLE IF NOT EXISTS desk_online (
     login TEXT PRIMARY KEY COLLATE NOCASE,
     capacity INTEGER NOT NULL,
@@ -83,17 +79,30 @@ CREATE INDEX IF NOT EXISTS desk_jobs_state ON desk_jobs (state, created_at);
 """
 
 
-def digest(token: str) -> str:
-    return hashlib.sha256(token.encode()).hexdigest()
+def request_text(method: str, path: str, moment: str, body: bytes) -> bytes:
+    """What a trusted reviewer's writer signs for each request here (Writer/writer/review.py signs the same)."""
+    return f"{method}\n{path}\n{moment}\n{hashlib.sha256(body).hexdigest()}".encode()
+
+
+def verify(public_key: str, signature: str, text: bytes) -> bool:
+    from cryptography.exceptions import InvalidSignature
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    try:
+        Ed25519PublicKey.from_public_bytes(base64.b64decode(public_key, validate=True)).verify(
+            base64.b64decode(signature, validate=True), text)
+        return True
+    except (InvalidSignature, ValueError, TypeError):
+        return False
 
 
 class ReviewDesk:
-    def __init__(self, database: Path, clock=time.time, pinned=lambda: None):
+    def __init__(self, database: Path, clock=time.time, pinned=lambda: {}):
         self.database = database
         self.clock = clock
-        # The logins with a public key in reviewer.toml ([[desk.reviewers]]), lower-case, or None if unknown: the
-        # reviewer servers accept answers only signed by those keys, so only those may go online.
+        # The public keys in reviewer.toml ([desk] reviewers), by lower-case login: a reviewer's requests here, and
+        # their answers for the servers, count only signed by theirs.
         self.pinned = pinned
+        self._seen: dict[str, float] = {}   # signatures of requests already counted, so none counts twice
         with closing(self._connect()) as conn, conn:
             conn.executescript(SCHEMA)
 
@@ -110,11 +119,9 @@ class ReviewDesk:
         now = self.clock()
         with closing(self._connect()) as conn:
             online = {row["login"].lower(): row for row in conn.execute("SELECT * FROM desk_online")}
-            tokens = {row[0].lower() for row in conn.execute("SELECT login FROM desk_tokens")}
             pinned = self.pinned()
             return {row["login"]: {"added_by": row["added_by"], "added_at": row["added_at"],
-                                   "has_token": row["login"].lower() in tokens,
-                                   "has_key": pinned is None or row["login"].lower() in pinned,
+                                   "has_key": row["login"].lower() in pinned,
                                    "online": row["login"].lower() in online
                                    and now - online[row["login"].lower()]["seen_at"] <= ONLINE_SECONDS}
                     for row in conn.execute("SELECT * FROM trusted_reviewers")}
@@ -133,54 +140,42 @@ class ReviewDesk:
                 conn.execute("INSERT OR IGNORE INTO trusted_reviewers VALUES (?, ?, ?)", (login, by, self.clock()))
                 return
             conn.execute("DELETE FROM trusted_reviewers WHERE login = ?", (login,))
-            conn.execute("DELETE FROM desk_tokens WHERE login = ?", (login,))
             conn.execute("DELETE FROM desk_online WHERE login = ?", (login,))
             conn.execute("UPDATE desk_jobs SET state = 'lapsed' WHERE state = 'reserved' AND reviewer = ? COLLATE NOCASE",
                          (login,))
 
-    # ------------------------------------------------------------ a trusted reviewer's own token
-
-    def new_token(self, login: str) -> str:
-        """A new personal token for a trusted reviewer, replacing any they had. Shown once; kept as a hash."""
-        if not self.is_trusted(login):
-            raise PermissionError("Only trusted reviewers have a review token.")
-        token = TOKEN_PREFIX + secrets.token_urlsafe(32)
-        with closing(self._connect()) as conn, conn:
-            conn.execute("DELETE FROM desk_tokens WHERE login = ?", (login,))
-            conn.execute("INSERT INTO desk_tokens VALUES (?, ?, ?, NULL)", (digest(token), login, self.clock()))
-        return token
-
-    def delete_token(self, login: str) -> None:
-        with closing(self._connect()) as conn, conn:
-            conn.execute("DELETE FROM desk_tokens WHERE login = ?", (login,))
-            conn.execute("DELETE FROM desk_online WHERE login = ?", (login,))
+    # ------------------------------------------------------------ a trusted reviewer's signed requests
 
     def mine(self, login: str) -> dict:
         with closing(self._connect()) as conn:
-            token = conn.execute("SELECT created_at, last_used FROM desk_tokens WHERE login = ?", (login,)).fetchone()
             done = conn.execute("SELECT COUNT(*) FROM desk_jobs WHERE reviewer = ? COLLATE NOCASE AND state = 'done'",
                                 (login,)).fetchone()[0]
-        pinned = self.pinned()
-        return {"trusted": self.is_trusted(login), "has_token": token is not None,
-                "has_key": pinned is None or login.lower() in pinned,
-                "token_expires_at": token["created_at"] + TOKEN_SECONDS if token else None,
-                "token_created_at": token["created_at"] if token else None,
-                "token_last_used": token["last_used"] if token else None, "jobs_done_today": done}
+        return {"trusted": self.is_trusted(login), "has_key": login.lower() in self.pinned(), "jobs_done_today": done}
 
-    def reviewer_for(self, authorization: str | None) -> str | None:
-        """The trusted reviewer whose token a request carries, or None."""
-        token = (authorization or "").removeprefix("Bearer ").strip()
-        if not token.startswith(TOKEN_PREFIX):
-            return None
-        hashed = digest(token)
-        with closing(self._connect()) as conn, conn:
-            row = conn.execute("SELECT t.token_hash, t.login, t.created_at FROM desk_tokens t JOIN trusted_reviewers r "
-                               "ON r.login = t.login WHERE t.token_hash = ?", (hashed,)).fetchone()
-            if row is None or not hmac.compare_digest(row["token_hash"], hashed) \
-                    or self.clock() - row["created_at"] > TOKEN_SECONDS:
-                return None
-            conn.execute("UPDATE desk_tokens SET last_used = ? WHERE token_hash = ?", (self.clock(), hashed))
-            return row["login"]
+    def reviewer_for(self, login: object, moment: object, signature: object, method: str, path: str,
+                     body: bytes) -> tuple[str | None, str]:
+        """(the trusted reviewer a signed request comes from, or None; why not: "not_trusted", "no_key",
+        "stale", "bad_signature", "replayed")."""
+        if not isinstance(login, str) or not LOGIN.fullmatch(login) or not isinstance(signature, str) \
+                or not isinstance(moment, str) or not moment.isdigit():
+            return None, "bad_signature"
+        if not self.is_trusted(login):
+            return None, "not_trusted"
+        key = self.pinned().get(login.lower())
+        if key is None:
+            return None, "no_key"
+        now = self.clock()
+        if abs(now - int(moment)) > REQUEST_SECONDS:
+            return None, "stale"
+        if not verify(key, signature, request_text(method, path, moment, body)):
+            return None, "bad_signature"
+        self._seen = {s: at for s, at in self._seen.items() if now - at <= 2 * REQUEST_SECONDS}
+        if signature in self._seen:
+            return None, "replayed"
+        self._seen[signature] = now
+        with closing(self._connect()) as conn:
+            row = conn.execute("SELECT login FROM trusted_reviewers WHERE login = ?", (login,)).fetchone()
+        return (row["login"] if row else login), ""
 
     # ------------------------------------------------------------ a trusted reviewer, online
 
@@ -192,8 +187,7 @@ class ReviewDesk:
             raise ValueError("No review version.")
         if not isinstance(own_only, bool) or not isinstance(paused, bool):
             raise ValueError("own_only and paused are true or false.")
-        pinned = self.pinned()
-        if pinned is not None and login.lower() not in pinned:
+        if login.lower() not in self.pinned():
             raise ValueError("Your public key isn't in Reviewer/reviewer.toml yet, so the reviewer servers can't "
                              "check your answers. Run physlib-frontier review --public-key and give a maintainer the "
                              "line it prints.")
@@ -322,10 +316,9 @@ class ReviewDesk:
                          "('open', 'reserved')", (job_id, server))
 
     def forget(self, login: str) -> dict:
-        """Deleting someone's account: their trust, token and check-in go."""
+        """Deleting someone's account: their trust and check-in go."""
         with closing(self._connect()) as conn, conn:
             removed = conn.execute("DELETE FROM trusted_reviewers WHERE login = ?", (login,)).rowcount
-            conn.execute("DELETE FROM desk_tokens WHERE login = ?", (login,))
             conn.execute("DELETE FROM desk_online WHERE login = ?", (login,))
             conn.execute("UPDATE desk_jobs SET state = 'lapsed' WHERE state = 'reserved' AND reviewer = ? COLLATE NOCASE",
                          (login,))

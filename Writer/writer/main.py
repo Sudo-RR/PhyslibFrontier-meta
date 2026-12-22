@@ -12,7 +12,7 @@
                                            and code reviews on your computer (reading changes as text; the
                                            build and CI stay on the servers) until Ctrl-C; --self-review-only
                                            for only your own changes, --max-per-hour N, --max-per-day N
-    ./Writer/write review --set-token      store your review token, made on your Profile page on PhyslibArena
+    ./Writer/write review --public-key     your reviewer's public key, and a link to ask for it to be listed
     ./Writer/write write-review [work options]  for a trusted reviewer: make one change (as work, in a
                                            separate process) and review it yourself, until it merges or is
                                            abandoned; with --loop, one after another
@@ -828,7 +828,6 @@ def main() -> int:
     parser.add_argument("--note", default="")
     parser.add_argument("--no-upload", action="store_true")
     parser.add_argument("--yes", action="store_true")
-    parser.add_argument("--set-token", action="store_true", help="with review: store your review token")
     parser.add_argument("--public-key", action="store_true",
                         help="with review: show your reviewer's public key, for Reviewer/reviewer.toml")
     parser.add_argument("--capacity", type=int, default=1,
@@ -886,10 +885,9 @@ def main() -> int:
         return doctor(cfg, args.agent)
     if args.task in ("review", "write-review"):
         import review   # here: it loads the reviewer's desk.py, which only these commands need
-        if args.set_token:
-            return review.set_token()
+        login = read_settings().get("GERRIT_USER")   # your Gerrit username is your GitHub login
         if args.public_key:
-            return review.show_public_key()
+            return review.show_public_key(login)
         if not 1 <= args.capacity <= 4:
             raise SystemExit("--capacity is from 1 to 4.")
         if any(n is not None and n < 1 for n in (args.max_per_hour, args.max_per_day)):
@@ -897,12 +895,12 @@ def main() -> int:
         backend = choose_agent(args.agent, cfg)
         if args.task == "review":
             return review.run(cfg, reviewer_cfg, backend, args.capacity, log, own_only=args.self_review_only,
-                              limits=review.Limits(args.max_per_hour, args.max_per_day))
+                              limits=review.Limits(args.max_per_hour, args.max_per_day), login=login)
         passed = strip_option(sys.argv[2:], "--capacity")   # the rest go to `work`
         for option in ("--max-per-hour", "--max-per-day"):
             passed = strip_option(passed, option)
         passed = [a for a in passed if a != "--self-review-only"]   # write-review reviews only its own anyway
-        return review.write_and_review(passed, cfg, reviewer_cfg, backend, args.capacity, log)
+        return review.write_and_review(passed, cfg, reviewer_cfg, backend, args.capacity, log, login=login)
     if args.task == "work":
         return work(args, cfg, reviewer_cfg, tasks, project_url)
     if args.loop or args.work_task or args.change:

@@ -656,39 +656,29 @@ async function showTrustedReviewer() {
   }
   section.hidden = !mine.trusted;
   if (!mine.trusted) return;
-  $("#desk-token-state").textContent = mine.has_token
-    ? `You have a review token, made ${date(mine.token_created_at)}`
-      + (mine.token_last_used ? `, last used ${date(mine.token_last_used)}.` : ", not used yet.")
-    : "You don't have a review token yet.";
-  if (!mine.has_key) {
-    $("#desk-token-state").textContent += " Your reviewer's public key isn't in Reviewer/reviewer.toml yet, so you can't "
-      + "go online: run physlib-frontier review --public-key and give a maintainer the line it prints.";
-  }
-  $("#desk-token-delete").hidden = !mine.has_token;
-  $("#desk-token-new").textContent = mine.has_token ? "Make a new token (replacing it)" : "Make a review token";
+  $("#desk-key-state").textContent = mine.has_key
+    ? "Your public key is in Reviewer/reviewer.toml: you're ready. Run physlib-frontier review."
+    : "Your public key isn't in Reviewer/reviewer.toml yet, so you can't review. Ask for it to be added:";
+  $("#desk-key-form").hidden = mine.has_key;
 }
 
-$("#desk-token-new").addEventListener("click", async () => {
-  const shown = $("#desk-token-shown");
-  try {
-    const { token } = await api("/api/desk/token", {});
-    shown.replaceChildren(document.createTextNode("Your review token, shown only now: "), element("code", token),
-                          document.createTextNode(". Run physlib-frontier review --set-token and paste it there."));
-    shown.hidden = false;
-    await showTrustedReviewer();
-  } catch (error) {
-    notice(error.message);
+// The trusted reviewer asks for their public key to be listed: a filled-in issue on the repository.
+const REVIEWER_KEY = /^[A-Za-z0-9+/]{43}=$/;
+$("#desk-key-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const key = event.currentTarget.elements.public_key.value.trim();
+  if (!REVIEWER_KEY.test(key)) {
+    notice("That isn't a public key: copy the one physlib-frontier review --public-key prints (44 characters).");
+    return;
   }
-});
-
-$("#desk-token-delete").addEventListener("click", async () => {
-  try {
-    await api("/api/desk/token/delete", {});
-    $("#desk-token-shown").hidden = true;
-    await showTrustedReviewer();
-  } catch (error) {
-    notice(error.message);
-  }
+  const login = state.user?.login || "";
+  const line = `  { login = "${login}", public_key = "${key}" },`;
+  const body = "Please add my reviewer's public key to `Reviewer/reviewer.toml`, under `reviewers` in `[desk]`, so the "
+    + "reviewer servers accept the reviews I sign:\n\n```toml\n" + line + "\n```\n\n(It's only the public half: the "
+    + "private key never leaves my computer.)";
+  const url = "https://github.com/physlib-community/PhyslibFrontier-meta/issues/new?"
+    + new URLSearchParams({ title: `Trusted reviewer key for @${login}`, body });
+  window.open(url, "_blank", "noopener");
 });
 
 // ------------------------------------------------------------ deleting the account (Profile)
@@ -1010,7 +1000,7 @@ async function showPeople() {
     const proposals = p.proposals ? `${p.proposals} (${p.approved} approved)` : "0";
     const last = p.last_sign_in ? date(p.last_sign_in) : (p.signed_in ? "over a week ago" : "—");
     if (p.online) roles.append(element("span", "online", "role-chip role-online"));
-    if (p.trusted && p.has_key === false) roles.append(element("span", "no key in reviewer.toml", "role-chip role-missing"));
+    if (p.trusted && p.has_key === false) roles.append(element("span", "key not listed yet", "role-chip role-missing"));
     const trust = element("button", p.trusted ? "Remove" : "Make trusted", "button button--secondary button--small");
     trust.type = "button";
     trust.addEventListener("click", async () => {

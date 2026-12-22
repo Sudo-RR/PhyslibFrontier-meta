@@ -108,15 +108,15 @@ def people_list(sign_ins: dict, proposals: dict, voting: dict, keys: dict, chang
     return sorted(found.values(), key=lambda e: ("Maintainer" not in e["roles"], e["login"].lower()))
 
 
-def pinned_reviewers(reviewer_dir: Path | None) -> set[str] | None:
-    """The logins with a public key in reviewer.toml's [[desk.reviewers]], lower-case; None without the file."""
+def pinned_reviewers(reviewer_dir: Path | None) -> dict[str, str]:
+    """The trusted reviewers' public keys in reviewer.toml ([desk] reviewers), by lower-case login."""
     if reviewer_dir is None or not (reviewer_dir / "reviewer.toml").is_file():
-        return None
+        return {}
     try:
         cfg = tomllib.loads((reviewer_dir / "reviewer.toml").read_text())
     except (OSError, tomllib.TOMLDecodeError):
-        return set()
-    return {entry["login"].lower() for entry in (cfg.get("desk") or {}).get("reviewers", []) or []
+        return {}
+    return {entry["login"].lower(): entry["public_key"] for entry in (cfg.get("desk") or {}).get("reviewers", []) or []
             if isinstance(entry, dict) and isinstance(entry.get("login"), str) and isinstance(entry.get("public_key"), str)}
 
 
@@ -225,14 +225,18 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
                 return GithubUser("0", dev_login)
             return auth.user(self.headers.get("Cookie")) if auth else None
 
-        def read_json(self, limit: int = REQUEST_LIMIT) -> dict:
+        def read_body(self, limit: int = REQUEST_LIMIT) -> bytes:
             if self.headers.get_content_type() != "application/json":
                 raise ValueError("Use a JSON request.")
             length = int(self.headers.get("Content-Length") or 0)
             if not 0 < length <= limit:
                 raise ValueError("Invalid request size.")
+            return self.rfile.read(length)
+
+        def read_json(self, limit: int = REQUEST_LIMIT, body: bytes | None = None) -> dict:
+            raw = self.read_body(limit) if body is None else body
             try:
-                data = json.loads(self.rfile.read(length))
+                data = json.loads(raw)
             except (ValueError, RecursionError):
                 raise ValueError("Invalid request.") from None
             if not isinstance(data, dict):
@@ -402,16 +406,26 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
                     return self.json(HTTPStatus.BAD_REQUEST, {"error": str(error)})
                 return self.json(HTTPStatus.NOT_FOUND, {"error": "Page not found."})
             if path.startswith("/api/desk/reviewer/"):
-                # A trusted reviewer's writer (`physlib-frontier review`): checked by their personal token,
-                # never a browser's cookie, so it needs no Origin check.
-                reviewer = review_desk.reviewer_for(self.headers.get("Authorization"))
-                if reviewer is None:
-                    return self.json(HTTPStatus.UNAUTHORIZED, {"error": "Not a trusted reviewer's token. A maintainer "
-                                     "makes someone a trusted reviewer; they then make a token on their Profile page."})
+                # A trusted reviewer's writer (`physlib-frontier review`): every request signed with the key listed
+                # for them in reviewer.toml, never a browser's cookie, so it needs no Origin check.
                 try:
-                    payload = self.read_json(DESK_REQUEST_LIMIT if path == "/api/desk/reviewer/answer" else REQUEST_LIMIT)
+                    body = self.read_body(DESK_REQUEST_LIMIT if path == "/api/desk/reviewer/answer" else REQUEST_LIMIT)
+                except ValueError as error:
+                    return self.json(HTTPStatus.BAD_REQUEST, {"error": str(error)})
+                reviewer, why = review_desk.reviewer_for(
+                    self.headers.get("X-Reviewer-Login"), self.headers.get("X-Reviewer-Time"),
+                    self.headers.get("X-Reviewer-Signature"), "POST", path, body)
+                if reviewer is None:
+                    return self.json(HTTPStatus.UNAUTHORIZED, {"reason": why, "error": {
+                        "not_trusted": "A maintainer hasn't made you a trusted reviewer on PhyslibArena.",
+                        "no_key": "Your public key isn't in Reviewer/reviewer.toml (as PhyslibArena has it) yet.",
+                        "stale": "This computer's clock is more than two minutes out.",
+                        "replayed": "That request was sent before.",
+                    }.get(why, "This request isn't signed with the key listed for you in Reviewer/reviewer.toml.")})
+                try:
+                    payload = self.read_json(body=body)
                     if path == "/api/desk/reviewer/me":
-                        return self.json(HTTPStatus.OK, {"login": reviewer, "trusted": True})
+                        return self.json(HTTPStatus.OK, {"login": reviewer, "trusted": True, "has_key": True})
                     if path == "/api/desk/reviewer/online":
                         review_desk.check_in(reviewer, payload.get("capacity"), payload.get("version"),
                                              payload.get("own_only", False), payload.get("paused", False))
@@ -486,15 +500,7 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
                         return self.json(HTTPStatus.FORBIDDEN, {"error": "Only maintainers decide who is a trusted reviewer."})
                     review_desk.set_trusted(payload.get("login"), user.login, payload.get("trusted"))
                     return self.json(HTTPStatus.OK, {"trusted": review_desk.is_trusted(payload.get("login"))})
-                if path == "/api/desk/token":
-                    try:
-                        token = review_desk.new_token(user.login)
-                    except PermissionError as error:
-                        return self.json(HTTPStatus.FORBIDDEN, {"error": str(error)})
-                    return self.json(HTTPStatus.OK, {"token": token})
-                if path == "/api/desk/token/delete":
-                    review_desk.delete_token(user.login)
-                    return self.json(HTTPStatus.OK, {"deleted": True})
+
                 if path == "/api/reviewer-keys/update":
                     reviewer_keys.update(user.login, payload)
                     return self.json(HTTPStatus.OK, {"keys": reviewer_keys.mine(user.login)})
