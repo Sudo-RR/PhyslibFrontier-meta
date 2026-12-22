@@ -40,7 +40,10 @@ Whenever the library changes, CI also compiles every question's `Evidence/Challe
 3. A code review scores the change out of 5 against each page of the review handbooks below, \
 separately: the Code handbook (Physlib's contribution handbook with PhyslibFrontier's own pages) \
 for every change, and for a question, direction or paper, that task's own handbook. Every page must \
-score 5.
+score 5. For a new change on a question, direction or paper, your own review (the `review` tool) also \
+scores the Writer handbook's Size.md: whether the change is one step of the right size, big enough to be worth a review \
+and small enough to finish and pass. The reviewers don't score that page, but you upload only when it \
+scores 5 too.
 
 ## How to work
 

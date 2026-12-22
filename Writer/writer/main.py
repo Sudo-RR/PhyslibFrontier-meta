@@ -1084,7 +1084,10 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
     if question or direction:
         path = f"Questions/{question[0]}/Scratchpad.md" if question else f"Directions/{direction[0]}/Scratchpad.md"
         scratchpad = (path, workspace.committed_file(main_rev, path))
-    task_handbooks = handbook.for_task(reviewer_cfg["code_review"], DATA, works_on, log)
+    # The reviewers' handbooks, and for a new change on a goal the writers' own page on its size (Self-Review/),
+    # which only this self-review scores. Not when revising: then the change does what its review asks.
+    task_handbooks = {**handbook.for_task(reviewer_cfg["code_review"], DATA, works_on, log),
+                      **({} if revision else handbook.self_review(works_on))}
     # A task without its own goal, such as clean-up, may also clean up one question's evidence. The
     # reviewers then review it with that question and the Evidence handbook, so the agent gets both.
     question_handbooks = handbook.for_task(reviewer_cfg["code_review"], DATA, "question", log) \
