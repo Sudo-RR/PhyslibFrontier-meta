@@ -149,6 +149,16 @@ class Desk(unittest.TestCase):
         self.clock.now += rd.TOKEN_SECONDS + 1
         self.assertIsNone(desk.reviewer_for(f"Bearer {token}"))
 
+    def test_a_paused_reviewer_takes_nothing_new_but_keeps_what_it_holds(self):
+        self.trusted(capacity=2)
+        job = self.job()
+        self.desk.take("alice", VERSION)
+        self.desk.check_in("alice", 2, VERSION, paused=True)
+        self.assertFalse(self.desk.available(VERSION))
+        self.job(change=20)
+        self.assertIsNone(self.desk.take("alice", VERSION))
+        self.assertEqual(self.desk.status("reviewer-1", job)["state"], "reserved")   # still theirs to finish
+
     def test_a_server_can_have_only_so_many_jobs_waiting(self):
         for change in range(rd.MAX_OPEN_PER_SERVER):
             self.job(change=change)

@@ -1015,7 +1015,7 @@ def desk_answer(decision):
         result = {"version": payload["version"], "backend": "claude", "model": "m",
                   "security": {"decision": decision, "reason": "fine" if decision == "pass" else "IO"},
                   "pages": {"Code": {"Basic.md": {"applies": True, "score": 5, "points": []}}}}
-        signed = base64.b64encode(world.alice_key.sign(desk.signed_text(world.posted["fingerprint"], result))).decode()
+        signed = base64.b64encode(world.alice_key.sign(desk.signed_text(world.posted["fingerprint"], "job-1", result))).decode()
         return {"state": "done", "reviewer": "alice", "finished_at": START, "fingerprint": world.posted["fingerprint"],
                 "result": result, "signature": signed}
     return answer

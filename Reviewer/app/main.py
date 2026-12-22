@@ -307,6 +307,7 @@ class Reviewer:
         while True:
             try:
                 self.abandon_stale()
+                self._prune()
                 self.keep_claims()
                 self.submit_approved()
                 reviewed = False
@@ -691,7 +692,7 @@ class Reviewer:
                 if self.ai is None:
                     # Not offered to a trusted reviewer again for a while: reviewed here, on a key.
                     self.state.data.setdefault("hand_off_failed", {})[rev] = time.time()
-                elif self._current_revision(change) != rev:
+                elif self._current_revision(change) not in (rev, None):   # None: Gerrit didn't answer; carry on
                     log(f"Change {number} got a new patch set while a trusted reviewer reviewed it; that one is "
                         "reviewed next.")
                     self.ai = None
@@ -1054,6 +1055,16 @@ class Reviewer:
             return self.reviewed_by(change) in (None, desk.PROVIDER)
         except GerritError:
             return False
+
+    def _prune(self) -> None:
+        """Forget hand-offs that failed long enough ago, and provider failures on patch sets long since replaced."""
+        now = time.time()
+        failed = self.state.data.get("hand_off_failed", {})
+        for rev in [rev for rev, at in failed.items() if now - at > HAND_OFF_PAUSE]:
+            del failed[rev]
+        errors = self.state.data.get("provider_errors", {})
+        for rev in [rev for rev, entry in errors.items() if now - entry.get("next", now) > 86400]:
+            del errors[rev]
 
     def _current_revision(self, change: dict) -> str | None:
         try:

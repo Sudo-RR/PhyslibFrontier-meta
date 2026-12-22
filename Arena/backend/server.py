@@ -414,7 +414,7 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
                         return self.json(HTTPStatus.OK, {"login": reviewer, "trusted": True})
                     if path == "/api/desk/reviewer/online":
                         review_desk.check_in(reviewer, payload.get("capacity"), payload.get("version"),
-                                             payload.get("own_only", False))
+                                             payload.get("own_only", False), payload.get("paused", False))
                         return self.json(HTTPStatus.OK, {"online": True})
                     if path == "/api/desk/reviewer/offline":
                         review_desk.check_out(reviewer)

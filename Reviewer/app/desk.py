@@ -74,9 +74,10 @@ def pages_problem(pages: object) -> str | None:
 
 # ------------------------------------------------------------ signatures
 
-def signed_text(fingerprint: str, result: dict) -> bytes:
-    """What a trusted reviewer signs: the job's fingerprint (which covers everything reviewed) and the result."""
-    return json.dumps({"fingerprint": fingerprint, "result": result}, sort_keys=True, ensure_ascii=False,
+def signed_text(fingerprint: str, job: str, result: dict) -> bytes:
+    """What a trusted reviewer signs: the job's fingerprint (which covers everything reviewed), the job it
+    answers (so a signed answer can't be passed off as another job's), and the result."""
+    return json.dumps({"fingerprint": fingerprint, "job": job, "result": result}, sort_keys=True, ensure_ascii=False,
                       separators=(",", ":")).encode()
 
 
@@ -90,14 +91,14 @@ def pinned_reviewers(cfg: dict) -> dict[str, str]:
     return found
 
 
-def signature_valid(public_key: str, signature: object, fingerprint: str, result: dict) -> bool:
+def signature_valid(public_key: str, signature: object, fingerprint: str, job: str, result: dict) -> bool:
     """Whether `signature` (base64) is the Ed25519 signature of signed_text by `public_key` (base64, raw)."""
     import base64
     from cryptography.exceptions import InvalidSignature
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
     try:
         key = Ed25519PublicKey.from_public_bytes(base64.b64decode(public_key, validate=True))
-        key.verify(base64.b64decode(str(signature), validate=True), signed_text(fingerprint, result))
+        key.verify(base64.b64decode(str(signature), validate=True), signed_text(fingerprint, job, result))
         return True
     except (InvalidSignature, ValueError, TypeError):
         return False
@@ -297,7 +298,7 @@ class Desk:
             key = pinned_reviewers(self.cfg).get(str(reviewer or "").lower())
             if key is None:
                 raise ValueError(f"@{reviewer} has no public key in reviewer.toml ([[desk.reviewers]])")
-            if not isinstance(result, dict) or not signature_valid(key, status.get("signature"), mine, result):
+            if not isinstance(result, dict) or not signature_valid(key, status.get("signature"), mine, job, result):
                 raise ValueError(f"it isn't signed by @{reviewer}'s key")
             if not isinstance(result, dict) or result.get("error"):
                 raise ValueError(f"the reviewer couldn't review it ({(result or {}).get('error', 'no result')})")

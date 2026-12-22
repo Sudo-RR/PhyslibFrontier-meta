@@ -58,7 +58,8 @@ CREATE TABLE IF NOT EXISTS desk_online (
     capacity INTEGER NOT NULL,
     version TEXT NOT NULL,
     seen_at REAL NOT NULL,
-    own_only INTEGER NOT NULL DEFAULT 0   -- only reviews of changes they uploaded themselves
+    own_only INTEGER NOT NULL DEFAULT 0,  -- only reviews of changes they uploaded themselves
+    paused INTEGER NOT NULL DEFAULT 0     -- at a limit of theirs: finishing what they hold, taking nothing new
 );
 CREATE TABLE IF NOT EXISTS desk_jobs (
     id TEXT PRIMARY KEY,
@@ -183,23 +184,24 @@ class ReviewDesk:
 
     # ------------------------------------------------------------ a trusted reviewer, online
 
-    def check_in(self, login: str, capacity: object, version: object, own_only: object = False) -> None:
+    def check_in(self, login: str, capacity: object, version: object, own_only: object = False,
+                 paused: object = False) -> None:
         if type(capacity) is not int or not 1 <= capacity <= MAX_CAPACITY:
             raise ValueError(f"Take from 1 to {MAX_CAPACITY} changes at a time.")
         if not isinstance(version, str) or not VERSION.fullmatch(version):
             raise ValueError("No review version.")
-        if not isinstance(own_only, bool):
-            raise ValueError("own_only is true or false.")
+        if not isinstance(own_only, bool) or not isinstance(paused, bool):
+            raise ValueError("own_only and paused are true or false.")
         pinned = self.pinned()
         if pinned is not None and login.lower() not in pinned:
             raise ValueError("Your public key isn't in Reviewer/reviewer.toml yet, so the reviewer servers can't "
                              "check your answers. Run physlib-frontier review --public-key and give a maintainer the "
                              "line it prints.")
         with closing(self._connect()) as conn, conn:
-            conn.execute("INSERT INTO desk_online (login, capacity, version, seen_at, own_only) VALUES (?, ?, ?, ?, ?) "
-                         "ON CONFLICT(login) DO UPDATE SET capacity = excluded.capacity, version = excluded.version, "
-                         "seen_at = excluded.seen_at, own_only = excluded.own_only",
-                         (login, capacity, version, self.clock(), int(own_only)))
+            conn.execute("INSERT INTO desk_online (login, capacity, version, seen_at, own_only, paused) VALUES "
+                         "(?, ?, ?, ?, ?, ?) ON CONFLICT(login) DO UPDATE SET capacity = excluded.capacity, "
+                         "version = excluded.version, seen_at = excluded.seen_at, own_only = excluded.own_only, "
+                         "paused = excluded.paused", (login, capacity, version, self.clock(), int(own_only), int(paused)))
 
     def check_out(self, login: str) -> None:
         with closing(self._connect()) as conn, conn:
@@ -219,11 +221,11 @@ class ReviewDesk:
         """Trusted reviewers online with this version and room for another job (only `login`, if given), who
         would take a change `uploader` uploaded (one reviewing only their own changes takes only theirs)."""
         now = self.clock()
-        rows = conn.execute("SELECT o.login, o.capacity, o.own_only, (SELECT COUNT(*) FROM desk_jobs j WHERE "
+        rows = conn.execute("SELECT o.login, o.capacity, o.own_only, o.paused, (SELECT COUNT(*) FROM desk_jobs j WHERE "
                             "j.state = 'reserved' AND j.reviewer = o.login COLLATE NOCASE) AS held FROM desk_online o "
                             "JOIN trusted_reviewers r ON r.login = o.login WHERE o.version = ? AND o.seen_at >= ?",
                             (version, now - ONLINE_SECONDS)).fetchall()
-        return [row["login"] for row in rows if row["held"] < row["capacity"]
+        return [row["login"] for row in rows if not row["paused"] and row["held"] < row["capacity"]
                 and (login is None or row["login"].lower() == login.lower())
                 and (uploader is None or not row["own_only"] or row["login"].lower() == uploader.lower())]
 

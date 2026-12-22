@@ -41,8 +41,8 @@ def public(key):
                                                           serialization.PublicFormat.Raw)).decode()
 
 
-def signature(key, result, fingerprint=None):
-    return base64.b64encode(key.sign(desk.signed_text(fingerprint or desk.fingerprint(PAYLOAD), result))).decode()
+def signature(key, result, fingerprint=None, job="job-1"):
+    return base64.b64encode(key.sign(desk.signed_text(fingerprint or desk.fingerprint(PAYLOAD), job, result))).decode()
 
 
 PINNED = {"reviewers": [{"login": "alice", "public_key": public(ALICE)}]}
@@ -160,7 +160,9 @@ class HandOff(unittest.TestCase):
         tampered_after_signing = self.done(signature=signature(ALICE, {**GOOD, "security": {"decision": "block",
                                                                                             "reason": ""}}))
         not_listed = self.done(reviewer="carol")
-        for answer in (forged_by_the_arena, signed_by_someone_else, tampered_after_signing, not_listed):
+        for_another_job = self.done(signature=signature(ALICE, GOOD, job="job-0"))
+        for answer in (forged_by_the_arena, signed_by_someone_else, tampered_after_signing, not_listed,
+                       for_another_job):
             self.assertIsNone(self.desk_with(answer).hand_off(PAYLOAD, "bob", Unavailable))
         self.assertIsNotNone(self.desk_with(self.done()).hand_off(PAYLOAD, "bob", Unavailable))
 

@@ -132,7 +132,7 @@ class Endpoints(unittest.TestCase):
         self.assertEqual(desk.fingerprint(job["payload"]), job["fingerprint"])
         result = {"version": version, "backend": "claude", "model": "m", "security": {"decision": "pass", "reason": ""},
                   "pages": {"Code": {"Basic.md": {"applies": True, "score": 5, "points": []}}}}
-        signed = base64.b64encode(erin_key.sign(desk.signed_text(job["fingerprint"], result))).decode()
+        signed = base64.b64encode(erin_key.sign(desk.signed_text(job["fingerprint"], job["id"], result))).decode()
         self.assertEqual(self.post("/api/desk/reviewer/answer", {"id": job["id"], "fingerprint": job["fingerprint"],
                                                                  "result": result, "signature": signed},
                                    {"Authorization": f"Bearer {token}"})[0], 200)

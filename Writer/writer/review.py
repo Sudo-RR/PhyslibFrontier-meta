@@ -44,11 +44,13 @@ META = WRITER.parent
 SECRETS = WRITER / "secrets"
 TOKEN_FILE = SECRETS / "review-token"
 SIGNING_KEY = SECRETS / "review-signing-key"   # Ed25519; its public half goes into Reviewer/reviewer.toml
+SIGNED = WRITER / ".data" / "review-signed.json"
 _spec = importlib.util.spec_from_file_location("reviewer_desk", META / "Reviewer" / "app" / "desk.py")
 desk = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(desk)
 
 CHECK_IN_SECONDS = 30
+RESERVE_WAIT = 18 * 60   # how long to finish a review under way when done (the Arena reserves a job for 20)
 TAKE_EVERY_SECONDS = 10
 UP_TO_DATE_SECONDS = 30 * 60
 BRANCH = os.environ.get("PHYSLIB_FRONTIER_BRANCH", "main")   # the launcher's branch: the latest code
@@ -87,9 +89,34 @@ def public_key_line(login: str = "<your GitHub login>") -> str:
     return f'  {{ login = "{login}", public_key = "{base64.b64encode(public).decode()}" }},'
 
 
-def sign(fingerprint: str, result: dict) -> str:
+def sign(fingerprint: str, job: str, result: dict) -> str:
     import base64
-    return base64.b64encode(signing_key().sign(desk.signed_text(fingerprint, result))).decode()
+    return base64.b64encode(signing_key().sign(desk.signed_text(fingerprint, job, result))).decode()
+
+
+class Signed:
+    """The changes (fingerprints) this computer has signed a review of, for a week, so it never signs one twice."""
+
+    KEEP = 7 * 86400
+
+    def __init__(self, path: Path, clock=time.time):
+        self.path, self.clock, self.lock = path, clock, threading.Lock()
+
+    def first(self, fingerprint: str) -> bool:
+        """Record `fingerprint`; True if it wasn't signed before."""
+        with self.lock:
+            try:
+                seen = json.loads(self.path.read_text())
+            except (OSError, ValueError):
+                seen = {}
+            now = self.clock()
+            seen = {f: at for f, at in seen.items() if isinstance(at, (int, float)) and now - at < self.KEEP}
+            if fingerprint in seen:
+                return False
+            seen[fingerprint] = now
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            self.path.write_text(json.dumps(seen))
+            return True
 
 
 def show_public_key() -> int:
@@ -233,10 +260,9 @@ def run(cfg: dict, reviewer_cfg: dict, backend: str, capacity: int, log, until=N
     def stay_online() -> None:
         while not stopping.is_set():
             try:
-                if limits.reached():
-                    client.call("offline")   # at a limit: the servers mustn't wait for this computer
-                else:
-                    client.call("online", {"capacity": capacity, "version": version, "own_only": own_only})
+                # At a limit: paused, so the servers don't wait for this computer, while it finishes what it holds.
+                client.call("online", {"capacity": capacity, "version": version, "own_only": own_only,
+                                       "paused": limits.reached()})
             except Exception as error:  # noqa: BLE001 - tried again shortly
                 log(f"Couldn't tell PhyslibArena you are online: {error}")
             stopping.wait(CHECK_IN_SECONDS)
@@ -254,9 +280,12 @@ def run(cfg: dict, reviewer_cfg: dict, backend: str, capacity: int, log, until=N
             answer = {"error": f"the review failed here ({type(error).__name__}: {str(error)[:300]})",
                       "version": version}
         mine = desk.fingerprint(payload)
+        if not answer.get("error") and not signed.first(mine):
+            # Never sign the same change twice: a second job for it could be fishing for a different verdict.
+            answer = {"error": "this computer has already reviewed exactly this change", "version": version}
         try:
             client.call("answer", {"id": job["id"], "fingerprint": mine, "result": answer,
-                                   "signature": sign(mine, answer)})
+                                   "signature": sign(mine, job["id"], answer)})
         except (RuntimeError, OSError, Stop) as error:
             log(f"Couldn't send the answer for change {payload['change_number']} ({error}); the server reviews it "
                 "itself.")
@@ -271,6 +300,7 @@ def run(cfg: dict, reviewer_cfg: dict, backend: str, capacity: int, log, until=N
                 "page(s) below 5. Signed and sent; the server goes on with CI and votes.")
 
     working: list[threading.Thread] = []
+    signed = Signed(SIGNED)
     signing_key()   # made now if need be, so a review never waits on it
     online = threading.Thread(target=stay_online, daemon=True)
     online.start()
@@ -302,8 +332,11 @@ def run(cfg: dict, reviewer_cfg: dict, backend: str, capacity: int, log, until=N
             thread = threading.Thread(target=do_job, args=(job,), daemon=True)
             thread.start()
             working.append(thread)
+        # Done (write-review's change merged or was abandoned): finish the reviews under way first.
+        for thread in working:
+            thread.join(timeout=RESERVE_WAIT)
     except KeyboardInterrupt:
-        log("Stopping.")
+        log("Stopping; reviews under way are left to the servers.")
     except Stop as why:
         log(f"Stopped reviewing: {why}.")
         code = 1

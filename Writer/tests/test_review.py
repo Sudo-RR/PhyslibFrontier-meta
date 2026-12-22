@@ -80,13 +80,23 @@ class Answer(unittest.TestCase):
         folder = Path(tempfile.mkdtemp())
         with mock.patch.object(review, "SECRETS", folder / "secrets"), \
                 mock.patch.object(review, "SIGNING_KEY", folder / "secrets" / "review-signing-key"):
-            signature = review.sign("f" * 64, {"error": "x"})
+            signature = review.sign("f" * 64, "job-1", {"error": "x"})
             line = review.public_key_line("alice")
             self.assertEqual((folder / "secrets" / "review-signing-key").stat().st_mode & 0o777, 0o600)
             self.assertEqual((folder / "secrets").stat().st_mode & 0o777, 0o700)
         key = line.split('public_key = "')[1].split('"')[0]
-        self.assertTrue(review.desk.signature_valid(key, signature, "f" * 64, {"error": "x"}))
-        self.assertFalse(review.desk.signature_valid(key, signature, "f" * 64, {"error": "y"}))
+        self.assertTrue(review.desk.signature_valid(key, signature, "f" * 64, "job-1", {"error": "x"}))
+        self.assertFalse(review.desk.signature_valid(key, signature, "f" * 64, "job-1", {"error": "y"}))
+        self.assertFalse(review.desk.signature_valid(key, signature, "f" * 64, "job-2", {"error": "x"}))
+
+    def test_it_never_signs_the_same_change_twice_in_a_week(self):
+        now = [0.0]
+        signed = review.Signed(Path(tempfile.mkdtemp()) / "signed.json", clock=lambda: now[0])
+        self.assertTrue(signed.first("a" * 64))
+        self.assertFalse(signed.first("a" * 64))
+        self.assertTrue(signed.first("b" * 64))
+        now[0] += review.Signed.KEEP + 1
+        self.assertTrue(signed.first("a" * 64))
 
     def test_a_review_that_couldnt_finish_says_so(self):
         answer = review.answer_for(job(self.version), self.version, FakeLocalReview("too large"), "claude", "m")
