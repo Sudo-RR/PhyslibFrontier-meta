@@ -848,13 +848,13 @@ $("#reviewer-key-form").addEventListener("submit", async (event) => {
   }
 });
 
-// For a maintainer: how many things wait for one, beside "Waiting for you" in the header.
+// For a maintainer: how many things wait for one, beside "Maintainer" in the header.
 function setWaiting(waiting) {
   const count = waiting ? waiting.proposals + waiting.stuck : 0;
   const badge = $("#waiting-count");
   badge.textContent = String(count);
   badge.hidden = !count;
-  $("#nav-waiting").setAttribute("aria-label", count ? `Waiting for you: ${count}` : "Waiting for you");
+  $("#nav-waiting").setAttribute("aria-label", count ? `Maintainer: ${count} waiting for you` : "Maintainer");
   $(".nav-burger").classList.toggle("has-waiting", Boolean(count));   // on a phone, a dot on the menu button
 }
 
@@ -939,6 +939,51 @@ async function showReview() {
     return node;
   }));
   if (!submissions.length) list.append(emptyNode("No proposals are waiting."));
+  showAllKeys();
+}
+
+// Everyone's reviewer keys, for maintainers: whose, and how each was set up (never the key itself).
+async function showAllKeys() {
+  const body = $("#keys-table tbody");
+  let keys;
+  try {
+    ({ keys } = await api("/api/reviewer-keys/all"));
+  } catch (error) {
+    body.replaceChildren(keysRow([`Couldn't load the reviewer keys: ${error.message}`]));
+    return;
+  }
+  const people = new Set(keys.map((k) => k.owner.toLowerCase())).size;
+  $("#keys-count").textContent = keys.length ? String(keys.length) : "";
+  $("#keys-summary").textContent = keys.length
+    ? `${plural(keys.length, "key")} from ${people} ${people === 1 ? "person" : "people"} · ${keys.filter((k) => k.usable).length} usable now · `
+      + `${keys.reduce((sum, k) => sum + k.reviews_today, 0)} reviews today · ${keys.reduce((sum, k) => sum + k.total_reviews, 0)} in all`
+    : "";
+  body.replaceChildren(...keys.map((key) => {
+    const [, words] = key.paused ? ["pause", "Paused"] : (KEY_STATES[key.state] || ["dot", key.state]);
+    const person = link(`@${key.owner}`, `https://github.com/${encodeURIComponent(key.owner)}`);
+    const stateCell = element("td", words, `key-state-cell key-${key.paused ? "paused" : key.state}`);
+    if (key.message) stateCell.title = key.message;
+    const row = keysRow([person, KEY_FORMATS[key.provider]?.name || key.provider,
+                         key.scope === "own" ? "their own changes" : "anyone's changes", String(key.daily_limit),
+                         String(key.reviews_today), String(key.total_reviews), key.named ? `@${key.owner}` : "not named",
+                         stateCell, date(key.created_at), key.last_used ? date(key.last_used) : "never"]);
+    return row;
+  }));
+  if (!keys.length) body.append(keysRow(["No one has added a reviewer key yet."]));
+}
+
+function keysRow(cells) {
+  const row = element("tr");
+  for (const cell of cells) {
+    if (cell instanceof HTMLTableCellElement) row.append(cell);
+    else {
+      const td = element("td");
+      td.append(cell);
+      if (cells.length === 1) td.colSpan = 10;
+      row.append(td);
+    }
+  }
+  return row;
 }
 
 // ------------------------------------------------------------ activity
@@ -2027,7 +2072,7 @@ function renderProgress() {
     item.dataset.kind = s.kind;
     item.dataset.search = `${s.title || ""} ${s.author}`.toLowerCase();
     const title = state.user?.maintainer ? element("a", s.title || `from @${s.author}`, "work-item-title") : element("span", s.title || `from @${s.author}`, "work-item-title");
-    if (state.user?.maintainer) title.href = "#review";
+    if (state.user?.maintainer) title.href = "#maintainer";
     item.append(kindTag(`Proposed ${(KIND_WORDS[s.kind] || "goal").toLowerCase()}`), title,
                 element("p", `by @${s.author} · waiting for a maintainer · ${ago(s.created_at)}`, "work-item-meta"));
     waitingNodes.push(item);
@@ -2118,6 +2163,7 @@ const VIEWS = {
   submit: showSubmit,
   mine: showMine,
   review: showReview,
+  maintainer: showReview,
   moderate: showModerate,
   about: () => {},
 };
@@ -2129,8 +2175,9 @@ async function route() {
   notice("");
   // Directions and papers are lists on the Goals page, and their own pages belong under it.
   const page = { goals: "workflow", activity: "workflow", board: "workflow", progress: "workflow", directions: "workflow",
-                 papers: "workflow", submit: "workflow", question: "entry", direction: "entry", paper: "entry" }[view] || view;
-  const area = { entry: "workflow", submit: "workflow", mine: "workflow", moderate: "workflow" }[page] || page;
+                 papers: "workflow", submit: "workflow", question: "entry", direction: "entry", paper: "entry",
+                 maintainer: "review" }[view] || view;
+  const area = { entry: "workflow", submit: "workflow", mine: "workflow", moderate: "workflow", review: "maintainer" }[page] || page;
   if (view !== "submit" && $("#submit-dialog").open) $("#submit-dialog").close();
   for (const section of document.querySelectorAll("main > section")) {
     section.hidden = section.dataset.view !== page;
