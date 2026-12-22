@@ -166,6 +166,14 @@ class HandOff(unittest.TestCase):
             self.assertIsNone(self.desk_with(answer).hand_off(PAYLOAD, "bob", Unavailable))
         self.assertIsNotNone(self.desk_with(self.done()).hand_off(PAYLOAD, "bob", Unavailable))
 
+    def test_any_of_the_reviewers_computers_keys_counts(self):
+        laptop = Ed25519PrivateKey.generate()
+        both = {"reviewers": [{"login": "alice", "public_key": public(ALICE)},
+                              {"login": "alice", "public_key": public(laptop)}]}
+        self.assertEqual(desk.pinned_reviewers({"desk": both}), {"alice": [public(ALICE), public(laptop)]})
+        made = self.desk_with(self.done(key=laptop), both)
+        self.assertIsNotNone(made.hand_off(PAYLOAD, "bob", Unavailable))
+
     def test_a_server_may_refuse_reviews_of_their_own_changes(self):
         made = self.desk_with(self.done(), {"allow_own_changes": False})
         self.assertIsNone(made.hand_off(PAYLOAD, "alice", Unavailable))

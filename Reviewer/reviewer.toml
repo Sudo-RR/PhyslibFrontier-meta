@@ -70,7 +70,8 @@ allow_own_changes = true
 # The trusted reviewers' public keys. An answer counts only if it is signed by the key listed for the reviewer
 # who gave it, so PhyslibArena can't make one; the Arena also checks their requests against these keys. A
 # trusted reviewer runs `physlib-frontier review --public-key`, which prints the line and a link that opens an issue
-# asking for it; a maintainer adds the line here:
+# asking for it; a maintainer adds the line here. Someone reviewing from several computers has one line for each,
+# with that computer's key; removing a line stops only that computer.
 #   { login = "alice", public_key = "<44 characters>" },
 reviewers = [
   { login = "jstoobysmith", public_key = "80EmK6Nwq6iM6/0UyI1sjieoOf3vCGgxwMHql5zO4Pc=" },

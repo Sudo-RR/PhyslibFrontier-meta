@@ -32,7 +32,7 @@ class Clock:
         return self.now
 
 
-PINNED = {"alice": "A" * 43 + "=", "bob": "B" * 43 + "="}
+PINNED = {"alice": ["A" * 43 + "="], "bob": ["B" * 43 + "="], "dave": []}
 
 
 class Desk(unittest.TestCase):
@@ -157,6 +157,22 @@ class Desk(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.job(change=999)
 
+    def test_each_computer_has_its_own_check_in_and_jobs(self):
+        self.desk.set_trusted("alice", "maintainer", True)
+        self.desk.check_in("alice", 1, VERSION, computer="desktop")
+        self.desk.check_in("alice", 1, VERSION, own_only=True, computer="laptop")
+        first, second = self.job(change=1), self.job(change=2)
+        self.assertEqual(self.desk.take("alice", VERSION, "desktop")["id"], first)
+        self.assertIsNone(self.desk.take("alice", VERSION, "desktop"))     # the desktop's one slot is full
+        self.assertIsNone(self.desk.take("alice", VERSION, "laptop"))      # the laptop only reviews alice's own
+        with self.assertRaises(KeyError):                                  # only the computer holding it answers
+            self.desk.answer("alice", first, FINGERPRINT, {"error": "x"}, "sig", "laptop")
+        self.desk.check_out("alice", "laptop")                             # the laptop stopping leaves the desktop's
+        self.assertEqual(self.desk.status("reviewer-1", first)["state"], "reserved")
+        self.assertEqual(self.desk.trusted()["alice"]["computers_online"], 1)
+        self.desk.answer("alice", first, FINGERPRINT, {"error": "x"}, "sig", "desktop")
+        self.assertEqual(self.desk.status("reviewer-1", second)["state"], "open")
+
     def test_deleting_an_account_forgets_the_trust(self):
         self.trusted()
         self.assertEqual(self.desk.forget("alice"), {"trusted_reviewer": 1})
@@ -170,7 +186,7 @@ class SignedRequests(unittest.TestCase):
         self.key = Ed25519PrivateKey.generate()
         public = base64.b64encode(self.key.public_key().public_bytes(serialization.Encoding.Raw,
                                                                      serialization.PublicFormat.Raw)).decode()
-        self.pinned = {"alice": public}
+        self.pinned = {"alice": [public]}
         self.desk = rd.ReviewDesk(Path(tempfile.mkdtemp()) / "desk.sqlite3", self.clock, pinned=lambda: self.pinned)
         self.desk.set_trusted("Alice", "maintainer", True)
 
@@ -182,7 +198,7 @@ class SignedRequests(unittest.TestCase):
     def test_a_trusted_reviewer_signing_with_their_listed_key(self):
         moment, signature = self.signed()
         self.assertEqual(self.desk.reviewer_for("alice", moment, signature, "POST", "/api/desk/reviewer/take", b"{}"),
-                         ("Alice", ""))
+                         ("Alice", rd.key_id(self.pinned["alice"][0]), ""))
 
     def test_what_is_refused_and_why(self):
         moment, signature = self.signed()
@@ -197,25 +213,41 @@ class SignedRequests(unittest.TestCase):
             (("alice", moment, None, "POST", "/api/desk/reviewer/take", b"{}"), "bad_signature"),
         ]
         for arguments, reason in cases:
-            self.assertEqual(self.desk.reviewer_for(*arguments), (None, reason), arguments)
+            self.assertEqual(self.desk.reviewer_for(*arguments), (None, "", reason), arguments)
         self.desk.set_trusted("carol", "maintainer", True)
         self.assertEqual(self.desk.reviewer_for("carol", moment, signature, "POST", "/api/desk/reviewer/take", b"{}"),
-                         (None, "no_key"))
+                         (None, "", "no_key"))
 
     def test_a_request_counts_only_once(self):
         moment, signature = self.signed()
         arguments = ("alice", moment, signature, "POST", "/api/desk/reviewer/take", b"{}")
         self.assertEqual(self.desk.reviewer_for(*arguments)[0], "Alice")
-        self.assertEqual(self.desk.reviewer_for(*arguments), (None, "replayed"))
+        self.assertEqual(self.desk.reviewer_for(*arguments), (None, "", "replayed"))
 
     def test_removing_trust_or_the_key_stops_them_at_once(self):
         self.desk.set_trusted("alice", "maintainer", False)
-        self.assertEqual(self.desk.reviewer_for("alice", *self.signed(), "POST", "/api/desk/reviewer/take", b"{}")[1],
+        self.assertEqual(self.desk.reviewer_for("alice", *self.signed(), "POST", "/api/desk/reviewer/take", b"{}")[2],
                          "not_trusted")
         self.desk.set_trusted("alice", "maintainer", True)
         self.pinned = {}
-        self.assertEqual(self.desk.reviewer_for("alice", *self.signed(), "POST", "/api/desk/reviewer/take", b"{}")[1],
+        self.assertEqual(self.desk.reviewer_for("alice", *self.signed(), "POST", "/api/desk/reviewer/take", b"{}")[2],
                          "no_key")
+
+    def test_one_key_per_computer(self):
+        laptop = Ed25519PrivateKey.generate()
+        laptop_public = base64.b64encode(laptop.public_key().public_bytes(serialization.Encoding.Raw,
+                                                                          serialization.PublicFormat.Raw)).decode()
+        self.pinned["alice"].append(laptop_public)
+        desktop = self.desk.reviewer_for("alice", *self.signed(), "POST", "/api/desk/reviewer/take", b"{}")
+        other = self.desk.reviewer_for("alice", *self.signed(key=laptop), "POST", "/api/desk/reviewer/take", b"{}")
+        self.assertEqual((desktop[0], other[0]), ("Alice", "Alice"))
+        self.assertNotEqual(desktop[1], other[1])     # told apart, by key
+        self.pinned["alice"].remove(laptop_public)    # removing one computer's line stops only that one
+        self.assertEqual(self.desk.reviewer_for("alice", *self.signed(key=laptop), "POST", "/api/desk/reviewer/take",
+                                                b"{}")[2], "bad_signature")
+        self.clock.now += 1   # a new request (the same one again would be a replay)
+        self.assertEqual(self.desk.reviewer_for("alice", *self.signed(), "POST", "/api/desk/reviewer/take", b"{}")[0],
+                         "Alice")
 
     def test_the_writer_signs_the_same_text(self):
         sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "Reviewer" / "app"))

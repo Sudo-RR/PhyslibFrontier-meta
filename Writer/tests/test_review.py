@@ -138,7 +138,7 @@ class Refusals(unittest.TestCase):
         folder = Path(tempfile.mkdtemp())
         refused = review.Stop("A maintainer hasn't made you a trusted reviewer on PhyslibArena.", "not_trusted")
         with self.keys_in(folder), mock.patch.object(review.DeskClient, "call", side_effect=refused), \
-                mock.patch.object(review, "listed_key", return_value=None):
+                mock.patch.object(review, "listed_keys", return_value=[]):
             with self.assertRaises(SystemExit) as stopped:
                 review.ready({"arena": {"url": "https://arena"}}, "alice")
             key = review.public_key()
@@ -152,10 +152,10 @@ class Refusals(unittest.TestCase):
         folder = Path(tempfile.mkdtemp())
         refused = review.Stop("not signed with the listed key", "bad_signature")
         with self.keys_in(folder), mock.patch.object(review.DeskClient, "call", side_effect=refused), \
-                mock.patch.object(review, "listed_key", return_value="B" * 43 + "="):
+                mock.patch.object(review, "listed_keys", return_value=["B" * 43 + "="]):
             with self.assertRaises(SystemExit) as stopped:
                 review.ready({"arena": {"url": "https://arena"}}, "alice")
-        self.assertIn("isn't this computer's", str(stopped.exception))
+        self.assertIn("not this computer's", str(stopped.exception))
         self.assertIn("[x] 1.", str(stopped.exception))
 
     def test_every_request_is_signed_with_this_computers_key(self):

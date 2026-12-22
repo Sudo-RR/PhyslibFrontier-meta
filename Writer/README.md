@@ -122,7 +122,7 @@ A maintainer can make you a **trusted reviewer** on PhyslibArena. You can then d
 1. A maintainer makes you a trusted reviewer on PhyslibArena (its Maintainer page).
 2. Your public key goes into `Reviewer/reviewer.toml`: `physlib-frontier review --public-key` prints it, with a link that opens a filled-in issue asking for it, and a maintainer adds it.
 
-There is no token or password: your writer signs everything it sends with a key made on your computer, which never leaves it.
+There is no token or password: your writer signs everything it sends with a key made on your computer, which never leaves it. To review from several computers, each makes its own key: run `physlib-frontier review --public-key` on each and ask for each to be added (a line of its own in `reviewer.toml`). Each computer has its own check-in, capacity and limits.
 
 ```sh
 physlib-frontier review --public-key  # your public key, and a link to ask for it to be listed

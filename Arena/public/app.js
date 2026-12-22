@@ -645,6 +645,7 @@ async function showMine(argument) {
 
 // ------------------------------------------------------------ being a trusted reviewer (Profile)
 
+let desk_keys = 0;   // how many of this person's keys reviewer.toml lists (one per computer)
 async function showTrustedReviewer() {
   const section = $("#trusted-reviewer");
   let mine;
@@ -656,10 +657,12 @@ async function showTrustedReviewer() {
   }
   section.hidden = !mine.trusted;
   if (!mine.trusted) return;
+  desk_keys = mine.keys || 0;
   $("#desk-key-state").textContent = mine.has_key
-    ? "Your public key is in Reviewer/reviewer.toml: you're ready. Run physlib-frontier review."
+    ? `${mine.keys === 1 ? "A public key of yours is" : `${mine.keys} public keys of yours are`} in Reviewer/reviewer.toml `
+      + "(one per computer): you can review from that computer. To review from another computer too, ask for its key:"
     : "Your public key isn't in Reviewer/reviewer.toml yet, so you can't review. Ask for it to be added:";
-  $("#desk-key-form").hidden = mine.has_key;
+  $("#desk-key-form").hidden = false;
 }
 
 // The trusted reviewer asks for their public key to be listed: a filled-in issue on the repository.
@@ -674,7 +677,8 @@ $("#desk-key-form").addEventListener("submit", (event) => {
   const login = state.user?.login || "";
   const line = `  { login = "${login}", public_key = "${key}" },`;
   const body = "Please add my reviewer's public key to `Reviewer/reviewer.toml`, under `reviewers` in `[desk]`, so the "
-    + "reviewer servers accept the reviews I sign:\n\n```toml\n" + line + "\n```\n\n(It's only the public half: the "
+    + "reviewer servers accept the reviews I sign" + (desk_keys ? " from this computer too (a line of its own; keep my other ones)" : "")
+    + ":\n\n```toml\n" + line + "\n```\n\n(It's only the public half: the "
     + "private key never leaves my computer.)";
   const url = "https://github.com/physlib-community/PhyslibFrontier-meta/issues/new?"
     + new URLSearchParams({ title: `Trusted reviewer key for @${login}`, body });
@@ -1035,7 +1039,8 @@ async function showPeople() {
     if (!p.roles.length) roles.append(element("span", "—", "muted"));
     const proposals = p.proposals ? `${p.proposals} (${p.approved} approved)` : "0";
     const last = p.last_sign_in ? date(p.last_sign_in) : (p.signed_in ? "over a week ago" : "—");
-    if (p.online) roles.append(element("span", "online", "role-chip role-online"));
+    if (p.online) roles.append(element("span", p.computers_online > 1 ? `online on ${p.computers_online} computers` : "online",
+                                       "role-chip role-online"));
     if (p.trusted && p.has_key === false) roles.append(element("span", "key not listed yet", "role-chip role-missing"));
     const trust = element("button", p.trusted ? "Remove" : "Make trusted", "button button--secondary button--small");
     trust.type = "button";

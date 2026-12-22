@@ -49,13 +49,17 @@ CREATE TABLE IF NOT EXISTS trusted_reviewers (
     added_at REAL NOT NULL
 );
 DROP TABLE IF EXISTS desk_tokens;
-CREATE TABLE IF NOT EXISTS desk_online (
-    login TEXT PRIMARY KEY COLLATE NOCASE,
+-- Check-ins are per computer: a trusted reviewer may review from several, each with its own key.
+DROP TABLE IF EXISTS desk_online;
+CREATE TABLE IF NOT EXISTS desk_checkins (
+    login TEXT NOT NULL COLLATE NOCASE,
+    computer TEXT NOT NULL,               -- key_id of the key the computer signs with
     capacity INTEGER NOT NULL,
     version TEXT NOT NULL,
     seen_at REAL NOT NULL,
     own_only INTEGER NOT NULL DEFAULT 0,  -- only reviews of changes they uploaded themselves
-    paused INTEGER NOT NULL DEFAULT 0     -- at a limit of theirs: finishing what they hold, taking nothing new
+    paused INTEGER NOT NULL DEFAULT 0,    -- at a limit of theirs: finishing what they hold, taking nothing new
+    PRIMARY KEY (login, computer)
 );
 CREATE TABLE IF NOT EXISTS desk_jobs (
     id TEXT PRIMARY KEY,
@@ -69,6 +73,7 @@ CREATE TABLE IF NOT EXISTS desk_jobs (
     created_at REAL NOT NULL,
     state TEXT NOT NULL,           -- open, reserved, done, lapsed, cancelled
     reviewer TEXT,
+    computer TEXT,                 -- which of the reviewer's computers holds it
     reserved_at REAL,
     result TEXT,
     answer_fingerprint TEXT,
@@ -94,6 +99,11 @@ def request_text(method: str, path: str, moment: str, body: bytes) -> bytes:
     return f"{method}\n{path}\n{moment}\n{hashlib.sha256(body).hexdigest()}".encode()
 
 
+def key_id(public_key: str) -> str:
+    """A short name for one of a trusted reviewer's keys, and so for the computer that holds it."""
+    return hashlib.sha256(public_key.encode()).hexdigest()[:16]
+
+
 def verify(public_key: str, signature: str, text: bytes) -> bool:
     from cryptography.exceptions import InvalidSignature
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
@@ -109,12 +119,14 @@ class ReviewDesk:
     def __init__(self, database: Path, clock=time.time, pinned=lambda: {}):
         self.database = database
         self.clock = clock
-        # The public keys in reviewer.toml ([desk] reviewers), by lower-case login: a reviewer's requests here, and
-        # their answers for the servers, count only signed by theirs.
+        # The public keys in reviewer.toml ([desk] reviewers), a list by lower-case login (one per computer): a
+        # reviewer's requests here, and their answers for the servers, count only signed by one of theirs.
         self.pinned = pinned
         self._seen: dict[str, float] = {}   # signatures of requests already counted, so none counts twice
         with closing(self._connect()) as conn, conn:
             conn.executescript(SCHEMA)
+            if "computer" not in {row[1] for row in conn.execute("PRAGMA table_info(desk_jobs)")}:
+                conn.execute("ALTER TABLE desk_jobs ADD COLUMN computer TEXT")
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.database, timeout=10)
@@ -128,12 +140,15 @@ class ReviewDesk:
         """Every trusted reviewer, by login: who made them one and when, and whether they are online now."""
         now = self.clock()
         with closing(self._connect()) as conn:
-            online = {row["login"].lower(): row for row in conn.execute("SELECT * FROM desk_online")}
+            online: dict[str, int] = {}
+            for row in conn.execute("SELECT login FROM desk_checkins WHERE seen_at >= ?", (now - ONLINE_SECONDS,)):
+                online[row["login"].lower()] = online.get(row["login"].lower(), 0) + 1
             pinned = self.pinned()
             return {row["login"]: {"added_by": row["added_by"], "added_at": row["added_at"],
-                                   "has_key": row["login"].lower() in pinned,
-                                   "online": row["login"].lower() in online
-                                   and now - online[row["login"].lower()]["seen_at"] <= ONLINE_SECONDS}
+                                   "has_key": bool(pinned.get(row["login"].lower())),
+                                   "keys": len(pinned.get(row["login"].lower(), [])),
+                                   "online": row["login"].lower() in online,
+                                   "computers_online": online.get(row["login"].lower(), 0)}
                     for row in conn.execute("SELECT * FROM trusted_reviewers")}
 
     def is_trusted(self, login: str | None) -> bool:
@@ -150,7 +165,7 @@ class ReviewDesk:
                 conn.execute("INSERT OR IGNORE INTO trusted_reviewers VALUES (?, ?, ?)", (login, by, self.clock()))
                 return
             conn.execute("DELETE FROM trusted_reviewers WHERE login = ?", (login,))
-            conn.execute("DELETE FROM desk_online WHERE login = ?", (login,))
+            conn.execute("DELETE FROM desk_checkins WHERE login = ?", (login,))
             conn.execute("UPDATE desk_jobs SET state = 'lapsed' WHERE state = 'reserved' AND reviewer = ? COLLATE NOCASE",
                          (login,))
 
@@ -160,90 +175,99 @@ class ReviewDesk:
         with closing(self._connect()) as conn:
             done = conn.execute("SELECT COUNT(*) FROM desk_jobs WHERE reviewer = ? COLLATE NOCASE AND state = 'done'",
                                 (login,)).fetchone()[0]
-        return {"trusted": self.is_trusted(login), "has_key": login.lower() in self.pinned(), "jobs_done_today": done}
+        keys = self.pinned().get(login.lower(), [])
+        return {"trusted": self.is_trusted(login), "has_key": bool(keys), "keys": len(keys), "jobs_done_today": done}
 
     def reviewer_for(self, login: object, moment: object, signature: object, method: str, path: str,
-                     body: bytes) -> tuple[str | None, str]:
-        """(the trusted reviewer a signed request comes from, or None; why not: "not_trusted", "no_key",
-        "stale", "bad_signature", "replayed")."""
+                     body: bytes) -> tuple[str | None, str, str]:
+        """(the trusted reviewer a signed request comes from, or None; the computer it comes from, the key_id of
+        the listed key it is signed with; why not: "not_trusted", "no_key", "stale", "bad_signature",
+        "replayed")."""
         if not isinstance(login, str) or not LOGIN.fullmatch(login) or not isinstance(signature, str) \
                 or not isinstance(moment, str) or not moment.isdigit():
-            return None, "bad_signature"
+            return None, "", "bad_signature"
         if not self.is_trusted(login):
-            return None, "not_trusted"
-        key = self.pinned().get(login.lower())
-        if key is None:
-            return None, "no_key"
+            return None, "", "not_trusted"
+        keys = self.pinned().get(login.lower(), [])
+        if not keys:
+            return None, "", "no_key"
         now = self.clock()
         if abs(now - int(moment)) > REQUEST_SECONDS:
-            return None, "stale"
-        if not verify(key, signature, request_text(method, path, moment, body)):
-            return None, "bad_signature"
+            return None, "", "stale"
+        text = request_text(method, path, moment, body)
+        key = next((key for key in keys if verify(key, signature, text)), None)
+        if key is None:
+            return None, "", "bad_signature"
         self._seen = {s: at for s, at in self._seen.items() if now - at <= 2 * REQUEST_SECONDS}
         if signature in self._seen:
-            return None, "replayed"
+            return None, "", "replayed"
         self._seen[signature] = now
         with closing(self._connect()) as conn:
             row = conn.execute("SELECT login FROM trusted_reviewers WHERE login = ?", (login,)).fetchone()
-        return (row["login"] if row else login), ""
+        return (row["login"] if row else login), key_id(key), ""
 
     # ------------------------------------------------------------ a trusted reviewer, online
 
     def check_in(self, login: str, capacity: object, version: object, own_only: object = False,
-                 paused: object = False) -> None:
+                 paused: object = False, computer: str = "") -> None:
         if type(capacity) is not int or not 1 <= capacity <= MAX_CAPACITY:
             raise ValueError(f"Take from 1 to {MAX_CAPACITY} changes at a time.")
         if not isinstance(version, str) or not VERSION.fullmatch(version):
             raise ValueError("No review version.")
         if not isinstance(own_only, bool) or not isinstance(paused, bool):
             raise ValueError("own_only and paused are true or false.")
-        if login.lower() not in self.pinned():
+        if not self.pinned().get(login.lower()):
             raise ValueError("Your public key isn't in Reviewer/reviewer.toml yet, so the reviewer servers can't "
                              "check your answers. Run physlib-frontier review --public-key and give a maintainer the "
                              "line it prints.")
         with closing(self._connect()) as conn, conn:
-            conn.execute("INSERT INTO desk_online (login, capacity, version, seen_at, own_only, paused) VALUES "
-                         "(?, ?, ?, ?, ?, ?) ON CONFLICT(login) DO UPDATE SET capacity = excluded.capacity, "
-                         "version = excluded.version, seen_at = excluded.seen_at, own_only = excluded.own_only, "
-                         "paused = excluded.paused", (login, capacity, version, self.clock(), int(own_only), int(paused)))
+            conn.execute("INSERT INTO desk_checkins (login, computer, capacity, version, seen_at, own_only, paused) "
+                         "VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(login, computer) DO UPDATE SET capacity = "
+                         "excluded.capacity, version = excluded.version, seen_at = excluded.seen_at, own_only = "
+                         "excluded.own_only, paused = excluded.paused",
+                         (login, computer, capacity, version, self.clock(), int(own_only), int(paused)))
 
-    def check_out(self, login: str) -> None:
+    def check_out(self, login: str, computer: str = "") -> None:
+        """One of a trusted reviewer's computers stops: the jobs it holds go back to the servers."""
         with closing(self._connect()) as conn, conn:
-            conn.execute("DELETE FROM desk_online WHERE login = ?", (login,))
-            conn.execute("UPDATE desk_jobs SET state = 'lapsed' WHERE state = 'reserved' AND reviewer = ? COLLATE NOCASE",
-                         (login,))
+            conn.execute("DELETE FROM desk_checkins WHERE login = ? AND computer = ?", (login, computer))
+            conn.execute("UPDATE desk_jobs SET state = 'lapsed' WHERE state = 'reserved' AND reviewer = ? COLLATE NOCASE "
+                         "AND IFNULL(computer, '') = ?", (login, computer))
 
     def _tidy(self, conn: sqlite3.Connection) -> None:
         now = self.clock()
         conn.execute("UPDATE desk_jobs SET state = 'lapsed' WHERE state = 'reserved' AND reserved_at < ?",
                      (now - RESERVE_SECONDS,))
         conn.execute("DELETE FROM desk_jobs WHERE created_at < ?", (now - KEEP_SECONDS,))
-        conn.execute("DELETE FROM desk_online WHERE seen_at < ?", (now - ONLINE_SECONDS,))
+        conn.execute("DELETE FROM desk_checkins WHERE seen_at < ?", (now - ONLINE_SECONDS,))
 
     def _room(self, conn: sqlite3.Connection, version: str, login: str | None = None,
-              uploader: str | None = None) -> list[str]:
-        """Trusted reviewers online with this version and room for another job (only `login`, if given), who
-        would take a change `uploader` uploaded (one reviewing only their own changes takes only theirs)."""
+              uploader: str | None = None, computer: str | None = None) -> list[sqlite3.Row]:
+        """Trusted reviewers' computers online with this version and room for another job (only `login`'s
+        `computer`, if given), which would take a change `uploader` uploaded (one reviewing only their own
+        changes takes only theirs)."""
         now = self.clock()
-        rows = conn.execute("SELECT o.login, o.capacity, o.own_only, o.paused, (SELECT COUNT(*) FROM desk_jobs j WHERE "
-                            "j.state = 'reserved' AND j.reviewer = o.login COLLATE NOCASE) AS held FROM desk_online o "
-                            "JOIN trusted_reviewers r ON r.login = o.login WHERE o.version = ? AND o.seen_at >= ?",
+        rows = conn.execute("SELECT o.login, o.computer, o.capacity, o.own_only, o.paused, (SELECT COUNT(*) FROM "
+                            "desk_jobs j WHERE j.state = 'reserved' AND j.reviewer = o.login COLLATE NOCASE AND "
+                            "IFNULL(j.computer, '') = o.computer) AS held FROM desk_checkins o JOIN trusted_reviewers r "
+                            "ON r.login = o.login WHERE o.version = ? AND o.seen_at >= ?",
                             (version, now - ONLINE_SECONDS)).fetchall()
-        return [row["login"] for row in rows if not row["paused"] and row["held"] < row["capacity"]
+        return [row for row in rows if not row["paused"] and row["held"] < row["capacity"]
                 and (login is None or row["login"].lower() == login.lower())
+                and (computer is None or row["computer"] == computer)
                 and (uploader is None or not row["own_only"] or row["login"].lower() == uploader.lower())]
 
-    def take(self, login: str, version: object) -> dict | None:
+    def take(self, login: str, version: object, computer: str = "") -> dict | None:
         """The oldest open job for this review version, reserved for this reviewer, or None."""
         if not isinstance(version, str) or not VERSION.fullmatch(version):
             raise ValueError("No review version.")
         with closing(self._connect()) as conn, conn:
             conn.execute("BEGIN IMMEDIATE")   # the room check and the reservation together, for two takes at once
             self._tidy(conn)
-            if not self._room(conn, version, login):
+            room = self._room(conn, version, login, computer=computer)
+            if not room:
                 return None
-            own_only = conn.execute("SELECT own_only FROM desk_online WHERE login = ?", (login,)).fetchone()
-            if own_only and own_only[0]:
+            if room[0]["own_only"]:
                 row = conn.execute("SELECT * FROM desk_jobs WHERE state = 'open' AND version = ? AND uploader = ? "
                                    "COLLATE NOCASE ORDER BY created_at LIMIT 1", (version, login)).fetchone()
             else:
@@ -251,13 +275,14 @@ class ReviewDesk:
                                    "LIMIT 1", (version,)).fetchone()
             if row is None:
                 return None
-            if conn.execute("UPDATE desk_jobs SET state = 'reserved', reviewer = ?, reserved_at = ? "
-                            "WHERE id = ? AND state = 'open'", (login, self.clock(), row["id"])).rowcount != 1:
+            if conn.execute("UPDATE desk_jobs SET state = 'reserved', reviewer = ?, computer = ?, reserved_at = ? "
+                            "WHERE id = ? AND state = 'open'", (login, computer, self.clock(), row["id"])).rowcount != 1:
                 return None
         return {"id": row["id"], "fingerprint": row["fingerprint"], "payload": json.loads(row["payload"]),
                 "uploader": row["uploader"], "reserved_seconds": RESERVE_SECONDS}
 
-    def answer(self, login: str, job_id: object, fingerprint: object, result: object, signature: object = None) -> None:
+    def answer(self, login: str, job_id: object, fingerprint: object, result: object, signature: object = None,
+               computer: str = "") -> None:
         if not isinstance(job_id, str) or not isinstance(fingerprint, str) or not isinstance(result, dict) \
                 or not isinstance(signature, str) or len(signature) > 200:
             raise ValueError("Give the job, its fingerprint, the result and its signature.")
@@ -267,8 +292,9 @@ class ReviewDesk:
         with closing(self._connect()) as conn, conn:
             self._tidy(conn)
             if conn.execute("UPDATE desk_jobs SET state = 'done', result = ?, answer_fingerprint = ?, signature = ?, "
-                            "finished_at = ? WHERE id = ? AND state = 'reserved' AND reviewer = ? COLLATE NOCASE",
-                            (text, fingerprint, signature, self.clock(), job_id, login)).rowcount != 1:
+                            "finished_at = ? WHERE id = ? AND state = 'reserved' AND reviewer = ? COLLATE NOCASE "
+                            "AND IFNULL(computer, '') = ?",
+                            (text, fingerprint, signature, self.clock(), job_id, login, computer)).rowcount != 1:
                 raise KeyError(job_id)
 
     # ------------------------------------------------------------ the reviewer servers
@@ -362,7 +388,7 @@ class ReviewDesk:
         """Deleting someone's account: their trust and check-in go."""
         with closing(self._connect()) as conn, conn:
             removed = conn.execute("DELETE FROM trusted_reviewers WHERE login = ?", (login,)).rowcount
-            conn.execute("DELETE FROM desk_online WHERE login = ?", (login,))
+            conn.execute("DELETE FROM desk_checkins WHERE login = ?", (login,))
             conn.execute("UPDATE desk_jobs SET state = 'lapsed' WHERE state = 'reserved' AND reviewer = ? COLLATE NOCASE",
                          (login,))
         return {"trusted_reviewer": removed}
