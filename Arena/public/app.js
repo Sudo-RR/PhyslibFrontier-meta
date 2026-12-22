@@ -364,6 +364,10 @@ async function showEntry(kind, id) {
   const { summary, tags, reference } = kind === "paper" ? { summary: body, tags: [], reference: null } : facets(body);
   $("#entry-back").href = about.back[0];
   $("#entry-back").textContent = about.back[1];
+  if (entryOrigin === "goals") {
+    $("#entry-back").href = "#goals";
+    $("#entry-back").textContent = "← All goals";
+  }
   $("#entry-kind").textContent = about.tag;
   $("#goal-title").textContent = entry.title;
   $("#goal-credit").textContent = credit;
@@ -590,7 +594,7 @@ function showSubmit() {
   // The form opens over the goals, which is where a submission ends up.
   const dialog = $("#submit-dialog");
   if (!dialog.open) dialog.showModal();
-  return showProgress();
+  if (entryOrigin === "workflow") return showProgress();
 }
 
 function statusText(submission) {
@@ -2245,13 +2249,18 @@ function renderProgress() {
   filterProgress();
 }
 
-async function showProgress() {
+async function loadProgress() {
   const [activity, questions, directions, papers, votes] = await Promise.all([
     api("/api/activity"), api("/api/questions"), api("/api/directions"), api("/api/papers"), api("/api/votes")]);
-  progressData = { activity, questions: questions.questions, directions: directions.directions, papers: papers.papers, votes };
-  renderProgress();
+
   const error = questions.error || directions.error || papers.error;
   if (error) notice(error);
+  return { activity, questions: questions.questions, directions: directions.directions, papers: papers.papers, votes };
+}
+
+async function showProgress() {
+  progressData = await loadProgress();
+  renderProgress();
 }
 
 $("#progress-search").addEventListener("input", filterProgress);
@@ -2262,16 +2271,151 @@ for (const chip of document.querySelectorAll("#waiting-filter .filter-chip")) {
   chip.addEventListener("click", () => { waitingKind = chip.dataset.kind; filterProgress(); });
 }
 
+// Browse the physics independently of which stage a writer is in.
+const commentTemplate = $(".goal-discussion .goal-panel-body").cloneNode(true);
+function goalStage(goal) {
+  if (!goal.live || goal.status === "Finished") return goal.status;
+  return ["in_review", "approved"].includes(goal.live.status) ? "Under review" : "Being worked on";
+}
+
+function goalRow(goal, votes) {
+  const row = element("article", undefined, "goal-row");
+  const body = element("div");
+  const heading = element("h3");
+  const title = element("a", goal.title, "goal-title");
+  title.href = "#" + goal.item;
+  heading.append(title);
+  const summary = element("div", undefined, "goal-summary");
+  summary.append(inline(goal.summary.replace(/\s+/g, " "), goal.entry.url + "/"));
+  const footer = element("div", undefined, "goal-footer");
+  const tags = element("div", undefined, "goal-tags");
+  for (const label of [KIND_WORDS[goal.kind], goalStage(goal), ...goal.tags]) {
+    tags.append(element("span", label, "filter-chip"));
+  }
+  const toggle = element("button", undefined, "text-button");
+  const setCount = (n) => {
+    goal.comments = n;
+    toggle.textContent = n ? plural(n, "comment") : "Discuss";
+  };
+  setCount(votes.comments?.[goal.item] || 0);
+  toggle.type = "button";
+  toggle.setAttribute("aria-expanded", "false");
+  const panel = element("div");
+  panel.hidden = true;
+  let load;
+  toggle.addEventListener("click", async () => {
+    panel.hidden = !panel.hidden;
+    row.classList.toggle("goal-open", !panel.hidden);
+    toggle.setAttribute("aria-expanded", String(!panel.hidden));
+    if (panel.hidden) return;
+    if (!load) {
+      panel.append(commentTemplate.cloneNode(true));
+      load = discussion(panel, goal.item, setCount);
+    }
+    try { await load(); } catch (error) { notice(error.message); }
+  });
+  footer.append(tags, toggle);
+  if (!goal.live && goal.status !== "Finished") {
+    footer.append(workCommand(`physlib-frontier work --${goal.kind} ${goal.entry.id}`));
+  }
+  body.append(heading, summary, footer, panel);
+  row.append(voteControl(goal.item, goal.title, votes), body);
+  typeset(heading, summary);
+  return row;
+}
+
+const browse = $("#browse-goals");
+let goalRows = [];
+function filterGoals() {
+  const { q, kind, stage, tag, comments } = browse.elements;
+  const words = q.value.trim().toLowerCase().split(/\s+/);
+  let count = 0;
+  for (const { goal, row } of goalRows) {
+    row.hidden = (kind.value && goal.kind !== kind.value)
+      || (stage.value && goalStage(goal) !== stage.value)
+      || (tag.value && !goal.tags.includes(tag.value))
+      || (comments.checked && !goal.comments)
+      || !words.every((word) => goal.search.includes(word));
+    if (!row.hidden) count++;
+  }
+  $("#pick-goal").disabled = !availableGoals().length;
+  $("#browse-count").textContent = count ? plural(count, "goal") : "No matching goals";
+  $("#browse-clear").hidden = ![q, kind, stage, tag].some((field) => field.value) && !comments.checked;
+}
+function availableGoals() {
+  return goalRows.filter(({ row, goal }) => !row.hidden && !goal.live && goal.status !== "Finished");
+}
+
+// Suggest a goal from the current results. Only a writer can claim it.
+$("#pick-goal").addEventListener("click", () => {
+  const choices = availableGoals();
+  if (!choices.length) return;
+  const { row } = choices[Math.floor(Math.random() * choices.length)];
+  row.querySelector(".goal-title").focus({ preventScroll: true });
+  row.scrollIntoView({ block: "center" });
+});
+browse.addEventListener("input", filterGoals);
+browse.addEventListener("submit", (event) => event.preventDefault());
+$("#browse-clear").addEventListener("click", () => {
+  browse.reset();
+  filterGoals();
+  browse.elements.q.focus();
+});
+
+async function showGoals() {
+  const data = await loadProgress();
+  if (location.hash !== "#goals") return;
+  const goals = progressGoals(data).sort((a, b) =>
+    Number(a.status === "Finished") - Number(b.status === "Finished") ||
+    (data.votes.votes[b.item] || 0) - (data.votes.votes[a.item] || 0) || b.latest - a.latest);
+  const tags = new Set();
+  goalRows = goals.map((goal) => {
+    const info = goal.kind === "paper" ? { summary: goal.entry.abstract || "", tags: [] }
+      : facets(parts(goal.entry.text || "").body);
+    goal.summary = info.summary;
+    goal.tags = [...new Set([...(data.votes.folders?.[goal.item] || []), ...info.tags])];
+    goal.tags.forEach((tag) => tags.add(tag));
+    goal.search += " " + goal.tags.join(" ").toLowerCase();
+    return { goal, row: goalRow(goal, data.votes) };
+  });
+  const tag = browse.elements.tag;
+  const selected = tag.value;
+  tag.replaceChildren(new Option("All fields and folders", ""), ...[...tags].sort().map((t) => new Option(t, t)));
+  if (tags.has(selected)) tag.value = selected;
+  tag.hidden = !tags.size;
+  $("#goal-results").replaceChildren(...goalRows.map(({ row }) => row));
+  filterGoals();
+  const queue = $("#active-goals");
+  queue.replaceChildren();
+  for (const stage of ["Being worked on", "Under review"]) {
+    const active = goals.filter((goal) => goalStage(goal) === stage);
+    const group = element("div", undefined, "side-stage");
+    const heading = element("h3", stage);
+    heading.append(element("span", String(active.length)));
+    group.append(heading);
+    const list = element("ul");
+    for (const goal of active) {
+      const li = element("li");
+      const title = element("a", goal.title);
+      title.href = "#" + goal.item;
+      li.append(title);
+      list.append(li);
+    }
+    if (active.length) group.append(list);
+    queue.append(group);
+  }
+}
+
 const VIEWS = {
   home: () => {},
   workflow: showProgress,
-  // The Goals and Activity pages, and the board and progress pages that tried them out, are now Workflow.
+  // Keep the previous links to the workflow board.
   progress: showProgress,
   board: showProgress,
   activity: showProgress,
   reviewing: showReviewing,
   behaviour: showBehaviour,
-  goals: showProgress,
+  goals: showGoals,
   question: (id) => showEntry("question", id),
   // Links from before questions were renamed: #goal/<id> is now #question/<id>.
   goal: (id) => location.replace(`#question/${id}`),
@@ -2287,16 +2431,18 @@ const VIEWS = {
   about: () => {},
 };
 
+let entryOrigin = "workflow";
 async function route() {
   const [name, ...rest] = (location.hash.slice(1) || "home").split("/");
   const argument = rest.length ? rest.join("/") : undefined;
   const view = VIEWS[name] ? name : "home";
   notice("");
-  // Directions and papers are lists on the Goals page, and their own pages belong under it.
-  const page = { goals: "workflow", activity: "workflow", board: "workflow", progress: "workflow", directions: "workflow",
-                 papers: "workflow", submit: "workflow", question: "entry", direction: "entry", paper: "entry",
+
+  const page = { activity: "workflow", board: "workflow", progress: "workflow", directions: "workflow",
+                 papers: "workflow", submit: entryOrigin, question: "entry", direction: "entry", paper: "entry",
                  maintainer: "review" }[view] || view;
-  const area = { entry: "workflow", submit: "workflow", mine: "workflow", moderate: "workflow", review: "maintainer" }[page] || page;
+  if (view !== "submit" && page !== "entry") entryOrigin = page === "goals" ? "goals" : "workflow";
+  const area = { entry: entryOrigin, mine: "workflow", moderate: "workflow", review: "maintainer" }[page] || page;
   if (view !== "submit" && $("#submit-dialog").open) $("#submit-dialog").close();
   for (const section of document.querySelectorAll("main > section")) {
     section.hidden = section.dataset.view !== page;
@@ -2468,7 +2614,7 @@ showKindFields();
 // Closing the form (the cross or Escape) goes back to the Goals page.
 $("[data-close-submit]").addEventListener("click", () => $("#submit-dialog").close());
 $("#submit-dialog").addEventListener("close", () => {
-  if (location.hash === "#submit") location.hash = "#workflow";
+  if (location.hash === "#submit") location.hash = "#" + entryOrigin;
 });
 for (const radio of $("#submit-form").elements.kind) radio.addEventListener("change", showKindFields);
 

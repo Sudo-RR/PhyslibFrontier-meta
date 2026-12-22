@@ -1364,3 +1364,13 @@ a.work-item-title:hover { color: var(--accent); text-decoration: underline; text
 }
 /* In dark mode the page is slate too, so the footer sheet is a shade darker, with an edge. */
 [data-theme="dark"] .site-foot { background: #070d16; box-shadow: 0 -1px 0 var(--line-dark); }
+
+/* Goals use the ticket list and agent sidebar, with the same actions as Workflow. */
+#browse-goals .site-filter-row { gap: 8px 14px; font-size: .875rem; }
+#browse-goals select { width: auto; max-width: 100%; padding: 6px 8px; }
+#browse-goals input[type="checkbox"] { width: auto; }
+#goal-results .row-vote { flex-direction: column; }
+#goal-results .goal-footer { flex-wrap: wrap; justify-content: flex-start; }
+#goal-results .goal-tags .filter-chip { white-space: normal; overflow-wrap: anywhere; }
+#goal-results .work-on { min-width: 0; }
+#goal-results .goal-panel-body { padding: 12px 0 0; }
