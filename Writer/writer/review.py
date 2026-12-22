@@ -132,8 +132,28 @@ def answer_for(job: dict, version: str, reviewer: local_review.LocalReview, back
             "pages": pages}
 
 
-def run(cfg: dict, reviewer_cfg: dict, backend: str, capacity: int, log, until=None) -> int:
-    """Review for the servers until Ctrl-C (or until `until()` says so): 0 when stopped, 1 on a problem."""
+class Limits:
+    """At most so many reviews an hour and a day (None: no limit)."""
+
+    def __init__(self, per_hour: int | None = None, per_day: int | None = None, clock=time.time):
+        self.per_hour, self.per_day, self.clock, self.done = per_hour, per_day, clock, []
+
+    def reached(self) -> bool:
+        now = self.clock()
+        self.done = [t for t in self.done if now - t < 86400]
+        return bool(self.per_day and len(self.done) >= self.per_day
+                    or self.per_hour and sum(1 for t in self.done if now - t < 3600) >= self.per_hour)
+
+    def count(self) -> None:
+        self.done.append(self.clock())
+
+
+def run(cfg: dict, reviewer_cfg: dict, backend: str, capacity: int, log, until=None, own_only: bool = False,
+        limits: Limits | None = None) -> int:
+    """Review for the servers until Ctrl-C (or until `until()` says so): 0 when stopped, 1 on a problem.
+    With own_only, only changes this person uploaded. With limits, at most so many an hour or a day: at a
+    limit it goes offline, so the servers don't wait for it, and comes back once it is under it."""
+    limits = limits or Limits()
     if backend not in BACKENDS:
         raise SystemExit("Reviewing for the servers uses Claude, as the reviewers do: Claude Code (--agent claude) "
                          "or your Anthropic API key (--agent api).")
@@ -151,8 +171,12 @@ def run(cfg: dict, reviewer_cfg: dict, backend: str, capacity: int, log, until=N
     version = desk.review_version(META / "Reviewer" / "reviewer.toml")
     model = reviewer_cfg["ai"]["model"]
     api_key = (SECRETS / "anthropic-api-key").read_text().strip() if backend == "api" else None
-    log(f"Reviewing for the reviewer servers as trusted reviewer @{me['login']}, up to {capacity} change(s) at a "
-        f"time, with {model} ({'Claude Code' if backend == 'claude' else 'your Anthropic API key'}). "
+    limited = ", ".join(f"at most {n} {per}" for n, per in ((limits.per_hour, "an hour"), (limits.per_day, "a day"))
+                        if n)
+    log(f"Reviewing for the reviewer servers as trusted reviewer @{me['login']}"
+        f"{', only your own changes' if own_only else ''}, up to {capacity} change(s) at a time"
+        f"{', ' + limited if limited else ''}, with {model} "
+        f"({'Claude Code' if backend == 'claude' else 'your Anthropic API key'}). "
         "Changes are read as text only; nothing of them runs here. Ctrl-C to stop.")
 
     stopping = threading.Event()
@@ -160,7 +184,10 @@ def run(cfg: dict, reviewer_cfg: dict, backend: str, capacity: int, log, until=N
     def stay_online() -> None:
         while not stopping.is_set():
             try:
-                client.call("online", {"capacity": capacity, "version": version})
+                if limits.reached():
+                    client.call("offline")   # at a limit: the servers mustn't wait for this computer
+                else:
+                    client.call("online", {"capacity": capacity, "version": version, "own_only": own_only})
             except Exception as error:  # noqa: BLE001 - tried again shortly
                 log(f"Couldn't tell PhyslibArena you are online: {error}")
             stopping.wait(CHECK_IN_SECONDS)
@@ -176,10 +203,21 @@ def run(cfg: dict, reviewer_cfg: dict, backend: str, capacity: int, log, until=N
                 if problem:
                     raise Stop(f"{problem}. Start it again to carry on with the latest version")
                 checked = time.monotonic()
-            job = (client.call("take", {"version": version}) or {}).get("job")
+            if limits.reached():
+                time.sleep(TAKE_EVERY_SECONDS)
+                continue
+            try:
+                job = (client.call("take", {"version": version}) or {}).get("job")
+            except (RuntimeError, OSError) as error:
+                # The Arena is away, or the connection dropped: carry on once it's back. A job this computer
+                # held lapses there, and the server reviews it itself.
+                log(f"Couldn't reach PhyslibArena ({error}); trying again in a minute.")
+                time.sleep(60)
+                continue
             if not job:
                 time.sleep(TAKE_EVERY_SECONDS)
                 continue
+            limits.count()
             payload = job["payload"]
             log(f"Reviewing change {payload['change_number']}, patch set {payload['patch_set']}, for the reviewers: "
                 "the security check and the code review.")
@@ -193,7 +231,7 @@ def run(cfg: dict, reviewer_cfg: dict, backend: str, capacity: int, log, until=N
                           "version": version}
             try:
                 client.call("answer", {"id": job["id"], "fingerprint": desk.fingerprint(payload), "result": answer})
-            except RuntimeError as error:
+            except (RuntimeError, OSError) as error:
                 log(f"Couldn't send the answer for change {payload['change_number']} ({error}); the server reviews "
                     "it itself.")
                 continue
@@ -220,8 +258,9 @@ def run(cfg: dict, reviewer_cfg: dict, backend: str, capacity: int, log, until=N
 
 
 def write_and_review(argv: list[str], cfg: dict, reviewer_cfg: dict, backend: str, capacity: int, log) -> int:
-    """`write-review`: write changes (`work`, in a separate process) and review for the servers in this one,
-    so the two never share anything, even when the review is of this writer's own change."""
+    """`write-review`: write a change (`work`, in a separate process) and review it, and only it, for the
+    servers in this one, so the two never share anything. Like `work`, one change by default, seen through
+    review until it merges or is abandoned; with --loop, one after another until Ctrl-C."""
     if not TOKEN_FILE.is_file():
         raise SystemExit("write-review is for trusted reviewers: make a review token on your Profile page on "
                          "PhyslibArena, run physlib-frontier review --set-token, then try again. To write "
@@ -235,7 +274,7 @@ def write_and_review(argv: list[str], cfg: dict, reviewer_cfg: dict, backend: st
     log("Writing in a separate process: " + " ".join(["work", *argv]))
     writer = subprocess.Popen(command, env={**os.environ})
     try:
-        run(cfg, reviewer_cfg, backend, capacity, log, until=lambda: writer.poll() is not None)
+        run(cfg, reviewer_cfg, backend, capacity, log, until=lambda: writer.poll() is not None, own_only=True)
     finally:
         if writer.poll() is None:
             writer.terminate()

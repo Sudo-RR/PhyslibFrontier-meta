@@ -172,12 +172,14 @@ class Desk:
         with urllib.request.urlopen(request, timeout=60) as response:
             return json.loads(response.read(4_000_000) or b"null")
 
-    def online(self, version: str) -> bool:
-        """Whether a trusted reviewer with this review version is online with room for a job."""
+    def online(self, version: str, uploader: str | None = None) -> bool:
+        """Whether a trusted reviewer with this review version is online with room for a change `uploader`
+        uploaded (one may review only their own changes)."""
         if not self.enabled:
             return False
         try:
-            return bool((self._request("/api/desk/server/available", {"version": version}) or {}).get("available"))
+            return bool((self._request("/api/desk/server/available", {"version": version, "uploader": uploader})
+                         or {}).get("available"))
         except Exception as error:  # noqa: BLE001 - the Arena being away just means: review it here
             self.log(f"Couldn't ask PhyslibArena whether a trusted reviewer is online: {error}")
             return False

@@ -121,9 +121,13 @@ A maintainer can make you a **trusted reviewer** on PhyslibArena. You can then d
 
 ```sh
 physlib-frontier review --set-token   # once: paste the review token from your Profile page on PhyslibArena
-physlib-frontier review               # review until Ctrl-C (--capacity 2 to take two changes at a time)
-physlib-frontier write-review --loop  # write changes (as work, in a separate process) and review at the same time
+physlib-frontier review               # review anyone's changes until Ctrl-C
+physlib-frontier review --self-review-only --max-per-hour 6 --max-per-day 40   # only your own, and at most so many
+physlib-frontier write-review         # make one change (as work, in a separate process) and review it yourself
+physlib-frontier write-review --loop  # the same, one change after another until Ctrl-C
 ```
+
+`--capacity 2` takes two changes at a time. At a limit, it goes offline until it is under it again, so the servers don't wait for it. If the Arena can't be reached, it waits and carries on. `write-review` reviews only changes you uploaded, and, like `work`, sees its change through review until it merges or is abandoned.
 
 While it runs, it tells the Arena you are online, takes the changes the servers hand you, and answers each with the security check and the code review, using the reviewers' own instructions, handbook pages, scoring and model, exactly as the server sends them. **Nothing of a change runs on your computer:** it is read as text, by a model with no tools, and never checked out; the static security checks, the build and CI stay on the servers, which check every answer, name you on the reviews you do, and do the checks themselves if you don't answer in time. Each check is a fresh call: the review knows nothing of what any writer on your computer did, even for a change it wrote. It only runs on the latest code (your copy must be exactly the latest `main`, with nothing edited), and uses Claude, as the reviewers do: Claude Code on your subscription, or `--agent api`. See [the reviewer's README](../Reviewer/README.md#trusted-reviewers) for how the servers use it.
 

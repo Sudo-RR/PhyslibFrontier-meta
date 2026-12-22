@@ -71,6 +71,23 @@ class Answer(unittest.TestCase):
 
 
 @unittest.skipUnless(LOADED, "needs the writer's packages")
+class RateLimits(unittest.TestCase):
+    def test_at_most_so_many_an_hour_and_a_day(self):
+        now = [0.0]
+        limits = review.Limits(per_hour=2, per_day=3, clock=lambda: now[0])
+        self.assertFalse(limits.reached())
+        limits.count(); limits.count()
+        self.assertTrue(limits.reached())          # two this hour
+        now[0] += 3601
+        self.assertFalse(limits.reached())
+        limits.count()
+        self.assertTrue(limits.reached())          # three today
+        now[0] += 86400
+        self.assertFalse(limits.reached())
+        self.assertFalse(review.Limits().reached())   # no limits
+
+
+@unittest.skipUnless(LOADED, "needs the writer's packages")
 class Refusals(unittest.TestCase):
     def test_only_claude_reviews(self):
         with self.assertRaises(SystemExit):

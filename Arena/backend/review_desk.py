@@ -54,7 +54,8 @@ CREATE TABLE IF NOT EXISTS desk_online (
     login TEXT PRIMARY KEY COLLATE NOCASE,
     capacity INTEGER NOT NULL,
     version TEXT NOT NULL,
-    seen_at REAL NOT NULL
+    seen_at REAL NOT NULL,
+    own_only INTEGER NOT NULL DEFAULT 0   -- only reviews of changes they uploaded themselves
 );
 CREATE TABLE IF NOT EXISTS desk_jobs (
     id TEXT PRIMARY KEY,
@@ -169,15 +170,18 @@ class ReviewDesk:
 
     # ------------------------------------------------------------ a trusted reviewer, online
 
-    def check_in(self, login: str, capacity: object, version: object) -> None:
+    def check_in(self, login: str, capacity: object, version: object, own_only: object = False) -> None:
         if type(capacity) is not int or not 1 <= capacity <= MAX_CAPACITY:
             raise ValueError(f"Take from 1 to {MAX_CAPACITY} changes at a time.")
         if not isinstance(version, str) or not VERSION.fullmatch(version):
             raise ValueError("No review version.")
+        if not isinstance(own_only, bool):
+            raise ValueError("own_only is true or false.")
         with closing(self._connect()) as conn, conn:
-            conn.execute("INSERT INTO desk_online VALUES (?, ?, ?, ?) ON CONFLICT(login) DO UPDATE SET "
-                         "capacity = excluded.capacity, version = excluded.version, seen_at = excluded.seen_at",
-                         (login, capacity, version, self.clock()))
+            conn.execute("INSERT INTO desk_online (login, capacity, version, seen_at, own_only) VALUES (?, ?, ?, ?, ?) "
+                         "ON CONFLICT(login) DO UPDATE SET capacity = excluded.capacity, version = excluded.version, "
+                         "seen_at = excluded.seen_at, own_only = excluded.own_only",
+                         (login, capacity, version, self.clock(), int(own_only)))
 
     def check_out(self, login: str) -> None:
         with closing(self._connect()) as conn, conn:
@@ -192,15 +196,18 @@ class ReviewDesk:
         conn.execute("DELETE FROM desk_jobs WHERE created_at < ?", (now - KEEP_SECONDS,))
         conn.execute("DELETE FROM desk_online WHERE seen_at < ?", (now - ONLINE_SECONDS,))
 
-    def _room(self, conn: sqlite3.Connection, version: str, login: str | None = None) -> list[str]:
-        """Trusted reviewers online with this version and room for another job (only `login`, if given)."""
+    def _room(self, conn: sqlite3.Connection, version: str, login: str | None = None,
+              uploader: str | None = None) -> list[str]:
+        """Trusted reviewers online with this version and room for another job (only `login`, if given), who
+        would take a change `uploader` uploaded (one reviewing only their own changes takes only theirs)."""
         now = self.clock()
-        rows = conn.execute("SELECT o.login, o.capacity, (SELECT COUNT(*) FROM desk_jobs j WHERE j.state = 'reserved' "
-                            "AND j.reviewer = o.login COLLATE NOCASE) AS held FROM desk_online o JOIN trusted_reviewers r "
-                            "ON r.login = o.login WHERE o.version = ? AND o.seen_at >= ?",
+        rows = conn.execute("SELECT o.login, o.capacity, o.own_only, (SELECT COUNT(*) FROM desk_jobs j WHERE "
+                            "j.state = 'reserved' AND j.reviewer = o.login COLLATE NOCASE) AS held FROM desk_online o "
+                            "JOIN trusted_reviewers r ON r.login = o.login WHERE o.version = ? AND o.seen_at >= ?",
                             (version, now - ONLINE_SECONDS)).fetchall()
         return [row["login"] for row in rows if row["held"] < row["capacity"]
-                and (login is None or row["login"].lower() == login.lower())]
+                and (login is None or row["login"].lower() == login.lower())
+                and (uploader is None or not row["own_only"] or row["login"].lower() == uploader.lower())]
 
     def take(self, login: str, version: object) -> dict | None:
         """The oldest open job for this review version, reserved for this reviewer, or None."""
@@ -210,8 +217,13 @@ class ReviewDesk:
             self._tidy(conn)
             if not self._room(conn, version, login):
                 return None
-            row = conn.execute("SELECT * FROM desk_jobs WHERE state = 'open' AND version = ? ORDER BY created_at LIMIT 1",
-                               (version,)).fetchone()
+            own_only = conn.execute("SELECT own_only FROM desk_online WHERE login = ?", (login,)).fetchone()
+            if own_only and own_only[0]:
+                row = conn.execute("SELECT * FROM desk_jobs WHERE state = 'open' AND version = ? AND uploader = ? "
+                                   "COLLATE NOCASE ORDER BY created_at LIMIT 1", (version, login)).fetchone()
+            else:
+                row = conn.execute("SELECT * FROM desk_jobs WHERE state = 'open' AND version = ? ORDER BY created_at "
+                                   "LIMIT 1", (version,)).fetchone()
             if row is None:
                 return None
             if conn.execute("UPDATE desk_jobs SET state = 'reserved', reviewer = ?, reserved_at = ? "
@@ -235,12 +247,13 @@ class ReviewDesk:
 
     # ------------------------------------------------------------ the reviewer servers
 
-    def available(self, version: object) -> bool:
+    def available(self, version: object, uploader: object = None) -> bool:
+        """Whether a trusted reviewer would take a change `uploader` uploaded, with this review version, now."""
         if not isinstance(version, str) or not VERSION.fullmatch(version):
             return False
         with closing(self._connect()) as conn, conn:
             self._tidy(conn)
-            return bool(self._room(conn, version))
+            return bool(self._room(conn, version, uploader=uploader if isinstance(uploader, str) else None))
 
     def post(self, server: str, payload: object, fingerprint: object, uploader: object) -> str:
         if not isinstance(payload, dict) or not isinstance(fingerprint, str) or not re.fullmatch(r"[0-9a-f]{64}", fingerprint):

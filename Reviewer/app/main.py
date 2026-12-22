@@ -61,7 +61,7 @@ from pathlib import Path
 import changelog
 import desk
 import handbooks
-from reviewer_keys import KeyedAI, NoKey, ReviewerKeys
+from reviewer_keys import KeyedAI, NoKey, ProviderError, ReviewerKeys
 import ai
 from ai import ReviewUnavailable, describe_change
 from gerrit import Gerrit, GerritError
@@ -311,11 +311,14 @@ class Reviewer:
                 reviewed = False
                 for change in self.gerrit.open_changes(gerrit_cfg["project"], gerrit_cfg["branch"]):
                     if change["current_revision"] not in self.state.data["reviewed"]:
+                        waiting = self.state.data.get("provider_errors", {}).get(change["current_revision"])
+                        if waiting and waiting["next"] > time.time():
+                            continue   # the AI provider failed on it lately: tried again after a pause
                         if changelog.closed_for_good(change, self.cfg):
                             continue   # restored after being closed for good: keep_claims abandons it again
                         # With a trusted reviewer online, no key is leased now: review() hands them the AI
                         # checks, and leases one only if it falls back to doing them itself.
-                        if not self.desk.online(self.review_version) and not self.choose_key(change):
+                        if not self.desk.online(self.review_version, uploader(change)) and not self.choose_key(change):
                             continue   # another change may have its author's own key
                         self.review_with_retries(change)
                         reviewed = True
@@ -589,6 +592,25 @@ class Reviewer:
         except NoKey as why:
             # Not the change's fault: it's reviewed again once there is a key, without counting as an attempt.
             log(f"Change {change['_number']} waits for a key: {why}.")
+        except ProviderError as error:
+            # Nor this, most likely: the AI provider failed (the key now rests). Try again later, after longer
+            # each time, and give up only after max_provider_errors of these.
+            failures = self.state.data.setdefault("provider_errors", {})
+            count = failures.get(rev, {}).get("count", 0) + 1
+            limit = self.cfg["gerrit"].get("max_provider_errors", 4)
+            if count >= limit:
+                log(f"Giving up on change {change['_number']}: the AI provider failed {count} times ({error}).")
+                self._post(change, rev, {}, f"The reviewer couldn't finish reviewing this patch set: the AI provider "
+                                            f"failed {count} times, on different reviewer keys ({error}). A person "
+                                            "needs to look at it.", {})
+                self._mark_reviewed(rev, "gave up: provider")
+                failures.pop(rev, None)
+            else:
+                wait = min(60, 10 * count) * 60
+                failures[rev] = {"count": count, "next": time.time() + wait}
+                log(f"Change {change['_number']}: the AI provider failed ({error}); trying again in {wait // 60} "
+                    "minutes, on another key.")
+            self.state.save()
         except Exception as error:  # noqa: BLE001 - one bad change mustn't stop the server
             traceback.print_exc()
             attempts = self.state.data["attempts"].get(rev, 0) + 1
@@ -1010,7 +1032,7 @@ class Reviewer:
     def _may_hand_off(self, change: dict) -> bool:
         """Whether this change's AI checks may go to a trusted reviewer: one is online, and the change hasn't
         been reviewed with another provider's model (a change is one provider's throughout)."""
-        if not self.desk.online(self.review_version):
+        if not self.desk.online(self.review_version, uploader(change)):
             return False
         try:
             return self.reviewed_by(change) in (None, desk.PROVIDER)
@@ -1130,6 +1152,7 @@ class Reviewer:
     def _mark_reviewed(self, rev: str, result: object) -> None:
         self.state.data["reviewed"][rev] = {"at": datetime.datetime.now(datetime.UTC).isoformat(), "result": result}
         self.state.data["attempts"].pop(rev, None)
+        self.state.data.get("provider_errors", {}).pop(rev, None)
         self.state.save()
 
     def _remember_dependencies(self, key: str) -> None:

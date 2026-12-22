@@ -10,10 +10,12 @@
     ./Writer/write work --change N         revise change N
     ./Writer/write review                  for a trusted reviewer: do the reviewer servers' security checks
                                            and code reviews on your computer (reading changes as text; the
-                                           build and CI stay on the servers) until Ctrl-C
+                                           build and CI stay on the servers) until Ctrl-C; --self-review-only
+                                           for only your own changes, --max-per-hour N, --max-per-day N
     ./Writer/write review --set-token      store your review token, made on your Profile page on PhyslibArena
-    ./Writer/write write-review [work options]  for a trusted reviewer: work (in a separate process) and
-                                           review for the servers at the same time
+    ./Writer/write write-review [work options]  for a trusted reviewer: make one change (as work, in a
+                                           separate process) and review it yourself, until it merges or is
+                                           abandoned; with --loop, one after another
     ./Writer/write doctor                  check that everything the writer needs is in place
     ./Writer/write list                    list the tasks
     ./Writer/write questions               list the questions, open ones first (from the Core server)
@@ -829,6 +831,10 @@ def main() -> int:
     parser.add_argument("--set-token", action="store_true", help="with review: store your review token")
     parser.add_argument("--capacity", type=int, default=1,
                         help="with review and write-review: changes to review at once (1 to 4)")
+    parser.add_argument("--self-review-only", action="store_true",
+                        help="with review: review only changes you uploaded yourself")
+    parser.add_argument("--max-per-hour", type=int, help="with review: at most this many reviews an hour")
+    parser.add_argument("--max-per-day", type=int, help="with review: at most this many reviews a day")
     args = parser.parse_args()
     if args.goal:
         raise SystemExit("--goal is now --question.")
@@ -882,10 +888,16 @@ def main() -> int:
             return review.set_token()
         if not 1 <= args.capacity <= 4:
             raise SystemExit("--capacity is from 1 to 4.")
+        if any(n is not None and n < 1 for n in (args.max_per_hour, args.max_per_day)):
+            raise SystemExit("--max-per-hour and --max-per-day are at least 1.")
         backend = choose_agent(args.agent, cfg)
         if args.task == "review":
-            return review.run(cfg, reviewer_cfg, backend, args.capacity, log)
+            return review.run(cfg, reviewer_cfg, backend, args.capacity, log, own_only=args.self_review_only,
+                              limits=review.Limits(args.max_per_hour, args.max_per_day))
         passed = strip_option(sys.argv[2:], "--capacity")   # the rest go to `work`
+        for option in ("--max-per-hour", "--max-per-day"):
+            passed = strip_option(passed, option)
+        passed = [a for a in passed if a != "--self-review-only"]   # write-review reviews only its own anyway
         return review.write_and_review(passed, cfg, reviewer_cfg, backend, args.capacity, log)
     if args.task == "work":
         return work(args, cfg, reviewer_cfg, tasks, project_url)

@@ -12,6 +12,7 @@ branch = "main"
 poll_seconds = 60           # how often to look for new patch sets
 submit = true               # submit a change once its votes allow it
 max_attempts = 3            # give up on a patch set after this many crashed reviews
+max_provider_errors = 4     # or after this many AI provider failures (tried again after 10, 20, 30... minutes)
 # Once a day, abandon open changes this server has reviewed that have had no
 # activity (no new patch set, vote or comment) for this many days, so the
 # queue shows only live work. Anyone can restore one. 0 turns this off.

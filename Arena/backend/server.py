@@ -374,7 +374,8 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
                 try:
                     payload = self.read_json(DESK_REQUEST_LIMIT if path == "/api/desk/server/jobs" else REQUEST_LIMIT)
                     if path == "/api/desk/server/available":
-                        return self.json(HTTPStatus.OK, {"available": review_desk.available(payload.get("version"))})
+                        return self.json(HTTPStatus.OK, {"available": review_desk.available(
+                            payload.get("version"), payload.get("uploader"))})
                     if path == "/api/desk/server/jobs":
                         return self.json(HTTPStatus.OK, {"id": review_desk.post(
                             server, payload.get("payload"), payload.get("fingerprint"), payload.get("uploader"))})
@@ -398,7 +399,8 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
                     if path == "/api/desk/reviewer/me":
                         return self.json(HTTPStatus.OK, {"login": reviewer, "trusted": True})
                     if path == "/api/desk/reviewer/online":
-                        review_desk.check_in(reviewer, payload.get("capacity"), payload.get("version"))
+                        review_desk.check_in(reviewer, payload.get("capacity"), payload.get("version"),
+                                             payload.get("own_only", False))
                         return self.json(HTTPStatus.OK, {"online": True})
                     if path == "/api/desk/reviewer/offline":
                         review_desk.check_out(reviewer)

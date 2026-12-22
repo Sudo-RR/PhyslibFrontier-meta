@@ -122,6 +122,21 @@ class Desk(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.desk.set_trusted("not a login!", "m", True)
 
+    def test_a_reviewer_of_only_their_own_changes_takes_only_those(self):
+        self.desk.set_trusted("bob", "maintainer", True)
+        self.desk.check_in("bob", 1, VERSION, own_only=True)
+        self.assertTrue(self.desk.available(VERSION, "bob"))
+        self.assertTrue(self.desk.available(VERSION, "BOB"))          # logins match whatever their case
+        self.assertFalse(self.desk.available(VERSION, "carol"))       # the server won't wait for bob on carol's
+        carols = self.desk.post("reviewer-1", {"change_number": 11, "patch_set": 1, "version": VERSION}, FINGERPRINT,
+                                "carol")
+        self.assertIsNone(self.desk.take("bob", VERSION))
+        bobs = self.job(change=12)                                     # uploaded by bob
+        self.assertEqual(self.desk.take("bob", VERSION)["id"], bobs)
+        self.assertEqual(self.desk.status("reviewer-1", carols)["state"], "open")
+        with self.assertRaises(ValueError):
+            self.desk.check_in("bob", 1, VERSION, own_only="yes")
+
     def test_deleting_an_account_forgets_the_trust(self):
         token = self.trusted()
         self.assertEqual(self.desk.forget("alice"), {"trusted_reviewer": 1})
