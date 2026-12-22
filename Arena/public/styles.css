@@ -1374,3 +1374,12 @@ a.work-item-title:hover { color: var(--accent); text-decoration: underline; text
 #goal-results .goal-tags .filter-chip { white-space: normal; overflow-wrap: anywhere; }
 #goal-results .work-on { min-width: 0; }
 #goal-results .goal-panel-body { padding: 12px 0 0; }
+
+/* Phone shortcuts keep the sidebar and workflow stages within reach. */
+.mobile-section-jumps { display: none; }
+@media (max-width: 680px) {
+  .mobile-section-jumps { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin-block: .75rem; font-size: .875rem; }
+  .mobile-section-jumps a { display: inline-flex; align-items: center; min-height: 44px; }
+  .row-vote { gap: 4px; }
+  .row-vote-button { display: grid; place-items: center; min-width: 44px; min-height: 44px; padding: 0; }
+}

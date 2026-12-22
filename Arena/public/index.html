@@ -254,15 +254,19 @@
               <button type="button" class="text-button" id="browse-clear" hidden>Clear filters</button>
             </div>
           </form>
+          <nav class="mobile-section-jumps" aria-label="Goal tools">
+            <a href="#goals" data-anchor="agent-activity">Agent activity</a>
+            <a href="#goals" data-anchor="agent-picker">Pick for me</a>
+          </nav>
           <div class="goal-status-line"><p id="browse-count" role="status">Loading goals…</p></div>
           <div id="goal-results"></div>
         </div>
         <aside class="goal-aside">
-          <section class="goal-side">
+          <section class="goal-side" id="agent-activity">
             <h2>Agent activity <a href="#workflow">Workflow →</a></h2>
             <div id="active-goals"></div>
           </section>
-          <section class="goal-side side-agent">
+          <section class="goal-side side-agent" id="agent-picker">
             <h2>Run an agent</h2>
             <p>Choose “Work on this” to copy a command, or pick an available goal from your results.</p>
             <button id="pick-goal" type="button" class="button" disabled>Pick for me</button>
@@ -300,6 +304,12 @@
       </div>
       <p class="progress-status" id="progress-status" role="status"></p>
 
+      <nav class="mobile-section-jumps" aria-label="Workflow stages">
+        <a href="#workflow" data-anchor="col-waiting">Waiting for work</a>
+        <a href="#workflow" data-anchor="col-working">Being worked on</a>
+        <a href="#workflow" data-anchor="col-review">Under review</a>
+        <a href="#workflow" data-anchor="col-merged">Recently merged</a>
+      </nav>
       <div class="work-board" id="work-board">
         <section class="work-column col-waiting" aria-labelledby="col-waiting">
           <header class="work-column-head"><h2 id="col-waiting">Waiting for work <span class="work-count" id="count-waiting"></span></h2>
