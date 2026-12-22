@@ -147,6 +147,17 @@ Feature: What the reviewer does
       Given a writer's claimed change was sent back 9 times
       Then the claim is out of revisions
 
+    Scenario: A change closed for good stays closed, even if someone restores it
+      Given a writer's claimed change was sent back 9 times and abandoned, then restored with a new patch set
+      When the reviewer keeps the claims
+      Then it abandons the change again, without reviewing it
+
+    Scenario: A lapsed claim can't be restored once another writer has claimed its question
+      Given a writer's claim on the question "q" lapsed with revisions left
+      And another writer claimed "q" in change 80, and then the first change was restored
+      When the reviewer keeps the claims
+      Then it abandons the restored change again, saying change 80 claims "q" now
+
   Rule: Only the reviewer servers' accounts speak for the reviewer
 
     Anyone signed in to Gerrit can post a message with any tag. The reviewer, the writers and
