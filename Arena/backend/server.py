@@ -178,6 +178,15 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
     def stuck_changes() -> list[dict]:
         return stuck(activity.changes())
 
+    def person_needed_changes() -> list[dict]:
+        """Open changes the reviewers couldn't vote on ("a person needs to look at it"), for the Maintainer page,
+        with whether a maintainer has already asked for them to be reviewed again."""
+        asked = review_desk.asked_again()
+        return [{"number": c["number"], "subject": c["subject"], "url": c["url"], "kind": c["kind"],
+                 "author": c["author"], "patch_set": c["patch_set"], "revision": c["revision"], "updated": c["updated"],
+                 "why": c["needs_person"], "asked": asked.get(c["revision"])}
+                for c in activity.changes() if c.get("needs_person") and c["status"] not in ("merged", "abandoned")]
+
     def people() -> list[dict]:
         return people_list(auth.last_sign_ins() if auth else {}, submissions.counts_by_author(),
                            votes.activity_by_person(), reviewer_keys.counts_by_owner(), activity.changes(),
@@ -188,7 +197,8 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
         """For a maintainer: how many things wait for one (proposals to decide, and stuck changes)."""
         if not maintainer:
             return None
-        return {"proposals": len(submissions.pending()), "stuck": len(stuck_changes())}
+        return {"proposals": len(submissions.pending()), "stuck": len(stuck_changes()),
+                "needs_person": sum(1 for c in person_needed_changes() if not c["asked"])}
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "PhyslibArena"
@@ -362,7 +372,8 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
                 if not maintainer:
                     return self.json(HTTPStatus.FORBIDDEN, {"error": "Only maintainers can see the holding area."})
                 return self.json(HTTPStatus.OK, {"submissions": [s.public() for s in submissions.pending()],
-                                                 "stuck": stuck_changes(), "can_approve": core.can_write})
+                                                 "stuck": stuck_changes(), "needs_person": person_needed_changes(),
+                                                 "can_approve": core.can_write})
             return self.json(HTTPStatus.NOT_FOUND, {"error": "Page not found."})
 
         # ------------------------------------------------------------ POST
@@ -402,6 +413,13 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
                     if path == "/api/desk/server/cancel":
                         review_desk.cancel(server, payload.get("id"))
                         return self.json(HTTPStatus.OK, {"cancelled": True})
+                    if path == "/api/desk/server/review-again":
+                        # The patch sets maintainers asked to have reviewed again. The server decides: it only
+                        # reviews again one it couldn't vote on itself.
+                        return self.json(HTTPStatus.OK, {"requests": review_desk.waiting_again()})
+                    if path == "/api/desk/server/review-again/taken":
+                        review_desk.taken_up(server, payload.get("id"))
+                        return self.json(HTTPStatus.OK, {"taken": True})
                 except ValueError as error:
                     return self.json(HTTPStatus.BAD_REQUEST, {"error": str(error)})
                 return self.json(HTTPStatus.NOT_FOUND, {"error": "Page not found."})
@@ -495,6 +513,15 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
                     return self.json(HTTPStatus.OK, {"deleted": removed}, *([("Set-Cookie", cookie)] if cookie else []))
                 if path == "/api/reviewer-keys":
                     return self.json(HTTPStatus.OK, {"key": reviewer_keys.add(user.login, payload)})
+                if path == "/api/review-again":
+                    if user.login not in maintainers:
+                        return self.json(HTTPStatus.FORBIDDEN, {"error": "Only maintainers can ask for a review again."})
+                    number = payload.get("number")
+                    found = next((c for c in person_needed_changes() if c["number"] == number), None)
+                    if isinstance(number, bool) or found is None:
+                        raise ValueError("That change isn't one the reviewers couldn't vote on.")
+                    review_desk.ask_again(found["number"], found["revision"], user.login)
+                    return self.json(HTTPStatus.OK, {"asked": True})
                 if path == "/api/trusted":
                     if user.login not in maintainers:
                         return self.json(HTTPStatus.FORBIDDEN, {"error": "Only maintainers decide who is a trusted reviewer."})
