@@ -17,6 +17,7 @@ async function api(path, body) {
   return data;
 }
 
+let nextRouteNotice = "";
 function notice(text) {
   const box = $("#notice");
   box.textContent = text || "";
@@ -305,7 +306,7 @@ function discussion(section, item, onCount = () => {}) {
   section.querySelector(".sign-in-note").hidden = Boolean(state.user);
   section.querySelector("[data-sign-in-inline]").onclick = (event) => {
     event.preventDefault();
-    $("#access-dialog").showModal();
+    openAccess();
   };
   compose.onsubmit = async (event) => {
     event.preventDefault();
@@ -1884,7 +1885,7 @@ function voteControl(item, title, votes) {
     button.title = words;
     button.setAttribute("aria-label", `${words} ${title}`);
     button.addEventListener("click", async () => {
-      if (!state.user) return $("#access-dialog").showModal();
+      if (!state.user) return openAccess();
       const next = button.getAttribute("aria-pressed") === "true" ? 0 : value;
       try {
         const result = await api("/api/votes", { item, value: next });
@@ -2311,6 +2312,12 @@ async function route() {
     menu.classList.toggle("current", Boolean(menu.querySelector("a[aria-current]")));
     menu.open = false;
   }
+  if (nextRouteNotice) {
+    notice(nextRouteNotice);
+    nextRouteNotice = "";
+  }
+  $("#sign-in").href = `/auth/github/start?return=${encodeURIComponent(location.hash || "#goals")}`;
+
   closePhoneNav();
   clearInterval(progressTimer);
   if (page === "workflow" && view !== "submit") {
@@ -2462,6 +2469,7 @@ function showKindFields() {
   text.required = kind !== "paper";
   $("#text-label").textContent = kind === "paper" ? "Why this paper? (optional)" : "Proposal";
   $("[data-reference]").hidden = kind === "paper";
+  $("#submit-form").elements.reference.disabled = kind === "paper";
   $("#kind-help").textContent = $("#submit-form").querySelector("input[name=kind]:checked").closest("label").dataset.help;
 }
 showKindFields();
@@ -2490,8 +2498,8 @@ $("#submit-form").addEventListener("submit", async (event) => {
     await api("/api/submissions", data);
     form.reset();
     showKindFields();
+    nextRouteNotice = "Thank you. Your submission is waiting for a maintainer.";
     location.hash = "#mine";
-    notice("Thank you. Your submission is waiting for a maintainer.");
   } catch (error) {
     // Shown in the form, which covers the page's own notice.
     const status = $("#submit-status");
@@ -2530,8 +2538,6 @@ async function start() {
     node.href = href;
   }
   $("#sign-in").hidden = Boolean(user) || !state.sign_in;
-  const start = `/auth/github/start?return=${encodeURIComponent(location.hash || "#goals")}`;
-  for (const a of document.querySelectorAll("#sign-in, #github-sign-in, [data-sign-in]")) a.href = start;
   $("#account").hidden = !user;
   $("#add-reviewer-key").hidden = !user && !state.sign_in;   // a read-only Arena has no Profile page
   $("#sign-out").hidden = !state.sign_in;
@@ -2550,26 +2556,35 @@ async function start() {
 
 start();
 
+const defaultAccessDescription = $("#access-description").textContent;
+
+// Set the return destination when the action is taken, before closing a submission dialog.
+function openAccess(returnHash = location.hash || "#goals") {
+  $("#access-description").textContent = returnHash === "#mine/reviewer-keys"
+    ? "Use your GitHub account to add a reviewer key and help review changes to PhyslibFrontier."
+    : defaultAccessDescription;
+  $("#github-sign-in").href = `/auth/github/start?return=${encodeURIComponent(returnHash)}`;
+  if ($("#submit-dialog").open) $("#submit-dialog").close();
+  $("#access-dialog").showModal();
+}
+
 // Sign in: say what the GitHub account is for before leaving for GitHub.
 for (const opener of document.querySelectorAll("#sign-in, [data-sign-in]")) {
   opener.addEventListener("click", (event) => {
     event.preventDefault();
-    if ($("#submit-dialog").open) $("#submit-dialog").close();
-    $("#access-dialog").showModal();
+    openAccess();
   });
 }
 $("[data-close-access]").addEventListener("click", () => $("#access-dialog").close());
 
-// Home page: "Add a reviewer key" goes to the reviewer keys on the Profile page, which needs signing in
-// first; signing in then comes back there.
-$("#add-reviewer-key").addEventListener("click", (event) => {
-  if (state.user) return;
-  event.preventDefault();
-  const button = $("#github-sign-in"), usual = button.href;
-  button.href = `/auth/github/start?return=${encodeURIComponent("#mine/reviewer-keys")}`;
-  $("#access-dialog").addEventListener("close", () => { button.href = usual; }, { once: true });
-  $("#access-dialog").showModal();
-});
+// Every reviewer-key entry point needs the same sign-in gate and return destination.
+for (const opener of document.querySelectorAll('a[href="#mine/reviewer-keys"]')) {
+  opener.addEventListener("click", (event) => {
+    if (state.user) return;
+    event.preventDefault();
+    openAccess("#mine/reviewer-keys");
+  });
+}
 
 // About: mark the section the reader chose in the list beside the text.
 for (const item of document.querySelectorAll(".about-layout .site-sidebar-link")) {

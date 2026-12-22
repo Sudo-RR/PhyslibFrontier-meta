@@ -25,7 +25,13 @@ FLOW_SECONDS = 10 * 60
 SESSION_SECONDS = 7 * 24 * 60 * 60
 TOKEN = re.compile(r'[A-Za-z0-9_-]{43}')
 LOGIN = re.compile(r'[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})')
-RETURN_HASH = re.compile(r'#(?:home|activity|reviewing|goals|directions|submit|mine|review|about|papers|question/[a-z0-9-]{1,64}|goal/[a-z0-9-]{1,64}|paper/[A-Za-z0-9._-]{1,64})')
+# Keep the return destination on the Arena, including its goal and handbook deep links.
+RETURN_HASH = re.compile(
+    r'#(?:home|activity|workflow|goals|directions|submit|mine|mine/reviewer-keys|review|maintainer|about|papers'
+    r'|(?:question|goal|direction)/[a-z0-9-]{1,64}|paper/[A-Za-z0-9._-]{1,64}'
+    r'|behaviour(?:/[A-Za-z0-9_-]{1,128})?'
+    r'|reviewing(?:/[A-Za-z0-9_-]{1,32}(?:%3A|:)[A-Za-z0-9_.-]{1,96})?)'
+)
 COOKIE_PATH = re.compile(r'/(?:[A-Za-z0-9_-]+/)*')
 SCHEMA = '''
 CREATE TABLE IF NOT EXISTS oauth_flows (
