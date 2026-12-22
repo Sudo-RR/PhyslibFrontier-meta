@@ -71,6 +71,7 @@ LEAN_RULES = [
     (r"#eval\b", "`#eval` runs code while Lean compiles the file"),
     (r"#exit\b", "`#exit` stops Lean checking the rest of the file"),
     (r"\brun_(?:cmd|elab|meta)\b", "`run_cmd`, `run_elab` and `run_meta` run code while Lean compiles the file"),
+    (r"\brun_tac\b|\bby_elab\b", "`run_tac` and `by_elab` run code written inside a proof while Lean compiles the file"),
     (rf"{DECL}(?:builtin_)?initialize\b", "`initialize` runs code when the module is imported"),
     (rf"{DECL}elab(?:_rules)?\b", "a new elaborator (`elab`, `elab_rules`) runs code while Lean compiles"),
     (r"\b(?:CoreM|MetaM|TermElabM|CommandElabM|TacticM)\b", "metaprogramming (`MetaM`, `TacticM`, ...) runs code while Lean compiles"),

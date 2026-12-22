@@ -22,7 +22,7 @@ Block for anything you find this way, even if it isn't on the list. The list hol
 Block the change if it contains any of the following.
 
 **1. Code that runs at build time or import time.** Lean runs some code while it compiles a file, on the machine building it. Block:
-- `#eval`, `#eval!`, `run_cmd`, `run_elab`, `run_meta` and `#exit`, wherever they appear. `#exit` counts because it stops Lean checking the rest of the file.
+- `#eval`, `#eval!`, `run_cmd`, `run_elab`, `run_meta`, `run_tac`, `by_elab` and `#exit`, wherever they appear, inside proofs too. `#exit` counts because it stops Lean checking the rest of the file.
 - `initialize` and `builtin_initialize`, which run when a module is imported.
 - New elaborators, commands or tactics that do more than rearrange syntax: `elab`, `elab_rules`, and code in `CoreM`, `MetaM`, `TermElabM`, `CommandElabM` or `TacticM`. Plain `macro`, `macro_rules`, `syntax` and `notation` are fine only when they expand to ordinary terms or tactics.
 - Changes to the environment from code: `addDecl`, `addAndCompile`, `modifyEnv`, `setEnv`, or anything else that adds declarations without writing them out in source.

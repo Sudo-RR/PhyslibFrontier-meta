@@ -48,7 +48,9 @@ class Rules(unittest.TestCase):
 
     def test_code_that_runs_at_build_time(self):
         for text, words in [("#eval 1 + 1", "`#eval`"), ("#eval! foo", "`#eval`"), ("#exit", "`#exit`"),
-                            ("run_cmd pure ()", "`run_cmd`"), ("initialize foo : Nat ← pure 1", "`initialize`"),
+                            ("run_cmd pure ()", "`run_cmd`"),
+                            ("lemma l : True := by run_tac pure ()", "`run_tac`"),
+                            ("lemma l : True := by_elab pure (Lean.mkConst ``True.intro)", "`by_elab`"), ("initialize foo : Nat ← pure 1", "`initialize`"),
                             ("builtin_initialize pure ()", "`initialize`"), ("elab \"x\" : term => pure default", "elaborator"),
                             ("elab_rules : term | _ => pure default", "elaborator"), ("def t : MetaM Unit := pure ()", "metaprogramming"),
                             ("def t : TacticM Unit := pure ()", "metaprogramming"), ("#check modifyEnv", "environment"),
