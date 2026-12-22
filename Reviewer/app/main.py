@@ -299,6 +299,8 @@ class Reviewer:
                 reviewed = False
                 for change in self.gerrit.open_changes(gerrit_cfg["project"], gerrit_cfg["branch"]):
                     if change["current_revision"] not in self.state.data["reviewed"]:
+                        if changelog.closed_for_good(change, self.cfg):
+                            continue   # restored after being closed for good: keep_claims abandons it again
                         if not self.choose_key(change):
                             continue   # another change may have its author's own key
                         self.review_with_retries(change)
@@ -367,8 +369,7 @@ class Reviewer:
         if not days or self.state.data.get("abandoned_day") == today:
             return
         message = (f"Abandoned automatically: no activity for {days} days since its last review. "
-                   "To carry on with it, click Restore, then upload a new patch set. While a change is open, "
-                   "writers can also revise it using its review.")
+                   f"{changelog.MAY_RESTORE} While a change is open, writers can also revise it using its review.")
         for change in self.gerrit.stale_changes(gerrit_cfg["project"], gerrit_cfg["branch"], days):
             if change.get("current_revision") not in self.state.data["reviewed"]:
                 continue
@@ -405,7 +406,16 @@ class Reviewer:
         back (changelog.py has the rules)."""
         now = time.time()
         rules = changelog.settings(self.cfg)
-        for change in self.open_claims():
+        changes = self.open_claims()
+        for change in changes:
+            why = self._reopened(change, changes)
+            if why:
+                try:
+                    self.gerrit.abandon(change, why)
+                    log(f"Abandoned change {change['_number']} again: it was restored after being closed for good.")
+                except GerritError as error:
+                    log(f"Couldn't abandon change {change['_number']}: {error}")
+                continue
             state = changelog.claim_state(change, self.cfg, now)
             if state is None:
                 why = self._unclaimed_problem(change, rules)
@@ -445,6 +455,25 @@ class Reviewer:
                     f"{state['item']} ended.")
             except GerritError as error:
                 log(f"Couldn't abandon change {change['_number']}: {error}")
+
+    def _reopened(self, change: dict, changes: list[dict]) -> str | None:
+        """Why a change someone restored is abandoned again, before anything of it is reviewed, or None: it was
+        closed for good (changelog.closed_for_good), or it is a lapsed claim whose item another writer has
+        claimed since."""
+        closed = changelog.closed_for_good(change, self.cfg)
+        if closed:
+            return ("Abandoned again automatically: the reviewers closed this change for good, and restoring it "
+                    "doesn't reopen it. It wasn't reviewed again. To carry on, start a new change.\n\n"
+                    f"Why it was closed: {closed}")
+        item = changelog.item_of(change)
+        restored = [changelog.gerrit_time(m["date"]) for m in changelog.messages(change) if m.get("tag") == changelog.RESTORE]
+        if item and restored and changelog.is_claim(change):
+            for other in changes:
+                if other["_number"] != change["_number"] and changelog.is_claim(other) \
+                        and changelog.item_of(other) == item and changelog.held_since(other) < restored[-1]:
+                    return (f"Abandoned again automatically: {changelog.describe(item)} is claimed by change "
+                            f"{other['_number']} now, so this change can't be restored. It wasn't reviewed again.")
+        return None
 
     def _unclaimed_problem(self, change: dict, rules: dict) -> str | None:
         """Why a change that isn't a claim is abandoned now, or None to leave it open."""

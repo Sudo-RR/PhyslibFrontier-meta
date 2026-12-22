@@ -417,6 +417,58 @@ def out_of_revisions(world):
     assert state(world)["state"] == "out_of_revisions", state(world)
 
 
+def keeping(world, changes):
+    world.reviewer = reviewer(world)
+    world.abandoned = {}
+    world.reviewer.gerrit = mock.Mock()
+    world.reviewer.gerrit.query = lambda *args, **kwargs: changes
+    world.reviewer.gerrit.abandon = lambda c, why: world.abandoned.__setitem__(c["_number"], why)
+
+
+@steps.step("a writer's claimed change was sent back 9 times and abandoned, then restored with a new patch set")
+def restored_for_good(world):
+    rounds = [verdict(10 * k, k, SENT_BACK) for k in range(1, 10)]
+    closing = message(100, changelog.ABANDON, "Abandoned\n\nAbandoned automatically. The reviewers sent it back 9 times.", 9)
+    world.change = change([*rounds, closing, message(110, changelog.RESTORE, "Restored", 9)], 10, claimed=True)
+    keeping(world, [world.change])
+
+
+@steps.step('a writer\'s claim on the question "{item}" lapsed with revisions left')
+def lapsed_claim(world, item):
+    lapsed = message(100, changelog.ABANDON, f"Abandoned\n\nAbandoned automatically. The claim lapsed. {changelog.LAPSED}", 2)
+    world.change = change([verdict(40, 2, SENT_BACK), lapsed], 2, claimed=True, task=f"Task: question\nQuestion: {item}")
+
+
+@steps.step('another writer claimed "{item}" in change {number}, and then the first change was restored')
+def claimed_since(world, item, number):
+    number = int(number)
+    other = change([], 1, wip=True, task=f"Task: question\nQuestion: {item}")
+    other["_number"], other["owner"] = number, {"_account_id": AUTHOR + 1}
+    other["messages"] = [message(120, changelog.CLAIM, f"Working on question {item}.", author=AUTHOR + 1)]
+    world.change["messages"].append(message(130, changelog.RESTORE, "Restored", 2))
+    keeping(world, [world.change, other])
+
+
+@steps.step("the reviewer keeps the claims")
+def keeps_claims(world):
+    world.reviewer.keep_claims()
+
+
+@steps.step("it abandons the change again, without reviewing it")
+def abandoned_again(world):
+    why = world.abandoned.get(world.change["_number"], "")
+    assert "closed this change for good" in why and "sent it back 9 times" in why, world.abandoned
+    assert changelog.closed_for_good(world.change, CFG), "the review loop would review it"
+
+
+@steps.step('it abandons the restored change again, saying change {number} claims "{item}" now')
+def abandoned_claimed(world, number, item):
+    number = int(number)
+    why = world.abandoned.get(world.change["_number"], "")
+    assert f"claimed by change {number}" in why, world.abandoned
+    assert "can't be restored" not in world.abandoned.get(number, ""), world.abandoned   # the claim that holds it stays
+
+
 # ------------------------------------------------------------ merging
 
 class FakeGerrit:
