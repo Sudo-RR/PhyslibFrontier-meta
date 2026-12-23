@@ -2358,6 +2358,11 @@ for (const menu of menus) {
     if (menu.open) for (const other of menus) if (other !== menu) other.open = false;
     scrim.hidden = !menus.some((m) => m.open);
   });
+  const overview = menu.previousElementSibling;
+  if (overview?.matches(".nav-split > a")) {
+    overview.addEventListener("mouseenter", () => { if (pointer.matches) openMenu(menu); });
+    overview.addEventListener("click", closeMenus);
+  }
   const summary = menu.querySelector("summary");
   summary.addEventListener("mouseenter", () => {
     if (!pointer.matches || menu.open) return;
@@ -2403,7 +2408,14 @@ function showPhoneNav(menu) {
         open.type = "button";
         open.insertAdjacentHTML("beforeend", CHEVRON);
         open.addEventListener("click", () => showPhoneNav(node));
-        items.push(open);
+        const overview = node.querySelector(":scope > a");
+        if (overview) {
+          const row = element("div", undefined, "phone-nav-split");
+          open.setAttribute("aria-label", node.querySelector("summary").getAttribute("aria-label"));
+          open.replaceChildren(open.querySelector("svg"));
+          row.append(phoneLink(overview), open);
+          items.push(row);
+        } else items.push(open);
       }
     }
   } else {
@@ -2435,6 +2447,10 @@ phoneNav.addEventListener("click", (event) => { if (event.target.closest("a")) c
 document.addEventListener("click", (event) => {
   for (const menu of menus) if (!menu.contains(event.target)) menu.open = false;
   const anchor = event.target.closest("[data-anchor]");
+  // The overview has no fragment target of its own. Return to its start even on a repeat click.
+  if (!anchor && event.target.closest('a[href="#about"]') && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+    window.scrollTo(0, 0);
+  }
   if (anchor?.dataset.writerTab) showWriterTab(anchor.dataset.writerTab);
   if (anchor) pendingAnchor = anchor.dataset.anchor;   // for a page that is still loading (showBehaviour)
   if (anchor) setTimeout(() => openAnchor(anchor.dataset.anchor), 50);

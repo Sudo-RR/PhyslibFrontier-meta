@@ -128,6 +128,12 @@ body { display: flex; flex-direction: column; min-height: 100vh; }
   border: 0; background: none; color: var(--foreground); font: 600 26px/1.2 var(--font-sans); letter-spacing: -.02em; text-align: left; text-decoration: none; cursor: pointer; }
 .phone-nav-item[aria-current] { color: var(--accent); }
 .phone-nav-item svg { flex: none; color: var(--muted); }
+.nav-split, .phone-nav-split { display: flex; align-items: center; }
+.nav-split > a { padding-inline-end: .25rem; }
+.nav-split .nav-menu > summary { min-width: 28px; justify-content: center; padding-inline: .5rem; }
+.nav-split summary::after { content: ""; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); }
+.nav-split .nav-menu-list { left: -4rem; }
+.phone-nav-split button.phone-nav-item { width: 50px; flex: none; justify-content: center; }
 .phone-nav-back { justify-self: start; display: grid; place-items: center; width: 36px; height: 36px; margin-left: -8px; padding: 0; border: 0; background: none; color: var(--foreground); cursor: pointer; }
 .phone-nav-label { margin: 8px 0 14px; color: var(--muted); font-size: 1rem; }
 @media (max-width: 640px) {

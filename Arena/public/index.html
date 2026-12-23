@@ -42,22 +42,17 @@
       <nav class="arena-header-links" id="arena-nav" aria-label="Arena">
         <a class="site-nav-type" href="#workflow">Workflow</a>
         <a class="site-nav-type nav-waiting" href="#maintainer" id="nav-waiting" data-maintainer hidden>Maintainer<span class="nav-count" id="waiting-count" hidden></span></a>
-        <details class="nav-menu">
-          <summary class="site-nav-type">View the code</summary>
-          <div class="nav-menu-list"><div class="site-frame nav-menu-links">
-            <a data-link="core-code" href="https://frontier.physlib.io/plugins/gitiles/PhyslibFrontier/+/refs/heads/main/" target="_blank" rel="noopener"><span class="nav-title">Browse the Physlib-Frontier library<svg class="nav-out" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="nav-sub">on Gerrit</span></a>
-            <a data-link="mirror" href="https://github.com/physlib-community/PhyslibFrontier_mirror" target="_blank" rel="noopener"><span class="nav-title">Browse the Physlib-Frontier library<svg class="nav-out" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="nav-sub">on GitHub</span></a>
-            <a href="https://github.com/physlib-community/PhyslibFrontier-meta" target="_blank" rel="noopener"><span class="nav-title">See the infrastructure code<svg class="nav-out" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="nav-sub">on GitHub</span></a>
-          </div></div>
-        </details>
-        <details class="nav-menu">
-          <summary class="site-nav-type">About</summary>
-          <div class="nav-menu-list"><div class="site-frame nav-menu-links">
-            <a href="#about">Overview</a>
-            <a href="#reviewing">Review process</a>
-            <a href="#behaviour">How it behaves</a>
-          </div></div>
-        </details>
+        <div class="nav-split">
+          <a class="site-nav-type" href="#about">About</a>
+          <details class="nav-menu">
+            <summary aria-label="More about Arena"><span class="sr-only">About</span></summary>
+            <div class="nav-menu-list"><div class="site-frame nav-menu-links">
+              <a href="#about">Overview</a>
+              <a href="#reviewing">Review process</a>
+              <a href="#behaviour">How it behaves</a>
+            </div></div>
+          </details>
+        </div>
       </nav>
       <div class="arena-header-auth">
         <a class="button button--blue-dark site-nav-type" id="sign-in" href="/auth/github/start" hidden>Sign in</a>
@@ -572,6 +567,7 @@
           <ul>
             <li><a class="site-nav-link site-sidebar-link" href="#about" data-anchor="about-design" aria-current="location">How It Works</a></li>
             <li><a class="site-nav-link site-sidebar-link" href="#about" data-anchor="contribute-title">Contribute</a></li>
+            <li><a class="site-nav-link site-sidebar-link" href="#about" data-anchor="code-title">View the code</a></li>
             <li><a class="site-nav-link site-sidebar-link" href="#about" data-anchor="maintainers-title">Team</a></li>
           </ul>
         </nav>
@@ -617,8 +613,18 @@
               <p>It can also run with your ChatGPT subscription (Codex), with a model on your own computer (Ollama, or opencode), or with an Anthropic API key: choose one in <a href="#home" data-anchor="run-writer-title">the box on the home page</a> for its steps.</p>
             </div>
           </section>
+          <section class="page-section-editorial" aria-labelledby="code-title">
+            <header class="page-section-heading"><span aria-hidden="true">03</span><h2 id="code-title">View the code</h2></header>
+            <div class="prose-physlib">
+              <ul>
+                <li><a data-link="core-code" href="https://frontier.physlib.io/plugins/gitiles/PhyslibFrontier/+/refs/heads/main/" target="_blank" rel="noopener">Browse the Physlib-Frontier library on Gerrit ↗</a></li>
+                <li><a data-link="mirror" href="https://github.com/physlib-community/PhyslibFrontier_mirror" target="_blank" rel="noopener">Browse the Physlib-Frontier library on GitHub ↗</a></li>
+                <li><a href="https://github.com/physlib-community/PhyslibFrontier-meta" target="_blank" rel="noopener">See the infrastructure code on GitHub ↗</a></li>
+              </ul>
+            </div>
+          </section>
           <section class="page-section-editorial" aria-labelledby="maintainers-title">
-            <header class="page-section-heading"><span aria-hidden="true">03</span><h2 id="maintainers-title">Team</h2></header>
+            <header class="page-section-heading"><span aria-hidden="true">04</span><h2 id="maintainers-title">Team</h2></header>
             <div class="prose-physlib">
               <h3 class="label-mono about-subheading">Maintainers</h3>
               <p class="team-section-note">A maintainer reads every submission before it is added.</p>
