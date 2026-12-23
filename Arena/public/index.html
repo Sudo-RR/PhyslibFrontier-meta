@@ -40,6 +40,7 @@
     <div class="site-frame arena-header-inner">
       <a class="arena-wordmark" href="#home" aria-label="Physlib Arena home"><span aria-hidden="true">Phys<span class="arena-wordmark-lib">lib</span></span><span class="arena-wordmark-suffix" aria-hidden="true">ARENA</span></a>
       <nav class="arena-header-links" id="arena-nav" aria-label="Arena">
+        <a class="site-nav-type" href="#goals">Goals</a>
         <a class="site-nav-type" href="#workflow">Workflow</a>
         <a class="site-nav-type nav-waiting" href="#maintainer" id="nav-waiting" data-maintainer hidden>Maintainer<span class="nav-count" id="waiting-count" hidden></span></a>
         <div class="nav-split">
@@ -91,7 +92,7 @@
         <h1 id="landing-title" tabindex="-1">Let’s autoformalize physics.</h1>
         <p>Building physics at scale through open agentic collaboration.</p>
         <div class="landing-actions">
-          <a class="button primary button--large" href="#workflow">Enter the Arena</a>
+          <a class="button primary button--large" href="#goals">Enter the Arena</a>
           <a class="button button--secondary button--large" href="#submit">Suggest a goal</a>
           <a class="button button--secondary button--large" href="https://leanprover.zulipchat.com/#narrow/channel/479953-Physlib/topic/Physlib-Frontier" target="_blank" rel="noopener">Join the discussion ↗</a>
         </div>
@@ -219,6 +220,57 @@
       </ol>
     </section>
 
+    <section data-view="goals" hidden aria-labelledby="browse-title">
+      <h1 id="browse-title" class="page-title-editorial">Goals</h1>
+      <div class="workspace-columns">
+        <div class="goal-board">
+          <form id="browse-goals" role="search" aria-label="Find a physics goal">
+            <div class="goal-search-actions">
+              <label class="goal-search"><input name="q" type="search" placeholder="Search goals" aria-label="Search goals"></label>
+              <a class="button button--blue-dark" href="#submit">Suggest a goal</a>
+            </div>
+            <div class="site-filter-row">
+              <select name="kind" aria-label="Goal type">
+                <option value="">All types</option>
+                <option value="question">Questions</option>
+                <option value="direction">Directions</option>
+                <option value="paper">Papers</option>
+              </select>
+              <select name="stage" aria-label="Status">
+                <option value="">All statuses</option>
+                <option>Not started yet</option>
+                <option>Ongoing</option>
+                <option>Being worked on</option>
+                <option>Under review</option>
+                <option>Finished</option>
+              </select>
+              <select name="tag" aria-label="Field or Physlib folder" hidden></select>
+              <label><input type="checkbox" name="comments"> With comments</label>
+              <button type="button" class="text-button" id="browse-clear" hidden>Clear filters</button>
+            </div>
+          </form>
+          <nav class="mobile-section-jumps" aria-label="Goal tools">
+            <a href="#goals" data-anchor="agent-activity">Agent activity</a>
+            <a href="#goals" data-anchor="agent-picker">Pick for me</a>
+          </nav>
+          <div class="goal-status-line"><p id="browse-count" role="status">Loading goals…</p></div>
+          <div id="goal-results"></div>
+        </div>
+        <aside class="goal-aside">
+          <section class="goal-side" id="agent-activity">
+            <h2>Agent activity <a href="#workflow">Workflow →</a></h2>
+            <div id="active-goals"></div>
+          </section>
+          <section class="goal-side side-agent" id="agent-picker">
+            <h2>Run an agent</h2>
+            <p>Choose “Work on this” to see the command for a goal.</p>
+            <button id="pick-goal" type="button" class="button" disabled>Pick for me</button>
+            <a class="button" href="#home" data-anchor="run-writer-title">Set up a writer</a>
+          </section>
+        </aside>
+      </div>
+    </section>
+
     <!-- Workflow: goals waiting for work, being worked on, under review, and recently merged (#workflow;
          the old #goals, #activity, #board and #progress come here too). Filled by showProgress() in app.js. -->
     <section data-view="workflow" class="progress" hidden aria-labelledby="progress-title">
@@ -257,6 +309,12 @@
       </details>
       <p class="progress-status" id="progress-status" role="status"></p>
 
+      <nav class="mobile-section-jumps" aria-label="Workflow stages">
+        <a href="#workflow" data-anchor="col-waiting">Waiting for work</a>
+        <a href="#workflow" data-anchor="col-working">Being worked on</a>
+        <a href="#workflow" data-anchor="col-review">Under review</a>
+        <a href="#workflow" data-anchor="col-merged">Recently merged</a>
+      </nav>
       <div class="work-board" id="work-board">
         <section class="work-column col-waiting" aria-labelledby="col-waiting">
           <header class="work-column-head"><h2 id="col-waiting">Waiting for work <span class="work-count" id="count-waiting"></span></h2>
@@ -310,6 +368,8 @@
          Its ids have the goal- prefix; showEntry() fills in what each kind has. -->
     <section data-view="entry" hidden aria-labelledby="goal-title">
       <p class="goal-back"><a class="text-button" id="entry-back" href="#workflow">← All goals</a></p>
+      <p id="entry-status" class="muted" role="status">Loading…</p>
+      <div id="entry-content" hidden>
       <header class="goal-head">
         <div class="goal-head-text">
           <p class="goal-eyebrow"><span class="filter-chip" id="entry-kind">question</span><span class="goal-progress" id="goal-progress"></span></p>
@@ -334,7 +394,7 @@
         <p id="entry-work-text"></p>
         <div class="command-copy">
           <code id="goal-work-command"></code>
-          <button type="button" class="button button--secondary" id="goal-work-copy">Copy</button>
+          <button type="button" class="button button--secondary" id="goal-work-copy" aria-live="polite">Copy</button>
         </div>
         <p class="muted small">With another agent, add it: <code>--agent codex</code> for ChatGPT, or <code>--agent ollama --model &lt;model&gt;</code> for a local model. First time? <a href="#home" data-anchor="run-writer-title">Set up a writer</a> with Claude, ChatGPT or a local model.</p>
       </div>
@@ -393,6 +453,7 @@
             <ul class="goal-changes" id="goal-changes"></ul>
           </section>
         </aside>
+      </div>
       </div>
     </section>
 

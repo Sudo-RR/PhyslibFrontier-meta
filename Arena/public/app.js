@@ -209,16 +209,22 @@ $("#goal-work").addEventListener("click", () => {
   box.hidden = !box.hidden;
   $("#goal-work").setAttribute("aria-expanded", String(!box.hidden));
 });
-$("#goal-work-copy").addEventListener("click", async () => {
-  const button = $("#goal-work-copy");
-  try {
-    await navigator.clipboard.writeText($("#goal-work-command").textContent);
-    button.textContent = "Copied";
-  } catch {
-    button.textContent = "Select and copy it";
-  }
-  setTimeout(() => { button.textContent = "Copy"; }, 2000);
-});
+function bindCommandCopy(button, code) {
+  let reset;
+  button.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(code.textContent);
+      button.textContent = "Copied";
+    } catch {
+      const selection = window.getSelection();
+      selection.selectAllChildren(code);
+      button.textContent = "Select and copy";
+    }
+    clearTimeout(reset);
+    reset = setTimeout(() => { button.textContent = "Copy"; }, 2000);
+  });
+}
+bindCommandCopy($("#goal-work-copy"), $("#goal-work-command"));
 $("#moderate-save").addEventListener("click", () => moderate("edit", { text: $("#moderate-text").value }));
 $("#moderate-move").addEventListener("click", () => moderate("move"));
 $("#moderate-remove").addEventListener("click", () => {
@@ -259,7 +265,7 @@ function facets(body) {
 
 // The discussion of an entry: its comments, with a box to add one. `section` holds a `.direction-list`
 // and a `.direction-compose` form; `onCount` hears how many comments there are. Returns the loader.
-function discussion(section, item, onCount = () => {}) {
+function discussion(section, item, onCount = () => {}, isCurrent = () => true) {
   const comments = section.querySelector(".direction-list");
   const compose = section.querySelector(".direction-compose");
   const commentNode = (comment) => {
@@ -297,6 +303,7 @@ function discussion(section, item, onCount = () => {}) {
   };
   const load = async () => {
     const data = await api(`/api/comments?item=${encodeURIComponent(item)}`);
+    if (!isCurrent()) return;
     comments.replaceChildren(...data.comments.map(commentNode));
     onCount(data.comments.length);
   };
@@ -359,11 +366,28 @@ const ENTRY = {
 
 async function showEntry(kind, id) {
   const about = ENTRY[kind];
-  const entry = await api(`/api/${about.api}/${encodeURIComponent(id)}`);
+  const version = routeVersion;
+  const isCurrent = () => version === routeVersion;
+  const content = $("#entry-content"), status = $("#entry-status");
+  content.hidden = true;
+  status.hidden = false;
+  status.textContent = "Loading…";
+  content.setAttribute("aria-busy", "true");
+  $("#entry-back").href = entryOrigin === "goals" ? "#goals" : about.back[0];
+  $("#entry-back").textContent = entryOrigin === "goals" ? "← All goals" : about.back[1];
+  let entry;
+  try {
+    entry = await api(`/api/${about.api}/${encodeURIComponent(id)}`);
+  } catch (error) {
+    if (!isCurrent()) return;
+    status.textContent = "This goal couldn't be loaded. Try opening it again.";
+    content.setAttribute("aria-busy", "false");
+    notice(error.message);
+    return;
+  }
+  if (!isCurrent()) return;
   const { body, credit } = kind === "paper" ? { body: entry.abstract || "", credit: paperByline(entry) } : parts(entry.text);
   const { summary, tags, reference } = kind === "paper" ? { summary: body, tags: [], reference: null } : facets(body);
-  $("#entry-back").href = about.back[0];
-  $("#entry-back").textContent = about.back[1];
   $("#entry-kind").textContent = about.tag;
   $("#goal-title").textContent = entry.title;
   $("#goal-credit").textContent = credit;
@@ -376,6 +400,7 @@ async function showEntry(kind, id) {
   // The Physlib folders a maintainer filed it under, as tags; a maintainer files it here too.
   const item = `${about.item}/${id}`;
   const votes = await api("/api/votes").catch(() => ({ folders: {} }));
+  if (!isCurrent()) return;
   const filed = new Set(votes.folders?.[item] || []);
   const showTags = () => $("#goal-tags").replaceChildren(...[...filed, ...tags].map((tag) => element("span", tag, "filter-chip")));
   showTags();
@@ -431,15 +456,22 @@ async function showEntry(kind, id) {
 
   // The discussion: the same comments as on the Goals list.
   const count = $("#goal-discussion-count");
+  count.textContent = "";
+  $(".goal-discussion .direction-list").replaceChildren();
+  $(".goal-discussion .direction-compose").reset();
   discussion($(".goal-discussion"), `${about.item}/${id}`,
-             (n) => { count.textContent = n ? `${n} comment${n === 1 ? "" : "s"}` : ""; })()
-    .catch((error) => notice(error.message));
+             (n) => { count.textContent = n ? `${n} comment${n === 1 ? "" : "s"}` : ""; }, isCurrent)()
+    .catch((error) => { if (isCurrent()) notice(error.message); });
+  status.hidden = true;
+  content.hidden = false;
+  content.setAttribute("aria-busy", "false");
 
   // The changes made for this entry over the last 30 days, newest first.
   const changes = $("#goal-changes");
   changes.replaceChildren(element("li", "Loading…", "muted"));
   try {
     const data = await api("/api/activity");
+    if (!isCurrent()) return;
     const mine = data.changes.filter((c) => c[kind] === id).sort((a, b) => b.updated - a.updated).slice(0, 8);
     changes.replaceChildren(...mine.map((c) => {
       const item = element("li", undefined, "goal-change");
@@ -453,6 +485,7 @@ async function showEntry(kind, id) {
     }));
     if (!mine.length) changes.append(element("li", `No changes for this ${kind} in the last 30 days.`, "muted"));
   } catch {
+    if (!isCurrent()) return;
     changes.replaceChildren(element("li", "The changes couldn't be loaded.", "muted"));
   }
 }
@@ -590,7 +623,7 @@ function showSubmit() {
   // The form opens over the goals, which is where a submission ends up.
   const dialog = $("#submit-dialog");
   if (!dialog.open) dialog.showModal();
-  return showProgress();
+  if (entryOrigin === "workflow") return showProgress();
 }
 
 function statusText(submission) {
@@ -1968,34 +2001,31 @@ function changeLink(change, className = "") {
   return node;
 }
 
-// "Work on this": copies the command that runs a writer on one goal or task, and opens it below,
-// with what to do next. Pressed again, it closes.
+// Reveal the writer command without changing the clipboard.
+let commandId = 0;
 function workCommand(command) {
   const box = element("div", undefined, "work-on");
-  const button = element("button", "Work on this", "text-button work-on-button");
-  button.type = "button";
-  button.setAttribute("aria-expanded", "false");
+  const button = element("button", "Work on this", "button button--secondary button--small work-on-button");
   const panel = element("div", undefined, "work-on-panel");
+  panel.id = `writer-command-${++commandId}`;
   panel.hidden = true;
+  button.type = "button";
+  button.setAttribute("aria-controls", panel.id);
+  button.setAttribute("aria-expanded", "false");
   const code = element("code", command);
-  const note = element("p", "", "work-on-note");
-  const setup = element("a", "the two-line setup", "work-on-setup");
+  const copy = element("button", "Copy", "button button--secondary button--small");
+  copy.type = "button";
+  copy.setAttribute("aria-live", "polite");
+  bindCommandCopy(copy, code);
+  const note = element("p", "Run this command in your terminal. ", "work-on-note");
+  const setup = element("a", "Set up a writer");
   setup.href = "#home";
   setup.dataset.anchor = "run-writer-title";
-  panel.append(code, note);
-  button.addEventListener("click", async () => {
-    const open = panel.hidden;
-    panel.hidden = !open;
-    button.setAttribute("aria-expanded", String(open));
-    if (!open) return;
-    let copied = false;
-    try {
-      await navigator.clipboard.writeText(command);
-      copied = true;
-    } catch { /* the command is shown to select and copy */ }
-    note.replaceChildren(document.createTextNode(copied ? "Copied. Run it in a terminal on your computer. "
-      : "Copy it and run it in a terminal on your computer. "),
-      document.createTextNode("Haven't set up a writer yet? See "), setup, document.createTextNode("."));
+  note.append(setup);
+  panel.append(code, copy, note);
+  button.addEventListener("click", () => {
+    panel.hidden = !panel.hidden;
+    button.setAttribute("aria-expanded", String(!panel.hidden));
   });
   box.append(button, panel);
   return box;
@@ -2254,13 +2284,18 @@ function renderProgress() {
   filterProgress(search);
 }
 
-async function showProgress() {
+async function loadProgress() {
   const [activity, questions, directions, papers, votes] = await Promise.all([
     api("/api/activity"), api("/api/questions"), api("/api/directions"), api("/api/papers"), api("/api/votes")]);
-  progressData = { activity, questions: questions.questions, directions: directions.directions, papers: papers.papers, votes };
-  renderProgress();
+
   const error = questions.error || directions.error || papers.error;
   if (error) notice(error);
+  return { activity, questions: questions.questions, directions: directions.directions, papers: papers.papers, votes };
+}
+
+async function showProgress() {
+  progressData = await loadProgress();
+  renderProgress();
 }
 
 $("#progress-search").addEventListener("input", () => { if (progressData) renderProgress(); });
@@ -2271,16 +2306,151 @@ for (const chip of document.querySelectorAll("#waiting-filter .filter-chip")) {
   chip.addEventListener("click", () => { waitingKind = chip.dataset.kind; filterProgress(); });
 }
 
+// Browse the physics independently of which stage a writer is in.
+const commentTemplate = $(".goal-discussion .goal-panel-body").cloneNode(true);
+function goalStage(goal) {
+  if (!goal.live || goal.status === "Finished") return goal.status;
+  return ["in_review", "approved"].includes(goal.live.status) ? "Under review" : "Being worked on";
+}
+
+function goalRow(goal, votes) {
+  const row = element("article", undefined, "goal-row");
+  const body = element("div");
+  const heading = element("h3");
+  const title = element("a", goal.title, "goal-title");
+  title.href = "#" + goal.item;
+  heading.append(title);
+  const summary = element("div", undefined, "goal-summary");
+  summary.append(inline(goal.summary.replace(/\s+/g, " "), goal.entry.url + "/"));
+  const footer = element("div", undefined, "goal-footer");
+  const tags = element("div", undefined, "goal-tags");
+  for (const label of [KIND_WORDS[goal.kind], goalStage(goal), ...goal.tags]) {
+    tags.append(element("span", label, "filter-chip"));
+  }
+  const toggle = element("button", undefined, "text-button");
+  const setCount = (n) => {
+    goal.comments = n;
+    toggle.textContent = n ? plural(n, "comment") : "Discuss";
+  };
+  setCount(votes.comments?.[goal.item] || 0);
+  toggle.type = "button";
+  toggle.setAttribute("aria-expanded", "false");
+  const panel = element("div");
+  panel.hidden = true;
+  let load;
+  toggle.addEventListener("click", async () => {
+    panel.hidden = !panel.hidden;
+    row.classList.toggle("goal-open", !panel.hidden);
+    toggle.setAttribute("aria-expanded", String(!panel.hidden));
+    if (panel.hidden) return;
+    if (!load) {
+      panel.append(commentTemplate.cloneNode(true));
+      load = discussion(panel, goal.item, setCount);
+    }
+    try { await load(); } catch (error) { notice(error.message); }
+  });
+  footer.append(tags, toggle);
+  if (!goal.live && goal.status !== "Finished") {
+    footer.append(workCommand(`physlib-frontier work --${goal.kind} ${goal.entry.id}`));
+  }
+  body.append(heading, summary, footer, panel);
+  row.append(voteControl(goal.item, goal.title, votes), body);
+  typeset(heading, summary);
+  return row;
+}
+
+const browse = $("#browse-goals");
+let goalRows = [];
+function filterGoals() {
+  const { q, kind, stage, tag, comments } = browse.elements;
+  const words = q.value.trim().toLowerCase().split(/\s+/);
+  let count = 0;
+  for (const { goal, row } of goalRows) {
+    row.hidden = (kind.value && goal.kind !== kind.value)
+      || (stage.value && goalStage(goal) !== stage.value)
+      || (tag.value && !goal.tags.includes(tag.value))
+      || (comments.checked && !goal.comments)
+      || !words.every((word) => goal.search.includes(word));
+    if (!row.hidden) count++;
+  }
+  $("#pick-goal").disabled = !availableGoals().length;
+  $("#browse-count").textContent = count ? plural(count, "goal") : "No matching goals";
+  $("#browse-clear").hidden = ![q, kind, stage, tag].some((field) => field.value) && !comments.checked;
+}
+function availableGoals() {
+  return goalRows.filter(({ row, goal }) => !row.hidden && !goal.live && goal.status !== "Finished");
+}
+
+// Suggest a goal from the current results. Only a writer can claim it.
+$("#pick-goal").addEventListener("click", () => {
+  const choices = availableGoals();
+  if (!choices.length) return;
+  const { row } = choices[Math.floor(Math.random() * choices.length)];
+  row.querySelector(".goal-title").focus({ preventScroll: true });
+  row.scrollIntoView({ block: "center" });
+});
+browse.addEventListener("input", filterGoals);
+browse.addEventListener("submit", (event) => event.preventDefault());
+$("#browse-clear").addEventListener("click", () => {
+  browse.reset();
+  filterGoals();
+  browse.elements.q.focus();
+});
+
+async function showGoals() {
+  const data = await loadProgress();
+  if (location.hash !== "#goals") return;
+  const goals = progressGoals(data).sort((a, b) =>
+    Number(a.status === "Finished") - Number(b.status === "Finished") ||
+    (data.votes.votes[b.item] || 0) - (data.votes.votes[a.item] || 0) || b.latest - a.latest);
+  const tags = new Set();
+  goalRows = goals.map((goal) => {
+    const info = goal.kind === "paper" ? { summary: goal.entry.abstract || "", tags: [] }
+      : facets(parts(goal.entry.text || "").body);
+    goal.summary = info.summary;
+    goal.tags = [...new Set([...(data.votes.folders?.[goal.item] || []), ...info.tags])];
+    goal.tags.forEach((tag) => tags.add(tag));
+    goal.search += " " + goal.tags.join(" ").toLowerCase();
+    return { goal, row: goalRow(goal, data.votes) };
+  });
+  const tag = browse.elements.tag;
+  const selected = tag.value;
+  tag.replaceChildren(new Option("All fields and folders", ""), ...[...tags].sort().map((t) => new Option(t, t)));
+  if (tags.has(selected)) tag.value = selected;
+  tag.hidden = !tags.size;
+  $("#goal-results").replaceChildren(...goalRows.map(({ row }) => row));
+  filterGoals();
+  const queue = $("#active-goals");
+  queue.replaceChildren();
+  for (const stage of ["Being worked on", "Under review"]) {
+    const active = goals.filter((goal) => goalStage(goal) === stage);
+    const group = element("div", undefined, "side-stage");
+    const heading = element("h3", stage);
+    heading.append(element("span", String(active.length)));
+    group.append(heading);
+    const list = element("ul");
+    for (const goal of active) {
+      const li = element("li");
+      const title = element("a", goal.title);
+      title.href = "#" + goal.item;
+      li.append(title);
+      list.append(li);
+    }
+    if (active.length) group.append(list);
+    queue.append(group);
+  }
+}
+
 const VIEWS = {
   home: () => {},
   workflow: showProgress,
-  // The Goals and Activity pages, and the board and progress pages that tried them out, are now Workflow.
+  // Keep the previous links to the workflow board.
   progress: showProgress,
   board: showProgress,
   activity: showProgress,
   reviewing: showReviewing,
   behaviour: showBehaviour,
-  goals: showProgress,
+  goals: showGoals,
   question: (id) => showEntry("question", id),
   // Links from before questions were renamed: #goal/<id> is now #question/<id>.
   goal: (id) => location.replace(`#question/${id}`),
@@ -2296,16 +2466,20 @@ const VIEWS = {
   about: () => {},
 };
 
+let routeVersion = 0;
+let entryOrigin = "workflow";
 async function route() {
+  const version = ++routeVersion;
   const [name, ...rest] = (location.hash.slice(1) || "home").split("/");
   const argument = rest.length ? rest.join("/") : undefined;
   const view = VIEWS[name] ? name : "home";
   notice("");
-  // Directions and papers are lists on the Goals page, and their own pages belong under it.
-  const page = { goals: "workflow", activity: "workflow", board: "workflow", progress: "workflow", directions: "workflow",
-                 papers: "workflow", submit: "workflow", question: "entry", direction: "entry", paper: "entry",
+
+  const page = { activity: "workflow", board: "workflow", progress: "workflow", directions: "workflow",
+                 papers: "workflow", submit: entryOrigin, question: "entry", direction: "entry", paper: "entry",
                  maintainer: "review" }[view] || view;
-  const area = { entry: "workflow", submit: "workflow", mine: "workflow", moderate: "workflow", review: "maintainer" }[page] || page;
+  if (view !== "submit" && page !== "entry") entryOrigin = page === "goals" ? "goals" : "workflow";
+  const area = { entry: entryOrigin, mine: "workflow", moderate: "workflow", review: "maintainer" }[page] || page;
   if (view !== "submit" && $("#submit-dialog").open) $("#submit-dialog").close();
   for (const section of document.querySelectorAll("main > section")) {
     section.hidden = section.dataset.view !== page;
@@ -2330,6 +2504,13 @@ async function route() {
   try {
     await VIEWS[view](argument);
   } catch (error) {
+    if (version !== routeVersion) return;
+    if (page === "entry") {
+      $("#entry-content").hidden = true;
+      $("#entry-content").setAttribute("aria-busy", "false");
+      $("#entry-status").hidden = false;
+      $("#entry-status").textContent = "This goal couldn't be loaded. Try opening it again.";
+    }
     notice(error.message);
   }
 }
@@ -2453,7 +2634,16 @@ document.addEventListener("click", (event) => {
   }
   if (anchor?.dataset.writerTab) showWriterTab(anchor.dataset.writerTab);
   if (anchor) pendingAnchor = anchor.dataset.anchor;   // for a page that is still loading (showBehaviour)
-  if (anchor) setTimeout(() => openAnchor(anchor.dataset.anchor), 50);
+  if (anchor) setTimeout(() => {
+    if (anchor.closest(".mobile-section-jumps")) {
+      const target = document.getElementById(anchor.dataset.anchor);
+      if (target) {
+        target.tabIndex = -1;
+        target.focus({ preventScroll: true });
+      }
+    }
+    openAnchor(anchor.dataset.anchor);
+  }, 50);
 });
 document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;
@@ -2505,7 +2695,7 @@ showKindFields();
 // Closing the form (the cross or Escape) goes back to the Goals page.
 $("[data-close-submit]").addEventListener("click", () => $("#submit-dialog").close());
 $("#submit-dialog").addEventListener("close", () => {
-  if (location.hash === "#submit") location.hash = "#workflow";
+  if (location.hash === "#submit") location.hash = "#" + entryOrigin;
 });
 for (const radio of $("#submit-form").elements.kind) radio.addEventListener("change", showKindFields);
 
