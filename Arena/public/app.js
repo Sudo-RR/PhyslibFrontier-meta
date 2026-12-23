@@ -2078,11 +2078,13 @@ function workingItem(change, titles) {
   const item = element("article", undefined, "work-item live");
   item.dataset.search = `${change.subject} ${change.author || ""} ${titles[goal] || ""}`.toLowerCase();
   item.append(kindTag(kindLabel(change, goal)));
-  const title = goal && titles[goal] ? element("a", titles[goal], "work-item-title") : changeLink(change, "work-item-title");
-  if (goal && titles[goal]) title.href = `#${goal}`;
+  const forGoal = Boolean(goal && titles[goal]);
+  const title = forGoal ? element("a", titles[goal], "work-item-title") : changeLink(change, "work-item-title");
+  if (forGoal) title.href = `#${goal}`;
   item.append(title);
+  // Once something is uploaded the change has code to look at on the Core, even while its writer revises it.
+  if (forGoal && change.events.some((event) => event.kind === "upload")) item.append(changeLink(change));
   if (change.status === "sent_back") {
-    item.append(changeLink(change));
     const why = element("p", undefined, "work-item-now");
     why.append(element("strong", "Revising after review"), document.createTextNode(` · ${sentBackReason(change)}`));
     item.append(why);
@@ -2090,7 +2092,19 @@ function workingItem(change, titles) {
   } else {
     item.append(element("p", nowNote(change), "work-item-now"));
   }
+  item.append(changeLog(change));
   return item;
+}
+
+// A change's log so far, folded away: what the writer and the reviewer have done, step by step.
+function changeLog(change) {
+  const box = element("details", undefined, "change-log");
+  box.dataset.number = String(change.number);
+  const summary = element("summary", `Log · ${plural(change.events.length, "step")}`);
+  const steps = element("ol", undefined, "activity-feed history-steps");
+  steps.append(...change.events.map((event) => logEntry(event, false)));
+  box.append(summary, steps);
+  return box;
 }
 
 // A change being reviewed: its steps, and whose turn it is.
@@ -2119,7 +2133,7 @@ function reviewItem(change, titles) {
   item.append(steps);
   item.append(element("p", change.status === "approved" ? "Passed review · merging"
     : change.progress ? `The reviewer is on ${STEPS[at].toLowerCase()} · ${duration(change.progress.started)}`
-    : `Waiting for the reviewer · ${duration(change.updated)}`, "work-item-meta"));
+    : `Waiting for the reviewer · ${duration(change.updated)}`, "work-item-meta"), changeLog(change));
   return item;
 }
 
@@ -2236,6 +2250,10 @@ function renderProgress() {
   }
   $("#items-waiting").replaceChildren(...waitingNodes);
 
+  // Logs left open stay open when the page updates.
+  const open = new Set([...document.querySelectorAll("#items-working details[open], #items-review details[open], #items-merged details[open]")]
+    .map((d) => d.dataset.number));
+
   // Being worked on: writers writing, or revising after review; and how many writers on each kind of task.
   const search = progressSearch();
   const matchesChange = (c) => search.matches([c.number, c.subject, c.author, titles[changeGoal(c)]].join(" ").toLowerCase());
@@ -2257,9 +2275,11 @@ function renderProgress() {
   $("#count-review").textContent = String(reviewing.length);
   $("#items-review").replaceChildren(...(reviewing.length ? reviewing.map((c) => reviewItem(c, titles))
     : [emptyColumn(search.active ? "No matching changes under review." : "Nothing is being reviewed right now.")]));
+  for (const log of document.querySelectorAll("#items-working .change-log, #items-review .change-log")) {
+    log.open = open.has(log.dataset.number);
+  }
 
   // Recently merged: the last 7 days.
-  const open = new Set([...document.querySelectorAll("#items-merged details[open]")].map((d) => d.dataset.number));
   const week = merged.filter((c) => c.updated > Date.now() / 1000 - 7 * DAY && matchesChange(c));
   $("#count-merged").textContent = String(week.length);
   const shown = week.slice(0, mergedShown);

@@ -1313,6 +1313,11 @@ a.work-item-title:hover { color: var(--accent); text-decoration: underline; text
 .work-item-subject { color: var(--foreground); line-height: 1.35; text-decoration: none; overflow-wrap: anywhere; }
 .work-item-subject:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 .work-item.merged .history-steps { margin: 0 12px 10px; }
+/* A live change's log, folded away under it. */
+.change-log { margin-top: 4px; }
+.change-log > summary { justify-self: start; width: max-content; color: var(--muted); font-size: 12px; cursor: pointer; }
+.change-log > summary:hover { color: var(--accent); }
+.change-log .history-steps { margin: 6px 0 2px; padding-inline-start: 24px; }
 .work-column .steps-line { gap: 4px 8px; font-size: 11.5px; }
 .work-column .steps-line li + li::before { display: none; }
 .work-column .step-mark { width: 14px; height: 14px; font-size: 9px; }
