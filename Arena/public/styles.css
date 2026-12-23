@@ -82,35 +82,38 @@ body { display: flex; flex-direction: column; min-height: 100vh; }
 .section-count { margin-left: .35rem; color: var(--muted); font-weight: 500; }
 .section-note { max-width: 42rem; margin: -4px 0 14px; font-size: .9375rem; }
 .arena-header-links a[aria-current] { color: var(--foreground); background: color-mix(in srgb, var(--foreground) 6%, transparent); }
-/* Header menus, as on physlib.io: a tab opens its links in a panel across the page, under the header,
-   over a blurred backdrop (details/summary, so they work without the script too). */
-.nav-menu { display: flex; align-items: stretch; }
+/* Header menus, as on physlib.io: a tab opens its links in a small panel that floats just under it, and
+   the page behind is left as it is (details/summary, so they work without the script too). */
+.nav-menu { position: relative; display: flex; align-items: stretch; }
 .nav-menu > summary { display: inline-flex; align-items: center; min-height: 36px; padding: .4rem .7rem; border-radius: var(--radius-pill);
   color: var(--muted); cursor: pointer; list-style: none; user-select: none; transition: color .25s, background-color .25s; }
 .nav-menu > summary::-webkit-details-marker { display: none; }
 .nav-menu > summary:hover, .nav-menu[open] > summary { color: var(--foreground); }
-.nav-menu.current > summary { color: var(--foreground); background: color-mix(in srgb, var(--foreground) 6%, transparent); }
-.nav-menu-list { position: absolute; top: 100%; left: 0; right: 0; z-index: 30; padding: 36px 0 52px;
-  border-bottom: 1px solid var(--border); background: var(--surface);
-  -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6);
-  box-shadow: 0 30px 60px -30px rgb(0 0 0 / .35); animation: nav-menu-in .28s cubic-bezier(.32, .72, 0, 1); }
-@keyframes nav-menu-in { from { opacity: 0; transform: translateY(-6px); } }
-/* While a menu is open the header takes the menu's colour, so the two read as one panel (as on physlib.io):
-   the header's see-through white would otherwise show the dimmed page behind it. */
-.arena-header:has(.nav-menu[open]) { background: var(--surface); border-bottom-color: transparent; }
-.nav-menu-links { display: grid; grid-auto-flow: column; grid-template-rows: repeat(3, auto); justify-content: start; gap: 2px 56px; }
-.arena-header-links .nav-menu-links a { display: inline-flex; align-items: center; gap: 8px; min-height: 38px; padding: 0;
-  border: 0; color: var(--foreground); font-size: 22px; font-weight: 500; letter-spacing: -.015em; }
-.arena-header-links .nav-menu-links a:hover, .arena-header-links .nav-menu-links a[aria-current] { color: var(--accent); background: none; }
+.nav-menu[open] > summary, .nav-menu.current > summary { color: var(--foreground); background: color-mix(in srgb, var(--foreground) 6%, transparent); }
+/* The panel hangs clear of the header's line, lined up with the words of its tab. */
+.nav-menu-list { position: absolute; top: calc(100% + 21px); left: -6px; z-index: 30;
+  border: 1px solid var(--border); border-radius: 16px; background: var(--surface);
+  box-shadow: 0 1px 2px rgb(11 20 32 / .06), 0 16px 40px -8px rgb(11 20 32 / .22);
+  transform-origin: 2.5rem 0; animation: nav-menu-in .2s cubic-bezier(.32, .72, 0, 1); }
+/* This unseen strip fills the space between the tab and its panel, so the pointer can cross it without
+   the menu closing. */
+.nav-menu-list::before { content: ""; position: absolute; left: -12px; right: -12px; bottom: 100%; height: 30px; }
+@keyframes nav-menu-in { from { opacity: 0; transform: translateY(-6px) scale(.98); } }
+.nav-menu-list .nav-menu-links { display: grid; width: max-content; max-width: min(24rem, calc(100vw - 24px)); margin: 0; padding: .4rem; gap: 0; }
+.arena-header-links .nav-menu-links a { display: flex; align-items: center; gap: .4rem; min-height: 0; padding: .45rem .7rem;
+  border: 0; border-radius: 8px; color: color-mix(in srgb, var(--foreground) 82%, var(--muted)); font-size: .875rem; font-weight: 500; line-height: 1.35;
+  letter-spacing: 0; white-space: nowrap; transition: color .15s, background-color .15s; }
+.arena-header-links .nav-menu-links a:hover, .arena-header-links .nav-menu-links a:focus-visible, .arena-header-links .nav-menu-links a[aria-current] {
+  color: var(--foreground); background: color-mix(in srgb, var(--foreground) 6%, transparent); }
 .arena-header-links .nav-menu-links a[hidden] { display: none; }
 /* A menu entry with a short grey line under it saying where it goes ("on Gerrit"). */
 .nav-menu-links a:has(.nav-sub), .phone-nav-item:has(.nav-sub) { flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; }
-.arena-header-links .nav-menu-links a:has(.nav-sub) { min-height: 0; padding-block: 6px; }
-.nav-title { display: inline-flex; align-items: center; gap: 8px; }
-.nav-sub { color: var(--muted); font-size: .9375rem; font-weight: 400; letter-spacing: 0; }
+.nav-title { display: inline-flex; align-items: center; gap: .4rem; }
+.nav-sub { color: var(--muted); font-size: .8125rem; font-weight: 400; letter-spacing: 0; }
 .nav-out { flex: none; color: var(--muted); }
-.nav-scrim { position: fixed; inset: 0; z-index: 15; background: color-mix(in srgb, var(--slate) 22%, transparent);
-  -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
+.arena-header-links .nav-out { width: 12px; height: 12px; opacity: .7; }
+/* Unseen, over the page while a menu is open: a click on it closes the menu. */
+.nav-scrim { position: fixed; inset: 0; z-index: 15; }
 .nav-scrim[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { .nav-menu-list { animation: none; } }
 
