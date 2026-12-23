@@ -86,6 +86,7 @@ import json
 import os
 import random
 import re
+import signal
 import sys
 import tempfile
 import tomllib
@@ -109,6 +110,7 @@ sys.excepthook = _stopped_quietly
 import agents  # noqa: E402 - after the hook, which covers their loading too
 import handbook  # noqa: E402
 import local_review  # noqa: E402
+import selfupdate  # noqa: E402
 from agent import Context, make_tools, system_prompt  # noqa: E402
 from agents.base import AgentError, UsageLimit  # noqa: E402
 from sandbox import DependencyError, Sandbox, check_docker
@@ -848,6 +850,7 @@ def main() -> int:
                         help="with review: review only changes you uploaded yourself")
     parser.add_argument("--max-per-hour", type=int, help="with review: at most this many reviews an hour")
     parser.add_argument("--max-per-day", type=int, help="with review: at most this many reviews a day")
+    parser.add_argument("--for-write-review", action="store_true", help=argparse.SUPPRESS)   # write-review's half
     args = parser.parse_args()
     if args.goal:
         raise SystemExit("--goal is now --question.")
@@ -905,10 +908,20 @@ def main() -> int:
         if any(n is not None and n < 1 for n in (args.max_per_hour, args.max_per_day)):
             raise SystemExit("--max-per-hour and --max-per-day are at least 1.")
         backend = choose_agent(args.agent, cfg)
+        limits = review.Limits(args.max_per_hour, args.max_per_day, path=DATA / "reviews-done.json")
+        if args.for_write_review:
+            # write-review's reviewer half, in a process of its own: write-review holds the lock, and asks it to
+            # finish (SIGUSR1) once its writer is done.
+            if args.task != "review" or not selfupdate.supervised():
+                raise SystemExit("--for-write-review is for write-review's own use.")
+            done = threading.Event()
+            signal.signal(signal.SIGUSR1, lambda *_: done.set())
+            return review.run(cfg, reviewer_cfg, backend, args.capacity, log, until=done.is_set, own_only=True,
+                              limits=limits, login=login)
         held = review.one_at_a_time(args.task)   # for as long as it runs; one of these at a time on a computer
         if args.task == "review":
             return review.run(cfg, reviewer_cfg, backend, args.capacity, log, own_only=args.self_review_only,
-                              limits=review.Limits(args.max_per_hour, args.max_per_day), login=login)
+                              limits=limits, login=login)
         passed = strip_option(sys.argv[2:], "--capacity")   # the rest go to `work`
         for option in ("--max-per-hour", "--max-per-day"):
             passed = strip_option(passed, option)
@@ -1422,10 +1435,27 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
 # ------------------------------------------------------------ work and doctor
 
 def relaunch() -> None:
-    """Start the next round through the physlib-frontier command, which updates this code first."""
-    launcher = os.environ.get("PHYSLIB_FRONTIER_LAUNCHER")
-    if launcher and os.path.isfile(launcher) and os.access(launcher, os.X_OK):
-        os.execv(launcher, [launcher, *sys.argv[1:]])
+    """Between rounds of `work --loop`: if a newer version is out, start again on it (selfupdate.Restart)."""
+    selfupdate.check(META, log, now=True)
+
+
+# Set by `work --loop` on one question, direction or paper, which carries on where it was after starting again:
+# then waiting for a review or a merge is a safe point to update at, as well as between rounds.
+RESUMABLE = {"on": False}
+
+
+def safe_point() -> None:
+    """Somewhere nothing is under way (waiting for the reviewers, say): update here if a newer version is out."""
+    if RESUMABLE["on"]:
+        selfupdate.check(META, log)
+
+
+def rest(seconds: float) -> None:
+    """Wait, updating meanwhile if a newer version comes out (a wait between rounds is always a safe point)."""
+    until = time.monotonic() + seconds
+    while (left := until - time.monotonic()) > 0:
+        time.sleep(min(60.0, left))
+        selfupdate.check(META, log)
 
 
 UPLOADED: dict = {}   # the change the last round uploaded, which `work` without --loop looks after
@@ -1445,6 +1475,7 @@ def wait_for_verdict(cfg: dict, env: dict, number: int) -> dict:
         except (OSError, ValueError):
             pass
         time.sleep(60)
+        safe_point()
 
 
 def look_after(args, cfg: dict, reviewer_cfg: dict, tasks: dict, project_url: str, number: int) -> int:
@@ -1464,6 +1495,7 @@ def wait_until_closed(cfg: dict, number: int) -> dict:
         except (OSError, ValueError):
             pass
         time.sleep(60)
+        safe_point()
 
 
 def see_through(args, cfg: dict, reviewer_cfg: dict, tasks: dict, project_url: str, number: int) -> str:
@@ -1489,6 +1521,7 @@ def see_through(args, cfg: dict, reviewer_cfg: dict, tasks: dict, project_url: s
             # Until it merges, or the reviewer says it can't, because main moved on (then it is brought up to date).
             while change.get("status") == "NEW" and changelog.needs_work(change) is None:
                 time.sleep(60)
+                safe_point()
                 try:
                     change = gerrit_get(cfg, read_settings(), f"changes/{urllib.parse.quote(core['project'], safe='')}"
                                                               f"~{number}?{CHANGE_OPTIONS}")
@@ -1615,6 +1648,7 @@ def work(args, cfg: dict, reviewer_cfg: dict, tasks: dict, project_url: str) -> 
     if task_id != "auto":
         resolve_task(tasks, task_id, args)
     item = focus(args)
+    RESUMABLE["on"] = bool(item)
     try:
         while True:
             try:
@@ -1642,8 +1676,10 @@ def work(args, cfg: dict, reviewer_cfg: dict, tasks: dict, project_url: str) -> 
             if code is not None:
                 wait = 60.0 if code == 0 else 300.0
             log(f"\nNext round in {max(1, round(wait / 60))} minute(s). Press Ctrl-C to stop.")
-            time.sleep(wait)
-            relaunch()   # returns only when not started through physlib-frontier
+            rest(wait)
+            relaunch()   # returns unless a newer version is out
+    except selfupdate.Restart:
+        return selfupdate.restart(sys.argv[1:])
     except KeyboardInterrupt:
         log("\nStopped.")
         return 0
