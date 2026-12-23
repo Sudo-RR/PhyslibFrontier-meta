@@ -37,6 +37,7 @@ sys.path.insert(0, str(CI_SCRIPTS / "lib"))
 from common import GREEN, LIBRARY, RED, RESET  # noqa: E402
 
 RUNS = 3            # heartbeat counts of each version: they can vary slightly from one process to the next
+TIMEOUT = 600       # seconds per Lean invocation
 PARALLEL = 2        # Lean processes at once, each loading Mathlib
 
 
@@ -75,13 +76,22 @@ def golf(project: Path, mode: str, path: str, original: Path, replacement: Path)
     """Run golf.lean on the two versions of `path`."""
     module = path.removesuffix(".lean").replace("/", ".")
     done = subprocess.run(["lake", "env", "lean", "--run", str(HERE / "golf.lean"), mode, module,
-                           str(original / path), str(replacement / path)], cwd=project, capture_output=True, text=True)
+                           str(original / path), str(replacement / path)], cwd=project, capture_output=True, text=True, timeout=TIMEOUT)
     try:
         result = json.loads(done.stdout.splitlines()[-1])
     except (IndexError, json.JSONDecodeError):
         raise Rejected(f"golf.lean {mode} didn't finish:\n{(done.stdout + done.stderr)[-3000:]}") from None
+    if not isinstance(result, dict):
+        raise Rejected(f"golf.lean {mode}: expected JSON object")
     if "problem" in result:
         raise Rejected(f"Proof: {result['problem']}")
+    if done.returncode:
+        raise Rejected(f"golf.lean {mode} exited with {done.returncode}")
+    fields = ("original", "replacement") if mode == "compare" else ("heartbeats",)
+    if any(type(result.get(key)) is not int or result[key] < 0 for key in fields):
+        raise Rejected(f"golf.lean {mode}: invalid measurement")
+    if mode == "compare" and (not isinstance(result.get("declaration"), str) or type(result.get("line")) is not int):
+        raise Rejected("golf.lean compare: invalid declaration metadata")
     return result
 
 
@@ -107,7 +117,7 @@ def compare(project: Path, path: str, original: Path, replacement: Path) -> dict
 
 
 def command(criterion: str, args: list[str], project: Path, env: dict[str, str]) -> None:
-    done = subprocess.run(args, cwd=project, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    done = subprocess.run(args, cwd=project, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=1800)
     if done.returncode:
         raise Rejected(f"{criterion}:\n{done.stdout[-6000:]}")
     passed(criterion, "no problems found")
@@ -149,7 +159,7 @@ def main() -> int:
         raise SystemExit("usage: check <project> <patch>")
     try:
         check(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve())
-    except Rejected as problem:
+    except (Rejected, subprocess.TimeoutExpired) as problem:
         print(f"{RED}FAIL{RESET} {problem}")
         return 1
     print(f"{GREEN}Accepted.{RESET}")
