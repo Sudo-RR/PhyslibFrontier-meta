@@ -5,4 +5,9 @@ if [ ! -x "$WRITER_DIR/.venv/bin/python" ]; then
   echo "The writer isn't set up yet. Run ./Writer/setup first." >&2
   exit 1
 fi
+# A terminal that sets macOS's malloc debugging variables (MallocStackLogging and the like) makes every
+# command the writer starts print "MallocStackLogging: can't turn off malloc stack logging…": harmless, but noise.
+# Unset with the shell alone: a command run here to find them would print it too.
+unset MallocStackLogging MallocStackLoggingNoCompact MallocStackLoggingDirectory MallocLogFile MallocScribble \
+  MallocPreScribble MallocGuardEdges MallocCheckHeapStart MallocCheckHeapEach MallocErrorAbort
 exec "$WRITER_DIR/.venv/bin/python" "$WRITER_DIR/writer/main.py" "$@"
