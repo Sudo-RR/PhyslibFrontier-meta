@@ -75,14 +75,14 @@ def tool_specs(tools: list) -> list[ToolSpec]:
 
 # The tools whose calls aren't worth a line of their own in the log (their output is reported elsewhere).
 class Steps:
-    """The agent's steps in one attempt, each shown on a line of its own as it starts: numbered (out of the
-    most it may take, when the backend has such a limit), with the time since the attempt began. So the output
-    says how far the agent has got and how fast, whichever backend runs it."""
+    """The agent's steps in one attempt, each shown on a line of its own as it starts: numbered, with the time
+    since the attempt began. So the output says how far the agent has got and how fast, whichever backend
+    runs it. (The most it may take, max_tool_calls, isn't shown: the agent rarely comes near it.)"""
 
     COMMAND = 140   # how much of a shell command a line shows
 
-    def __init__(self, log, budget: int | None = None, clock=time.monotonic):
-        self.log, self.budget, self.clock = log, budget, clock
+    def __init__(self, log, clock=time.monotonic):
+        self.log, self.clock = log, clock
         self.count, self.started = 0, clock()
 
     def elapsed(self) -> str:
@@ -109,8 +109,7 @@ class Steps:
 
     def show(self, name: str, arguments: dict) -> None:
         self.count += 1
-        number = f"{self.count}/{self.budget}" if self.budget else str(self.count)
-        self.log(f"  [{number} · {self.elapsed()}] {self.describe(name, arguments or {})}")
+        self.log(f"  [{self.count} · {self.elapsed()}] {self.describe(name, arguments or {})}")
 
     def summary(self) -> str:
         return f"{self.count} step{'' if self.count == 1 else 's'} in {self.elapsed()}"
@@ -128,7 +127,6 @@ class ToolBox:
         self.log = log
         self.max_calls = max_calls
         self.steps = steps or Steps(log)
-        self.steps.budget = max_calls
         self.calls = 0
         self.lock = threading.Lock()
 
