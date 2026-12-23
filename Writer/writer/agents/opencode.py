@@ -123,7 +123,7 @@ def run(cfg: dict, system: str, note: str, ctx, tools: list, document=None) -> d
     if not shutil.which("opencode"):
         raise AgentError("opencode isn't installed: https://opencode.ai")
     s = settings(cfg)
-    server = ToolServer([*tools, fetch_tool()], ctx.log, s["max_tool_calls"])
+    server = ToolServer([*tools, fetch_tool()], ctx.log, s["max_tool_calls"], getattr(ctx, "steps", None))
     folder = Path(tempfile.mkdtemp(prefix="physlib-frontier-opencode-"))
     try:
         config, model = _config(s, system, server)

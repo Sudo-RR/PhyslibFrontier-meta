@@ -112,6 +112,8 @@ class Context:
     can_abandon: bool = False
     # Lines the change adds and deletes, in the files it would upload, not counting the scratchpad.
     size: Callable[[], tuple[int, int]] | None = None
+    # The agent's steps in the attempt under way (agents.base.Steps), shown numbered as they start.
+    steps: object = None
 
 
 # A change's size: about 500 lines added at most, as a rough limit. Not enforced: `check` reports it, and
@@ -300,14 +302,12 @@ def make_tools(ctx: Context) -> list:
         Args:
             command: The command, for example `lake build` or `lake env lean PhyslibFrontier/Basic.lean`.
         """
-        ctx.log(f"  $ {command}")
         result = ctx.sandbox.run(command)
         return clip(f"Exit code {result.code}.\n{result.output}")
 
     @beta_tool
     def check() -> str:
         """Run the reviewers' CI on the project: the build, with no warnings allowed, then every CI script."""
-        ctx.log("  Running the reviewers' CI checks.")
         report = ctx.check()
         if ctx.size:
             report = f"{size_note(*ctx.size())}\n\n{report}"
@@ -325,7 +325,6 @@ def make_tools(ctx: Context) -> list:
         Args:
             package: The package to update, or empty for all.
         """
-        ctx.log(f"  Updating dependencies {package}".rstrip())
         try:
             result = ctx.sandbox.update_dependencies(package)
         except Exception as error:  # noqa: BLE001 - reported to the agent

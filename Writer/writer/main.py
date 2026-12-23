@@ -112,7 +112,7 @@ import handbook  # noqa: E402
 import local_review  # noqa: E402
 import selfupdate  # noqa: E402
 from agent import Context, make_tools, system_prompt  # noqa: E402
-from agents.base import AgentError, UsageLimit  # noqa: E402
+from agents.base import AgentError, Steps, UsageLimit  # noqa: E402
 from sandbox import DependencyError, Sandbox, check_docker
 from workspace import Workspace, allowed
 
@@ -1350,7 +1350,7 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
             return upload(files, revision["revisions"][revision["current_revision"]]["commit"]["message"])
         feedback += (f"\n\nOn the latest `{core['branch']}`, the change no longer passes the CI checks. Fix that; "
                      f"what they found:\n\n{report}")
-    attempt, best, stalled = 0, None, 0
+    attempt, best, stalled, all_steps = 0, None, 0, 0
     current_prompt, current_feedback = task_prompt, feedback
     stall_limit = cfg.get("review", {}).get("stall_limit", 3)
     while True:
@@ -1359,9 +1359,17 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
                                current_feedback, scratchpad)
         ctx.submission = None
         reviews["rounds"] = 0
-        log(f"Starting the agent on task `{task_id}`.\n" if attempt == 1 else
-            f"\nAttempt {attempt}: the agent carries on with the same change, fixing what the checks found.\n")
-        submission = agents.backend(agent).run(cfg, system, args.note, ctx, make_tools(ctx), document)
+        log(f"\n── Attempt 1: the agent starts on task `{task_id}`. Each step it takes is numbered, with the time "
+            "since the attempt began. ──\n" if attempt == 1 else
+            f"\n── Attempt {attempt}: the agent carries on with the same change, fixing what the checks found. ──\n")
+        ctx.steps = Steps(log)
+        try:
+            submission = agents.backend(agent).run(cfg, system, args.note, ctx, make_tools(ctx), document)
+        finally:
+            all_steps += ctx.steps.count
+        log(f"\nAttempt {attempt} done: {ctx.steps.summary()}"
+            + (f" ({all_steps} in all)." if attempt > 1 else ".")
+            + (" The agent submitted its change." if submission and not submission.get("abandon") else ""))
         if submission is None:
             log("\nThe agent stopped without submitting a change. Nothing was uploaded.")
             if revision and not args.no_upload and \

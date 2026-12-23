@@ -171,7 +171,7 @@ def _strip_thinking(text: str) -> str:
 
 def run_loop(protocol, settings: dict, system: str, note: str, ctx, tools: list,
              document: tuple[str, bytes] | None) -> dict | None:
-    box = ToolBox([*tools, fetch_tool()], ctx.log, settings["max_tool_calls"])
+    box = ToolBox([*tools, fetch_tool()], ctx.log, settings["max_tool_calls"], getattr(ctx, "steps", None))
     functions = [{"type": "function", "function": {"name": t.name, "description": t.description,
                                                    "parameters": t.schema}} for t in box.tools.values()]
     messages = [{"role": "system", "content": system}, {"role": "user", "content": _kickoff(note, document)}]
