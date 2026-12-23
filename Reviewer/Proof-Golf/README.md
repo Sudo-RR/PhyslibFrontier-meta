@@ -26,3 +26,5 @@ A task whose result CI alone can judge, meant for local models: replace one exis
 3. Push. [`proof-golf.yml`](../../.github/workflows/proof-golf.yml) checks every patch in `candidates/`, each in its own job.
 
 On a computer with a built checkout: `Reviewer/Proof-Golf/check path/to/PhyslibFrontier my.patch`. It runs the patch's Lean code without a sandbox once the static security checks pass, so only do this with a patch you trust. In the workflow, each job is a throwaway machine with no secrets and a read-only token.
+
+Use a disposable checkout: the checker restores tracked source with `git reset --hard HEAD`, but build artifacts and untracked files may remain. Do not run it concurrently with other work in the same checkout. This experimental checker is not a sandbox or an authorization mechanism for bypassing reviewer checks. Lean measurement subprocesses have a 600-second timeout; build and CI commands have a 1800-second timeout.
