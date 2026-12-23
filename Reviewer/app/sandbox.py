@@ -429,7 +429,19 @@ class Sandbox:
         # minutes, and about 20 s without it. It only copies trusted files from the read-only
         # dependencies volume, into a .lake made afresh (whatever the change put at .lake is deleted
         # first, so nothing of the change's is followed or used); the build itself runs under gVisor.
-        copy = "rm -rf /work/.lake && mkdir -p /work/.lake/packages && cp -a /deps/. /work/.lake/packages/"
+        # The packages the build never writes to (`read_only_packages`: Mathlib, 7.3 of the 8.3 GB) aren't
+        # copied: the build mounts them read-only straight from the dependencies volume, which no change
+        # can alter at all, and which saves about 30 s a build (the copy, and gVisor reading a read-only
+        # mount faster). Lake writes only into packages that cache their artifacts (Physlib does), and
+        # into the project's own .lake/build.
+        read_only = self.read_only_packages()
+        copy = ("rm -rf /work/.lake && mkdir -p /work/.lake/packages && "
+                + "".join(f"{{ [ -d /deps/{name} ] || {{ echo 'The dependencies have no package {name}, which "
+                          f"[ci] read_only_packages names.'; exit 1; }}; }} && " for name in read_only)
+                + ("find /deps -mindepth 1 -maxdepth 1 " + "".join(f"! -name {name} " for name in read_only)
+                   + "-exec cp -a -t /work/.lake/packages/ {} + && " if read_only else "cp -a /deps/. /work/.lake/packages/ && ")
+                + "".join(f"mkdir /work/.lake/packages/{name} && " for name in read_only)
+                + "true")
         mounts = [work, f"type=volume,src={deps_volume},dst=/deps,readonly"]
         if main_build:
             # The target branch's build output, as a head start: Lake rebuilds every module whose source
@@ -443,8 +455,17 @@ class Sandbox:
             return steps
         steps.append(self._step("build", ci["build_command"], network="none", workdir="/work",
                                 timeout_minutes=ci["build_timeout_minutes"], log=log_dir / "build.log",
-                                mounts=[work, elan]))
+                                mounts=[work, elan, *(f"type=volume,src={deps_volume},dst=/work/.lake/packages/{name},"
+                                                      f"readonly,volume-subpath={name}" for name in read_only)]))
         return steps
+
+    def read_only_packages(self) -> list[str]:
+        """The packages the build mounts read-only instead of copying ([ci] read_only_packages): plain names only."""
+        names = list(self.cfg["ci"].get("read_only_packages", []))
+        for name in names:
+            if not NAME_CHARS.fullmatch(name) or name.startswith("."):
+                raise ValueError(f"[ci] read_only_packages: `{name}` isn't a package name.")
+        return names
 
     def build_main(self, deps_volume: str, log_dir: Path, main_build: bool) -> bool:
         """Build the target branch, already exported to the checkout by the caller, in the sandbox, as a
