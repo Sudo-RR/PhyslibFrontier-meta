@@ -23,21 +23,23 @@ class Lines(unittest.TestCase):
         self.steps.show("check", {})
         self.now[0] = 3725
         self.steps.show("review", {"title": "t", "description": "d"})
-        self.assertEqual(self.lines, ["  [1 · 0:00] read_file PhyslibFrontier/Optics/Mirror.lean",
-                                      "  [2 · 3:05] check: the reviewers' CI checks",
-                                      "  [3 · 1:02:05] review: the reviewers' AI checks, on the change so far"])
+        self.assertEqual(self.lines, ["  [1 · 0:00] tool(read_file): PhyslibFrontier/Optics/Mirror.lean",
+                                      "  [2 · 3:05] tool(check): the reviewers' CI checks",
+                                      "  [3 · 1:02:05] tool(review): the reviewers' AI checks, on the change so far"])
         self.assertEqual(self.steps.summary(), "3 steps in 1:02:05")
 
     def test_a_command_is_one_line_and_not_too_long(self):
         self.steps.show("run", {"command": "cd /work &&\n  lake build"})
         self.steps.show("run", {"command": "x" * 500})
-        self.assertEqual(self.lines[0], "  [1 · 0:00] $ cd /work && ⏎ lake build")
-        self.assertLessEqual(len(self.lines[1].split("$ ", 1)[1]), Steps.COMMAND)
+        self.assertEqual(self.lines[0], "  [1 · 0:00] tool(run): cd /work && ⏎ lake build")
+        self.assertLessEqual(len(self.lines[1].split("tool(run): ", 1)[1]), Steps.COMMAND)
         self.assertTrue(self.lines[1].endswith("…"))
 
     def test_submitting_shows_the_title(self):
         self.steps.show("submit", {"title": "Plane mirrors: the image distance"})
-        self.assertEqual(self.lines, ["  [1 · 0:00] submit: Plane mirrors: the image distance"])
+        self.assertEqual(self.lines, ["  [1 · 0:00] tool(submit): Plane mirrors: the image distance"])
+        self.steps.show("list_files", {})
+        self.assertEqual(self.lines[-1], "  [2 · 0:00] tool(list_files)")   # nothing it works on: just the tool
 
 
 class EveryBackend(unittest.TestCase):
@@ -49,7 +51,7 @@ class EveryBackend(unittest.TestCase):
                       lines.append, 50, steps)
         box.call("read_file", {"path": "A.lean"})
         box.call("run", {"command": "lake build"})
-        self.assertEqual(lines, ["  [1 · 0:00] read_file A.lean", "  [2 · 0:00] $ lake build"])
+        self.assertEqual(lines, ["  [1 · 0:00] tool(read_file): A.lean", "  [2 · 0:00] tool(run): lake build"])
         self.assertEqual(steps.count, 2)
 
 

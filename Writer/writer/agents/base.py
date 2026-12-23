@@ -91,21 +91,22 @@ class Steps:
         return f"{hours}:{minutes:02d}:{seconds:02d}" if hours else f"{minutes}:{seconds:02d}"
 
     def describe(self, name: str, arguments: dict) -> str:
-        """What the step does, in a line."""
+        """What the step does, in a line: `tool(name): what it works on`."""
         if name == "run":
             command = " ⏎ ".join(line.strip() for line in str(arguments.get("command", "")).strip().splitlines())
-            return "$ " + (command if len(command) <= self.COMMAND else command[:self.COMMAND - 1] + "…")
-        if name == "check":
-            return "check: the reviewers' CI checks"
-        if name == "review":
-            return "review: the reviewers' AI checks, on the change so far"
-        if name == "update_dependencies":
-            return f"update_dependencies {arguments.get('package', '')}".rstrip()
-        if name == "submit":
-            return f"submit: {arguments.get('title', '')}".rstrip(": ")
-        detail = arguments.get("path") or arguments.get("folder") or arguments.get("pattern") \
-            or arguments.get("url") or ""
-        return f"{name} {detail}".rstrip()
+            detail = command if len(command) <= self.COMMAND else command[:self.COMMAND - 1] + "…"
+        elif name == "check":
+            detail = "the reviewers' CI checks"
+        elif name == "review":
+            detail = "the reviewers' AI checks, on the change so far"
+        elif name == "update_dependencies":
+            detail = arguments.get("package", "")
+        elif name == "submit":
+            detail = arguments.get("title", "")
+        else:
+            detail = arguments.get("path") or arguments.get("folder") or arguments.get("pattern") \
+                or arguments.get("url") or ""
+        return f"tool({name}): {detail}" if detail else f"tool({name})"
 
     def show(self, name: str, arguments: dict) -> None:
         self.count += 1
