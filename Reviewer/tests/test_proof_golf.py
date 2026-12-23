@@ -9,6 +9,8 @@ import os
 import shutil
 import tempfile
 import unittest
+from unittest.mock import patch
+import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -61,6 +63,26 @@ class Scope(unittest.TestCase):
                         "M\tPhyslibFrontier/a.md\n", f"M\t{FILE}\nM\tPhyslibFrontier/B.lean\n", f"M\t{FILE}\nD\tREADME.md\n"):
             with self.subTest(changes), self.assertRaises(pg.Rejected):
                 pg.one_library_file(changes)
+
+
+class VerifierOutput(unittest.TestCase):
+    def test_invalid_output(self):
+        for code, output in (
+            (1, '{"heartbeats": 42}'),
+            (0, '{"heartbeats": -1}'),
+            (0, '{"heartbeats": true}'),
+            (0, '{}'),
+            (0, '[]'),
+            (0, 'not json'),
+        ):
+            with self.subTest(code=code, output=output):
+                with patch.object(pg.subprocess, "run", return_value=subprocess.CompletedProcess([], code, output, "")):
+                    with self.assertRaises(pg.Rejected):
+                        pg.golf(Path("."), "original", FILE, Path("."), Path("."))
+
+    def test_valid_output(self):
+        with patch.object(pg.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, '{"heartbeats": 42}', "")):
+            self.assertEqual(pg.golf(Path("."), "original", FILE, Path("."), Path(".")), {"heartbeats": 42})
 
 
 @unittest.skipUnless(shutil.which("lake"), "Lean isn't installed")
