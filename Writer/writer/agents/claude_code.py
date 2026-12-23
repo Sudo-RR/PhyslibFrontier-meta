@@ -92,7 +92,7 @@ def run(cfg: dict, system: str, note: str, ctx, tools: list,
                               "then sign in with `claude auth login`.")
     agent = cfg["agent"]
     settings = cfg.get("claude_code", {})
-    server = ToolServer(tools, ctx.log, settings.get("max_tool_calls", 300))
+    server = ToolServer(tools, ctx.log, settings.get("max_tool_calls", 300), getattr(ctx, "steps", None))
     folder = Path(tempfile.mkdtemp(prefix="physlib-frontier-agent-"))
     try:
         (folder / "system-prompt.md").write_text(system)
