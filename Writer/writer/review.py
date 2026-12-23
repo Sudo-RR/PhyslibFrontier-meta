@@ -16,8 +16,10 @@ What this computer does with a change, and what it doesn't:
   the one that wrote the change (`write-review` runs that in a separate process), and not from an earlier
   review.
 - It only runs on the latest code: it checks that its clone is exactly the latest `main`, with no local
-  edits, before it starts and every UP_TO_DATE_SECONDS, and stops if not (the launcher updates it). The
-  servers also refuse an answer made with any other review version.
+  edits, before it starts and every UP_TO_DATE_SECONDS. When `main` moves on, it goes offline, finishes the
+  reviews under way, and starts again on the latest version (selfupdate.py); started without the
+  physlib-frontier command, it stops instead. The servers also refuse an answer made with any other review
+  version.
 
 Only a trusted reviewer can do this. Two steps, which `physlib-frontier review` walks you through:
 1. a maintainer makes you a trusted reviewer on the Arena's Maintainer page;
@@ -46,6 +48,7 @@ import urllib.request
 from pathlib import Path
 
 import local_review
+import selfupdate
 
 WRITER = Path(__file__).resolve().parent.parent
 META = WRITER.parent
@@ -60,7 +63,7 @@ _spec.loader.exec_module(desk)
 CHECK_IN_SECONDS = 30
 RESERVE_WAIT = 18 * 60   # how long to finish a review under way when done (the Arena reserves a job for 20)
 TAKE_EVERY_SECONDS = 10
-UP_TO_DATE_SECONDS = 30 * 60
+UP_TO_DATE_SECONDS = 5 * 60   # how often it looks for a newer version (and starts again on it)
 WRITER_STOP_SECONDS = 120   # how long write-review waits for its writer to tidy up and stop
 INTERRUPTED = threading.Event()   # set once Ctrl-C reached this process (and so the writer too)
 BRANCH = os.environ.get("PHYSLIB_FRONTIER_BRANCH", "main")   # the launcher's branch: the latest code
@@ -313,10 +316,17 @@ def answer_for(job: dict, version: str, reviewer: local_review.LocalReview, back
 
 
 class Limits:
-    """At most so many reviews an hour and a day (None: no limit)."""
+    """At most so many reviews an hour and a day (None: no limit). With `path`, the reviews done are kept there,
+    so the limits hold when review starts again (on a newer version, say)."""
 
-    def __init__(self, per_hour: int | None = None, per_day: int | None = None, clock=time.time):
-        self.per_hour, self.per_day, self.clock, self.done = per_hour, per_day, clock, []
+    def __init__(self, per_hour: int | None = None, per_day: int | None = None, clock=time.time,
+                 path: Path | None = None):
+        self.per_hour, self.per_day, self.clock, self.path, self.done = per_hour, per_day, clock, path, []
+        try:
+            if path and path.is_file():
+                self.done = [float(t) for t in json.loads(path.read_text())]
+        except (OSError, ValueError, TypeError):
+            self.done = []
 
     def reached(self) -> bool:
         now = self.clock()
@@ -326,6 +336,12 @@ class Limits:
 
     def count(self) -> None:
         self.done.append(self.clock())
+        if self.path:
+            try:
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                self.path.write_text(json.dumps([t for t in self.done if self.clock() - t < 86400]))
+            except OSError:
+                pass
 
 
 def run(cfg: dict, reviewer_cfg: dict, backend: str, capacity: int, log, until=None, own_only: bool = False,
@@ -402,14 +418,25 @@ def run(cfg: dict, reviewer_cfg: dict, backend: str, capacity: int, log, until=N
     online = threading.Thread(target=stay_online, daemon=True)
     online.start()
     checked = time.monotonic()
-    code = 0
+    code, restart = 0, False
     try:
         while until is None or not until():
             if time.monotonic() - checked > UP_TO_DATE_SECONDS:
-                problem = out_of_date(BRANCH)
-                if problem:
-                    raise Stop(f"{problem}. Start it again to carry on with the latest version")
                 checked = time.monotonic()
+                if selfupdate.can_update() and selfupdate.behind(META):
+                    # Only the latest version may review: go offline, finish what this computer holds, then start
+                    # again on the latest version (the physlib-frontier command updates first).
+                    log("A newer version is out: finishing the reviews under way here, then starting again on it.")
+                    restart = True
+                    stopping.set()
+                    try:
+                        client.call("offline")
+                    except Exception:  # noqa: BLE001 - the check-in lapses by itself
+                        pass
+                    break
+                problem = out_of_date(BRANCH)
+                if problem and not problem.startswith("it couldn't check"):   # offline: carry on, look again later
+                    raise Stop(f"{problem}. Start it again to carry on with the latest version")
             working[:] = [thread for thread in working if thread.is_alive()]
             if limits.reached() or len(working) >= capacity:
                 time.sleep(TAKE_EVERY_SECONDS)
@@ -429,7 +456,8 @@ def run(cfg: dict, reviewer_cfg: dict, backend: str, capacity: int, log, until=N
             thread = threading.Thread(target=do_job, args=(job,), daemon=True)
             thread.start()
             working.append(thread)
-        # Done (write-review's change merged or was abandoned): finish the reviews under way first.
+        # Done (write-review's change merged or was abandoned, or starting again on a newer version): finish the
+        # reviews under way first.
         for thread in working:
             thread.join(timeout=RESERVE_WAIT)
     except KeyboardInterrupt:
@@ -444,6 +472,8 @@ def run(cfg: dict, reviewer_cfg: dict, backend: str, capacity: int, log, until=N
             client.call("offline")
         except Exception:  # noqa: BLE001 - the check-in lapses by itself
             pass
+    if restart:
+        return selfupdate.restart(sys.argv[1:])
     return code
 
 
@@ -465,21 +495,82 @@ def write_and_review(argv: list[str], cfg: dict, reviewer_cfg: dict, backend: st
     problem = out_of_date(BRANCH)
     if problem:
         raise SystemExit(f"Not reviewing: {problem}. Only the latest version may review.")
-    command = [sys.executable, str(WRITER / "writer" / "main.py"), "work", *argv]
-    log("Writing in a separate process: " + " ".join(["work", *argv]))
+    writing = ["work", *argv]
+    reviewing = ["review", "--self-review-only", "--for-write-review", "--capacity", str(capacity), "--agent", backend]
+    log("Writing in a separate process: " + " ".join(writing))
     INTERRUPTED.clear()
-    writer = subprocess.Popen(command, env={**os.environ})
+    writer, reviewer = start(writing), start(reviewing)
+    again_at, pause = None, 60.0
     try:
-        run(cfg, reviewer_cfg, backend, capacity, log, until=lambda: writer.poll() is not None, own_only=True,
-            login=login)
+        while True:
+            ended = writer.poll()
+            if ended == selfupdate.UPDATE_EXIT:
+                update_clone(log)
+                writer = start(writing, updated=True)
+            elif ended is not None:
+                break
+            if reviewer is not None and reviewer.poll() is not None:
+                if reviewer.returncode == selfupdate.UPDATE_EXIT:
+                    update_clone(log)
+                    reviewer, pause = start(reviewing, updated=True), 60.0
+                else:
+                    log(f"Reviewing here stopped; the servers review your changes meanwhile. Starting it again in "
+                        f"{round(pause / 60)} minute(s).")
+                    reviewer, again_at, pause = None, time.monotonic() + pause, min(pause * 2, 15 * 60.0)
+            if reviewer is None and again_at is not None and time.monotonic() >= again_at:
+                reviewer, again_at = start(reviewing), None
+            time.sleep(1)
     except KeyboardInterrupt:
         INTERRUPTED.set()
     finally:
         let_finish(writer, log)
+        finish_reviewing(reviewer, log)
     code = writer.returncode
     if code is None or code < 0:   # stopped by a signal
         return 0 if INTERRUPTED.is_set() else 1
     return code
+
+
+def start(args: list[str], updated: bool = False) -> subprocess.Popen:
+    """One of write-review's two processes. Once write-review has updated the clone, through the physlib-frontier
+    command (which then refreshes the packages and sandbox if the update needs it, without updating again)."""
+    env = {**os.environ, selfupdate.SUPERVISED: "1"}
+    path = selfupdate.launcher()
+    if updated and path:
+        return subprocess.Popen([path, *args], env={**env, "PHYSLIB_FRONTIER_NO_UPDATE": "1"})
+    return subprocess.Popen([sys.executable, str(WRITER / "writer" / "main.py"), *args], env=env)
+
+
+def update_clone(log) -> None:
+    """Bring the clone up to the latest `main`, for write-review's writer or reviewer half to start again on: one
+    update at a time, here, never in both at once."""
+    path = selfupdate.launcher()
+    if path:
+        log("Updating to the latest version.")
+        try:
+            subprocess.run([path, "update"], timeout=600, env={**os.environ, selfupdate.SUPERVISED: ""})
+        except (OSError, subprocess.SubprocessError) as error:
+            log(f"Couldn't update ({error}); carrying on with what's here.")
+
+
+def finish_reviewing(reviewer: subprocess.Popen | None, log) -> None:
+    """Stop write-review's reviewer half once the writer is done: it finishes the reviews it holds first. After
+    Ctrl-C it has the signal already."""
+    if reviewer is None or reviewer.poll() is not None:
+        return
+    if not INTERRUPTED.is_set():
+        log("Finishing the reviews under way here, then stopping.")
+        reviewer.send_signal(signal.SIGUSR1)
+    try:
+        reviewer.wait(timeout=60 if INTERRUPTED.is_set() else RESERVE_WAIT + 60)
+        return
+    except (subprocess.TimeoutExpired, KeyboardInterrupt):
+        pass
+    reviewer.terminate()
+    try:
+        reviewer.wait(timeout=30)
+    except subprocess.TimeoutExpired:
+        reviewer.kill()
 
 
 def let_finish(writer: subprocess.Popen, log) -> None:
