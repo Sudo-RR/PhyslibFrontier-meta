@@ -22,7 +22,7 @@ import time
 import urllib.error
 import urllib.request
 
-from agents.base import AgentError, ReviewUnavailable, ToolBox, UsageLimit, fetch_tool, parse_json, pdf_text
+from agents.base import AgentError, ReviewUnavailable, ToolBox, UsageLimit, fetch_tool, parse_json, pdf_text, say
 
 NUDGE = ("Carry on with the task using the tools. When the change is done and `check` passes, call submit. "
          "If the task can't be done, call submit and say why.")
@@ -187,7 +187,7 @@ def run_loop(protocol, settings: dict, system: str, note: str, ctx, tools: list,
         messages.append(protocol.assistant(reply))
         text = _strip_thinking(reply["content"])
         if text:
-            ctx.log(text[:2000])
+            say(ctx, text[:2000])
         if not reply["calls"]:
             if ctx.submission:
                 break

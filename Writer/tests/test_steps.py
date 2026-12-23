@@ -1,5 +1,5 @@
-"""The agent's steps as the writer shows them (agents/base.py Steps): numbered, with the time since the attempt
-began, one line each, the same for every backend.
+"""The agent's steps as the writer shows them (agents/base.py Steps): its tool calls and what it says between
+them, numbered, with the time since the attempt began, the same for every backend.
 
 Run from Writer/: python3 -m unittest discover -s tests
 """
@@ -26,7 +26,19 @@ class Lines(unittest.TestCase):
         self.assertEqual(self.lines, ["  [1 · 0:00] tool(read_file): PhyslibFrontier/Optics/Mirror.lean",
                                       "  [2 · 3:05] tool(check): the reviewers' CI checks",
                                       "  [3 · 1:02:05] tool(review): the reviewers' AI checks, on the change so far"])
-        self.assertEqual(self.steps.summary(), "3 steps in 1:02:05")
+        self.assertEqual(self.steps.summary(), "3 steps in 1:02:05, 3 of them tool calls")
+
+    def test_what_the_agent_says_is_a_numbered_step_too(self):
+        self.steps.show("read_file", {"path": "A.lean"})
+        self.now[0] = 47
+        self.steps.say("I'm going to prove Poynting's theorem.\n\nFirst, the derivative API.\n")
+        self.steps.show("run", {"command": "lake build"})
+        lead = "  [2 · 0:47] agent: "
+        self.assertEqual(self.lines, ["  [1 · 0:00] tool(read_file): A.lean",
+                                      lead + "I'm going to prove Poynting's theorem.\n\n"
+                                      + " " * len(lead) + "First, the derivative API.",
+                                      "  [3 · 0:47] tool(run): lake build"])
+        self.assertEqual(self.steps.summary(), "3 steps in 0:47, 2 of them tool calls")
 
     def test_a_command_is_one_line_and_not_too_long(self):
         self.steps.show("run", {"command": "cd /work &&\n  lake build"})

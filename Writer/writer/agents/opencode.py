@@ -25,7 +25,7 @@ import urllib.error
 from pathlib import Path
 
 from agents import chat
-from agents.base import AgentError, UsageLimit, fetch_tool
+from agents.base import AgentError, UsageLimit, fetch_tool, say
 from agents.mcp_server import SERVER_NAME, ToolServer
 
 NAME = "opencode"
@@ -177,7 +177,7 @@ def _report(event: dict, ctx, errors: list) -> None:
     kind = event.get("type")
     part = event.get("part") or {}
     if kind == "text" and (part.get("text") or "").strip():
-        ctx.log(chat._strip_thinking(part["text"])[:2000])
+        say(ctx, chat._strip_thinking(part["text"])[:2000])
     elif kind == "error":
         detail = event.get("error") or {}
         errors.append(str((detail.get("data") or {}).get("message") or detail.get("message") or detail)[:500])

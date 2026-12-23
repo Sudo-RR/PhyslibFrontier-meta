@@ -25,7 +25,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from agents.base import AgentError, ReviewUnavailable, UsageLimit
+from agents.base import AgentError, ReviewUnavailable, UsageLimit, say
 from agents.mcp_server import SERVER_NAME, ToolServer
 
 NAME = "claude"
@@ -141,7 +141,7 @@ def run(cfg: dict, system: str, note: str, ctx, tools: list,
                 if event.get("type") == "assistant":
                     for block in (event.get("message") or {}).get("content", []):
                         if block.get("type") == "text" and block.get("text", "").strip():
-                            ctx.log(block["text"].strip())
+                            say(ctx, block["text"])
                 elif event.get("type") == "result":
                     final = event
         finally:
