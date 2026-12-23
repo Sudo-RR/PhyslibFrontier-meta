@@ -102,6 +102,15 @@ class Rules(unittest.TestCase):
         # Names that merely contain the words.
         self.assertEqual(found(lean(CLEAN + "\ntheorem elaborate_initialized (x : ℝ) : x = x := rfl\n")), [])
 
+    def test_using_norm_num_positivity_and_simprocs_in_a_proof_is_fine(self):
+        # Only writing a new extension is code that runs while Lean compiles; using the tactics isn't.
+        for text in ("example (x : ℝ) (h : 0 < x) : 0 < x ^ 2 + x := by positivity",
+                     "example : (2 : ℝ) + 2 = 4 := by norm_num [mul_comm]",
+                     "example (x : ℕ) : x + 0 = x := by simp only [add_zero, Nat.reduceAdd]",
+                     "set_option simprocs false in\nexample : 1 + 1 = 2 := by simp",
+                     "@[simp] lemma one_eq : (1 : ℝ) = 1 := rfl"):
+            self.assertEqual(found(lean(CLEAN + "\n" + text + "\n")), [], text)
+
     def test_hidden_and_lookalike_characters(self):
         self.assertFlags("-- a‮b", "direction-changing")
         self.assertFlags("-- a​b", "direction-changing")
