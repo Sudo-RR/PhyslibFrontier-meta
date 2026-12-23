@@ -133,11 +133,17 @@ keep = 3                    # how many dependency sets to keep on disk
 build_command = ["env", "LEAN_ABORT_ON_PANIC=1", "lake", "build", "--iofail"]
 build_timeout_minutes = 60
 script_timeout_minutes = 30
-script_parallel = 4         # CI scripts run at once, each in its own container (they only read the checkout)
+script_parallel = 12        # CI scripts run at once, each in its own container (they only read the checkout): all
+                            # of them, so the two slow ones (60, 80) start as soon as the build ends
 cpus = 16                   # of the reviewer server's 172: Lean compiles independent modules in parallel
 memory = "64g"
 pids = 512
 log_lines = 60              # lines of a failing step's output posted as feedback
+# Packages the build never writes to, mounted read-only from the downloaded dependencies instead of
+# copied into each build: Mathlib is 7.3 of the 8.3 GB, and not copying it saves about 30 s a review.
+# A package Lake caches artifacts into (Physlib, whose lakefile sets enableArtifactCache) must not be
+# listed: its build would fail on the read-only files. Needs Docker 26 or later (volume-subpath).
+read_only_packages = ["mathlib"]
 
 # The AI reviews run only once CI passes. The model reads the change as
 # text and has no tools. `model` is the one for Anthropic keys.
