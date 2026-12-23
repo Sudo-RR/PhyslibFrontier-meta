@@ -75,15 +75,16 @@ def tool_specs(tools: list) -> list[ToolSpec]:
 
 # The tools whose calls aren't worth a line of their own in the log (their output is reported elsewhere).
 class Steps:
-    """The agent's steps in one attempt, each shown on a line of its own as it starts: numbered, with the time
-    since the attempt began. So the output says how far the agent has got and how fast, whichever backend
-    runs it. (The most it may take, max_tool_calls, isn't shown: the agent rarely comes near it.)"""
+    """The agent's steps in one attempt, each shown as it happens, numbered, with the time since the attempt
+    began: its tool calls (`tool(read_file): …`) and what it says between them (`agent: …`). So the output
+    says how far the agent has got and how fast, whichever backend runs it. (The most tool calls it may make,
+    max_tool_calls, isn't shown: the agent rarely comes near it.)"""
 
     COMMAND = 140   # how much of a shell command a line shows
 
     def __init__(self, log, clock=time.monotonic):
         self.log, self.clock = log, clock
-        self.count, self.started = 0, clock()
+        self.count, self.tools, self.started = 0, 0, clock()
 
     def elapsed(self) -> str:
         minutes, seconds = divmod(int(self.clock() - self.started), 60)
@@ -91,28 +92,47 @@ class Steps:
         return f"{hours}:{minutes:02d}:{seconds:02d}" if hours else f"{minutes}:{seconds:02d}"
 
     def describe(self, name: str, arguments: dict) -> str:
-        """What the step does, in a line."""
+        """What the step does, in a line: `tool(name): what it works on`."""
         if name == "run":
             command = " ⏎ ".join(line.strip() for line in str(arguments.get("command", "")).strip().splitlines())
-            return "$ " + (command if len(command) <= self.COMMAND else command[:self.COMMAND - 1] + "…")
-        if name == "check":
-            return "check: the reviewers' CI checks"
-        if name == "review":
-            return "review: the reviewers' AI checks, on the change so far"
-        if name == "update_dependencies":
-            return f"update_dependencies {arguments.get('package', '')}".rstrip()
-        if name == "submit":
-            return f"submit: {arguments.get('title', '')}".rstrip(": ")
-        detail = arguments.get("path") or arguments.get("folder") or arguments.get("pattern") \
-            or arguments.get("url") or ""
-        return f"{name} {detail}".rstrip()
+            detail = command if len(command) <= self.COMMAND else command[:self.COMMAND - 1] + "…"
+        elif name == "check":
+            detail = "the reviewers' CI checks"
+        elif name == "review":
+            detail = "the reviewers' AI checks, on the change so far"
+        elif name == "update_dependencies":
+            detail = arguments.get("package", "")
+        elif name == "submit":
+            detail = arguments.get("title", "")
+        else:
+            detail = arguments.get("path") or arguments.get("folder") or arguments.get("pattern") \
+                or arguments.get("url") or ""
+        return f"tool({name}): {detail}" if detail else f"tool({name})"
 
     def show(self, name: str, arguments: dict) -> None:
         self.count += 1
+        self.tools += 1
         self.log(f"  [{self.count} · {self.elapsed()}] {self.describe(name, arguments or {})}")
 
+    def say(self, text: str) -> None:
+        """What the agent says between tool calls: a numbered step too, its later lines lined up under the first."""
+        lines = [line.rstrip() for line in text.strip().splitlines()] or [""]
+        self.count += 1
+        lead = f"  [{self.count} · {self.elapsed()}] agent: "
+        self.log(lead + lines[0] + "".join("\n" + (" " * len(lead) + line if line else "") for line in lines[1:]))
+
     def summary(self) -> str:
-        return f"{self.count} step{'' if self.count == 1 else 's'} in {self.elapsed()}"
+        return (f"{self.count} step{'' if self.count == 1 else 's'} in {self.elapsed()}, "
+                f"{self.tools} of them tool call{'' if self.tools == 1 else 's'}")
+
+
+def say(ctx, text: str) -> None:
+    """Show what the agent says, as a step of the attempt under way (or plainly, outside one)."""
+    steps = getattr(ctx, "steps", None)
+    if steps is not None:
+        steps.say(text)
+    else:
+        ctx.log(text)
 
 
 class ToolBox:

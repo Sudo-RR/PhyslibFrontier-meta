@@ -1368,7 +1368,7 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
         finally:
             all_steps += ctx.steps.count
         log(f"\nAttempt {attempt} done: {ctx.steps.summary()}"
-            + (f" ({all_steps} in all)." if attempt > 1 else ".")
+            + (f"; {all_steps} steps in all attempts." if attempt > 1 else ".")
             + (" The agent submitted its change." if submission and not submission.get("abandon") else ""))
         if submission is None:
             log("\nThe agent stopped without submitting a change. Nothing was uploaded.")

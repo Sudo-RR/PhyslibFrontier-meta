@@ -73,7 +73,7 @@ def run(cfg: dict, system: str, note: str, ctx, tools: list,
         last = message
         for block in message.content:
             if block.type == "text" and block.text.strip():
-                ctx.log(block.text.strip())
+                steps.say(block.text)
             elif block.type in ("tool_use", "server_tool_use"):
                 steps.show(block.name, dict(block.input or {}))
     if last is not None and last.stop_reason == "refusal":
