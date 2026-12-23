@@ -1196,10 +1196,10 @@ dialog { border: 1px solid var(--border); }
 /* ---- Progress: goals waiting for work, being worked on, under review, and recently merged ---- */
 /* Plain status words, one accent for what is happening now, finished things quiet, nothing told by
    colour alone, and no empty boxes. */
-.progress-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 32px; }
+.progress-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 32px; }
 .progress-head .view-lead { max-width: 44rem; margin-bottom: 0; }
-.progress-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.progress-search { display: flex; align-items: center; gap: 8px; min-width: min(100%, 300px); padding: 0 10px;
+.progress-actions { display: flex; min-width: 0; align-items: center; gap: 10px; }
+.progress-search { display: flex; align-items: center; gap: 8px; width: 20rem; min-width: 0; padding: 0 10px;
   border: 1px solid var(--border); border-radius: .5rem; background: var(--surface); color: var(--muted); }
 .progress-search:focus-within { border-color: var(--accent); }
 .progress-search input { flex: 1; min-width: 0; padding: 9px 0; border: 0; background: transparent; font-size: 14px; outline: none; }
@@ -1215,7 +1215,7 @@ dialog { border: 1px solid var(--border); }
 .row-vote-button[aria-pressed="true"] { color: var(--accent); }
 .row-vote-score { min-width: 1.2em; font: 600 12px/1 var(--mono); text-align: center; }
 .goal-finished { margin-top: 18px; }
-.goal-finished > summary { padding: 8px 2px; color: var(--muted); font-size: 14px; font-weight: 500; cursor: pointer; }
+.progress-guide > summary, .goal-finished > summary { padding: 8px 2px; color: var(--muted); font-size: 14px; font-weight: 500; cursor: pointer; }
 
 /* Changes in progress: each with its steps and whose turn it is. */
 .steps-line { display: flex; flex-wrap: wrap; gap: 4px 0; margin: 6px 0 2px; padding: 0; list-style: none; font-size: 12.5px; }
@@ -1246,7 +1246,12 @@ dialog { border: 1px solid var(--border); }
 
 @media (max-width: 760px) {
   .progress-actions { width: 100%; }
-  .progress-search { flex: 1; min-width: 0; }
+  .progress-search { flex: 1; }
+}
+@media (max-width: 520px) {
+  .progress-head { gap: 12px; }
+  .progress-actions { display: contents; }
+  .progress-search { order: 1; flex: 1 0 100%; }
 }
 
 /* The work board: goals waiting for work, changes being written, under review, and recently merged. */
@@ -1319,8 +1324,6 @@ a.work-item-title:hover { color: var(--accent); text-decoration: underline; text
 .work-on-panel[hidden] { display: none; }
 .work-on-panel code { color: var(--foreground); font-size: 11.5px; line-height: 1.5; overflow-wrap: anywhere; user-select: all; }
 .work-on-note { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
-.work-search { min-width: 0; margin-top: 8px; padding: 0 8px; }
-.work-search input { padding: 6px 0; font-size: 13px; }
 .work-help { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 8px !important; font-size: 12.5px; }
 .work-help a:first-child { font-weight: 600; color: var(--col); }
 .work-help a:last-child { color: var(--muted); }
@@ -1333,7 +1336,9 @@ a.work-item-title:hover { color: var(--accent); text-decoration: underline; text
 .ways-to-help a strong { display: inline-flex; align-items: center; gap: 4px; font-size: 13.5px; font-weight: 600; color: var(--accent); }
 .ways-to-help a span { color: var(--muted); font-size: 12px; line-height: 1.4; }
 .ways-to-help a:hover strong { text-decoration: underline; text-underline-offset: 3px; }
-.progress-head { align-items: flex-start; }
+.progress-guide { margin-top: 12px; }
+.progress-guide-body { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px 32px; margin-top: 12px; }
+.progress-guide-body .progress-purposes { flex: 1 1 32rem; }
 
 /* ---- Footer: physlib.io's ------------------------------------------- */
 /* A dark sheet with rounded top corners that slides over the page above it, as on every page of
