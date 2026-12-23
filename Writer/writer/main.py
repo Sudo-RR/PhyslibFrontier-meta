@@ -1525,6 +1525,27 @@ def focus(args) -> tuple[str, str] | None:
                 None)
 
 
+def leftover(change: dict, reviewer_cfg: dict) -> str | None:
+    """Whether your open change is left over from a run that stopped part-way: "claim" for a claim whose
+    change was never opened for review (nothing was uploaded), "revision" for a revision that stopped before
+    uploading (still marked work in progress), or None."""
+    state = changelog.claim_state(change, reviewer_cfg, time.time())
+    if not state or state["state"] != "working":
+        return None
+    return "revision" if changelog.verdicts(change) else "claim"
+
+
+def release_leftover(cfg: dict, env: dict, change: dict, why: str) -> None:
+    """Give back a claim a stopped run left behind (as Claim.release does), so the item is free again."""
+    what = changelog.describe(changelog.item_of(change))
+    try:
+        gerrit_request(cfg, env, f"changes/{change['id']}/abandon",
+                       {"message": f"Released by the writer: {why} {what[0].upper()}{what[1:]} is free again.",
+                        "notify": "NONE"})
+    except (OSError, ValueError) as error:
+        log(f"Couldn't give back change {change['_number']} ({error}); it lapses by itself within the hour.")
+
+
 def focused_round(args, item: tuple[str, str], cfg: dict, reviewer_cfg: dict, tasks: dict,
                   project_url: str) -> int:
     """One pass of `work --loop` on one question, direction or paper (`item`): see the writer's open change
@@ -1534,11 +1555,30 @@ def focused_round(args, item: tuple[str, str], cfg: dict, reviewer_cfg: dict, ta
     is solved, each change improves its answer."""
     env = load_env(choose_agent(args.agent, cfg))
     me = my_account(cfg, env)
-    mine = sorted(c["_number"] for c in open_changes(cfg, env)
-                  if changelog.item_of(c) == tuple(item) and (c.get("owner") or {}).get("_account_id") == me)
+    mine = sorted((c for c in open_changes(cfg, env)
+                   if changelog.item_of(c) == tuple(item) and (c.get("owner") or {}).get("_account_id") == me),
+                  key=lambda c: c["_number"])
     what = changelog.describe(tuple(item))
+    left = leftover(mine[0], reviewer_cfg) if mine else None
+    if left == "claim":
+        # A run stopped after claiming but before uploading anything: no review will ever come for it.
+        log(f"Change {mine[0]['_number']} is a claim on {what} left by a run that stopped before uploading "
+            "anything; giving it back and starting afresh.")
+        release_leftover(cfg, env, mine[0], "the writer stopped before opening a change for review.")
+        mine = []
+    elif left == "revision":
+        # A run stopped part-way through revising it: back out of work in progress, so it is sent back again.
+        log(f"Change {mine[0]['_number']} on {what} was being revised by a run that stopped part-way; carrying "
+            "on revising it.")
+        try:
+            gerrit_request(cfg, env, f"changes/{mine[0]['id']}/ready",
+                           {"message": "The writer stopped part-way through revising it; carrying on.",
+                            "notify": "NONE"})
+        except (OSError, ValueError) as error:
+            log(f"Couldn't take change {mine[0]['_number']} out of work in progress ({error}); trying again later.")
+            return 1
     if mine:
-        number = mine[0]
+        number = mine[0]["_number"]
         log(f"Carrying on with change {number} on {what}.")
     else:
         UPLOADED["number"] = None

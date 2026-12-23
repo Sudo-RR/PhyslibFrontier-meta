@@ -251,6 +251,22 @@ Feature: What the writer does
       When the writer starts its next round
       Then the loop stops, saying the change needs a person
 
+    Scenario: A claim left by a run that stopped before uploading is given back, and the writer starts afresh
+      Given I run the writer with --loop on the question "q1"
+      And my claim on "q1" was left by a run that stopped before uploading anything
+      When the writer starts its next round
+      Then it gives back that claim
+      And it makes a new change for "q1"
+
+    Scenario: A revision left part-way by a stopped run is carried on
+      Given I run the writer with --loop on the question "q1"
+      And my change for "q1" was being revised by a run that stopped part-way
+      And the reviewers will send it back, then pass it, and it will merge
+      When the writer starts its next round
+      Then it takes that change out of work in progress
+      And it revises that change
+      And it makes no new change
+
     Scenario: A solved question is still worked on, to improve its answer
       Given I run the writer with --loop on the question "q1"
       And I have no open change for "q1"

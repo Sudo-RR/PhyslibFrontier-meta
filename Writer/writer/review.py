@@ -34,6 +34,7 @@ import fcntl
 import importlib.util
 import json
 import os
+import signal
 import subprocess
 import sys
 import threading
@@ -59,6 +60,8 @@ CHECK_IN_SECONDS = 30
 RESERVE_WAIT = 18 * 60   # how long to finish a review under way when done (the Arena reserves a job for 20)
 TAKE_EVERY_SECONDS = 10
 UP_TO_DATE_SECONDS = 30 * 60
+WRITER_STOP_SECONDS = 120   # how long write-review waits for its writer to tidy up and stop
+INTERRUPTED = threading.Event()   # set once Ctrl-C reached this process (and so the writer too)
 BRANCH = os.environ.get("PHYSLIB_FRONTIER_BRANCH", "main")   # the launcher's branch: the latest code
 BACKENDS = ("claude", "api")   # Claude, as the reviewers use: a change is one provider's throughout
 
@@ -425,6 +428,7 @@ def run(cfg: dict, reviewer_cfg: dict, backend: str, capacity: int, log, until=N
         for thread in working:
             thread.join(timeout=RESERVE_WAIT)
     except KeyboardInterrupt:
+        INTERRUPTED.set()
         log("Stopping; reviews under way are left to the servers.")
     except Stop as why:
         log(f"Stopped reviewing: {why}.")
@@ -450,15 +454,39 @@ def write_and_review(argv: list[str], cfg: dict, reviewer_cfg: dict, backend: st
                          f"work.\n\n{why}") from None
     command = [sys.executable, str(WRITER / "writer" / "main.py"), "work", *argv]
     log("Writing in a separate process: " + " ".join(["work", *argv]))
+    INTERRUPTED.clear()
     writer = subprocess.Popen(command, env={**os.environ})
     try:
         run(cfg, reviewer_cfg, backend, capacity, log, until=lambda: writer.poll() is not None, own_only=True,
             login=login)
+    except KeyboardInterrupt:
+        INTERRUPTED.set()
     finally:
-        if writer.poll() is None:
-            writer.terminate()
-            try:
-                writer.wait(timeout=60)
-            except subprocess.TimeoutExpired:
-                writer.kill()
-    return writer.returncode or 0
+        let_finish(writer, log)
+    code = writer.returncode
+    if code is None or code < 0:   # stopped by a signal
+        return 0 if INTERRUPTED.is_set() else 1
+    return code
+
+
+def let_finish(writer: subprocess.Popen, log) -> None:
+    """Stop the writer as Ctrl-C does and wait while it tidies up (it gives back a claim it holds, and stops
+    its agent and sandbox), rather than cut that short. With Ctrl-C it has already had the signal: a second
+    would interrupt its tidying."""
+    if writer.poll() is not None:
+        return
+    if not INTERRUPTED.is_set():
+        writer.send_signal(signal.SIGINT)
+    log("Waiting for the writer to stop: it gives back what it holds first.")
+    try:
+        writer.wait(timeout=WRITER_STOP_SECONDS)
+        return
+    except subprocess.TimeoutExpired:
+        log("The writer is taking too long to stop; ending it.")
+    except KeyboardInterrupt:   # Ctrl-C again: don't wait
+        pass
+    writer.terminate()
+    try:
+        writer.wait(timeout=30)
+    except subprocess.TimeoutExpired:
+        writer.kill()

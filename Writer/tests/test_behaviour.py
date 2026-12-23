@@ -640,6 +640,36 @@ def open_change(world, question):
     world.reviews = [question_change(question, [verdict(1, PASSED)], status="MERGED")]
 
 
+@steps.step('my claim on "{question}" was left by a run that stopped before uploading anything')
+def leftover_claim(world, question):
+    claim = message(0, changelog.CLAIM, f"Working on question {question}.", 1)
+    found = question_change(question, [claim])
+    found["work_in_progress"] = True
+    world.open.append(found)
+    # The new change the round makes then passes and merges.
+    world.reviews = [question_change(question, [verdict(1, PASSED)], status="MERGED")]
+
+
+@steps.step('my change for "{question}" was being revised by a run that stopped part-way')
+def leftover_revision(world, question):
+    claim = message(0, changelog.CLAIM, f"Working on question {question}.", 1)
+    again = message(40, changelog.WORKING_AGAIN, "Working again.", 1)
+    found = question_change(question, [claim, verdict(1, SENT_BACK), again])
+    found["work_in_progress"] = True
+    world.open.append(found)
+
+
+@steps.step("it gives back that claim")
+def gives_back(world):
+    assert any(path.endswith("/abandon") for path in world.requests), world.requests
+
+
+@steps.step("it takes that change out of work in progress")
+def out_of_wip(world):
+    assert any(path.endswith("/ready") for path in world.requests), world.requests
+    assert not any(path.endswith("/abandon") for path in world.requests), world.requests
+
+
 @steps.step("the reviewers will send it back, then pass it, and it will merge")
 def back_then_merged(world):
     world.reviews = [question_change(world.question, [verdict(1, SENT_BACK)]),
@@ -675,9 +705,11 @@ def next_round(world):
         world.waited += 1
         return world.reviews.pop(0)
 
+    world.requests = []
     with mock.patch.multiple(main, load_env=mock.DEFAULT, choose_agent=mock.DEFAULT, read_settings=mock.DEFAULT,
                              my_account=lambda cfg, env: ME, open_changes=lambda cfg, env: world.open,
                              run_round=run_round, wait_for_verdict=wait_for_verdict,
+                             gerrit_request=lambda cfg, env, path, body=None: world.requests.append(path),
                              log=lambda text: world.logged.append(str(text))):
         try:
             world.result, world.stopped = main.focused_round(world.args, ("question", world.question), CORE, CONFIG, TASKS,
