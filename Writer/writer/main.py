@@ -79,6 +79,7 @@ import argparse
 import base64
 import copy
 import fcntl
+import hashlib
 import http.client
 import importlib.util
 import threading
@@ -121,6 +122,7 @@ from workspace import Workspace, allowed
 WRITER = Path(__file__).resolve().parent.parent
 META = WRITER.parent
 DATA = WRITER / ".data"
+CI_SCRIPTS = META / "Reviewer" / "CI-scripts"   # the reviewers' CI scripts, which the sandbox runs
 SECRETS = WRITER / "secrets"
 
 
@@ -848,6 +850,21 @@ def pick_task(workspace: Workspace, rev: str, directions: dict, tasks: dict, tak
     return random.choices(names, weights=[weights[name] for name in names])[0]
 
 
+def ci_fingerprint(ci_input: Path, scripts: Path, *settings: object) -> str:
+    """Everything a CI run depends on: the files it is given (the change's code, the changed files, the task, the
+    base's build files), the CI scripts, and `settings` (the dependencies and the build command). Two runs with
+    the same fingerprint check exactly the same thing."""
+    digest = hashlib.sha256(repr(settings).encode())
+    for root in (ci_input, scripts):
+        for path in sorted(root.rglob("*")):
+            if "__pycache__" in path.parts or path.is_dir() and not path.is_symlink():
+                continue
+            digest.update(str(path.relative_to(root)).encode() + b"\0")
+            digest.update(os.readlink(path).encode() if path.is_symlink() else path.read_bytes())
+            digest.update(b"\0")
+    return digest.hexdigest()
+
+
 def ci_report(results) -> tuple[bool, str]:
     lines, passed = [], True
     for name, result in results:
@@ -1177,8 +1194,18 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
     except DependencyError as error:
         raise SystemExit(f"The project's dependency files aren't allowed: {error}") from None
 
+    passed_ci = {"fingerprint": None}   # the last run that passed, which a run on the very same files would repeat
+
     def check() -> str:
         workspace.prepare_ci_input(base, DATA / "ci-input", task_id)
+        marked = workspace.marked(conflicts) if conflicts else []
+        fingerprint = ci_fingerprint(DATA / "ci-input", CI_SCRIPTS, sandbox.deps_volume,
+                                     reviewer_cfg["ci"]["build_command"])
+        if fingerprint == passed_ci["fingerprint"] and not marked:
+            # The agent's last `check` passed on exactly these files: a run now could only say the same, and the
+            # build and the question evidence check can take minutes.
+            log("    CI: every check already passed on exactly these files; not running them again.")
+            return passed_ci["report"]
         started = time.monotonic()
 
         def progress(name: str, number: int, total: int) -> None:
@@ -1186,7 +1213,8 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
             minutes, seconds = divmod(int(time.monotonic() - started), 60)
             log(f"    CI {number}/{total} ({minutes}:{seconds:02d}): {name}")
         passed, report = ci_report(sandbox.run_ci(reviewer_cfg["ci"]["build_command"], DATA / "ci-input", progress))
-        marked = workspace.marked(conflicts) if conflicts else []
+        if passed and not marked:
+            passed_ci.update(fingerprint=fingerprint, report="All checks passed.\n\n" + report)
         if marked:
             report = (f"These files still hold conflict markers (<<<<<<< and >>>>>>>): {', '.join(marked)}. "
                       f"Resolve them.\n\n{report}")

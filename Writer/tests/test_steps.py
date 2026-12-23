@@ -86,5 +86,36 @@ class CI(unittest.TestCase):
         self.assertEqual({total for _, _, total in told}, {len(names)})
 
 
+class Fingerprint(unittest.TestCase):
+    """A CI run is repeated only when something it checks changed (main.ci_fingerprint)."""
+
+    def test_the_same_files_scripts_and_settings_give_the_same_fingerprint(self):
+        import tempfile
+        try:
+            import main
+        except ImportError:
+            self.skipTest("needs the writer's packages")
+        ci_input, scripts = Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp())
+        (ci_input / "source" / "PhyslibFrontier").mkdir(parents=True)
+        (ci_input / "source" / "PhyslibFrontier" / "A.lean").write_text("lemma a : True := trivial\n")
+        (ci_input / "changed-files.txt").write_text("PhyslibFrontier/A.lean\n")
+        (scripts / "10-copyright").write_text("#!/bin/sh\n")
+        first = main.ci_fingerprint(ci_input, scripts, "deps-1", ["lake", "build"])
+        self.assertEqual(first, main.ci_fingerprint(ci_input, scripts, "deps-1", ["lake", "build"]))
+        (scripts / "__pycache__").mkdir()
+        (scripts / "__pycache__" / "x.pyc").write_bytes(b"compiled")      # Python's own cache isn't a CI script
+        self.assertEqual(first, main.ci_fingerprint(ci_input, scripts, "deps-1", ["lake", "build"]))
+        for change in (lambda: (ci_input / "source" / "PhyslibFrontier" / "A.lean").write_text("lemma a : True := by trivial\n"),
+                       lambda: (ci_input / "source" / "PhyslibFrontier" / "B.lean").write_text(""),
+                       lambda: (ci_input / "changed-files.txt").write_text("PhyslibFrontier/A.lean\nPhyslibFrontier/B.lean\n"),
+                       lambda: (scripts / "10-copyright").write_text("#!/bin/sh\nexit 1\n")):
+            before = main.ci_fingerprint(ci_input, scripts, "deps-1", ["lake", "build"])
+            change()
+            self.assertNotEqual(before, main.ci_fingerprint(ci_input, scripts, "deps-1", ["lake", "build"]))
+        now = main.ci_fingerprint(ci_input, scripts, "deps-1", ["lake", "build"])
+        self.assertNotEqual(now, main.ci_fingerprint(ci_input, scripts, "deps-2", ["lake", "build"]))   # other versions
+        self.assertNotEqual(now, main.ci_fingerprint(ci_input, scripts, "deps-1", ["lake", "build", "--iofail"]))
+
+
 if __name__ == "__main__":
     unittest.main()
