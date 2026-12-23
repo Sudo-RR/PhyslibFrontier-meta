@@ -34,6 +34,7 @@ import fcntl
 import importlib.util
 import json
 import os
+import secrets
 import signal
 import subprocess
 import sys
@@ -238,7 +239,9 @@ class DeskClient:
 
     def call(self, path: str, body: dict | None = None):
         full = "/api/desk/reviewer/" + path
-        data = json.dumps(body or {}, ensure_ascii=False).encode()
+        # A fresh nonce in every request: Ed25519 signatures are deterministic and the time is in whole seconds,
+        # so two identical requests in one second would otherwise look like a replay to the Arena.
+        data = json.dumps({**(body or {}), "nonce": secrets.token_hex(12)}, ensure_ascii=False).encode()
         moment = str(int(time.time()))
         signature = base64.b64encode(signing_key().sign(desk.request_text("POST", full, moment, data))).decode()
         request = urllib.request.Request(self.url + full, data=data, headers={
@@ -276,6 +279,8 @@ def ready(cfg: dict, login: str | None) -> tuple[DeskClient, dict]:
         if why.reason == "no_key" and listed and not mismatch:
             raise SystemExit("Not reviewing yet: your key is in Reviewer/reviewer.toml, but PhyslibArena hasn't "
                              "updated to that version. Try again in a few minutes.") from None
+        if why.reason not in ("not_trusted", "no_key", "bad_signature", ""):
+            raise SystemExit(f"Not reviewing: PhyslibArena refused ({why}). Try again.") from None   # not a setup step
         trusted = False if why.reason == "not_trusted" else True if why.reason in ("no_key", "bad_signature") else None
         raise SystemExit(f"Not reviewing yet ({why}).\n\n" + setup_steps(login, trusted, listed, mismatch)) from None
 
@@ -452,6 +457,14 @@ def write_and_review(argv: list[str], cfg: dict, reviewer_cfg: dict, backend: st
     except SystemExit as why:
         raise SystemExit(f"write-review is for trusted reviewers; to write without reviewing, use physlib-frontier "
                          f"work.\n\n{why}") from None
+    # The reviewer half's own start-up checks first, so a problem there stops write-review before anything is
+    # written (run makes them again).
+    if backend not in BACKENDS:
+        raise SystemExit("Reviewing for the servers uses Claude, as the reviewers do: Claude Code (--agent claude) "
+                         "or your Anthropic API key (--agent api).")
+    problem = out_of_date(BRANCH)
+    if problem:
+        raise SystemExit(f"Not reviewing: {problem}. Only the latest version may review.")
     command = [sys.executable, str(WRITER / "writer" / "main.py"), "work", *argv]
     log("Writing in a separate process: " + " ".join(["work", *argv]))
     INTERRUPTED.clear()
