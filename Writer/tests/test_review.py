@@ -217,5 +217,51 @@ class Refusals(unittest.TestCase):
         self.assertEqual(main.strip_option(["--capacity=3", "--loop"], "--capacity"), ["--loop"])
 
 
+CHILD = """
+import pathlib, sys, time
+out = pathlib.Path(sys.argv[1])
+try:
+    print("ready", flush=True)
+    time.sleep(60)
+except KeyboardInterrupt:      # as the writer does on Ctrl-C: tidy up (give back its claim) before going
+    try:
+        time.sleep(1)
+        out.write_text("tidied")
+    except KeyboardInterrupt:
+        out.write_text("cut short")
+"""
+
+
+@unittest.skipUnless(LOADED, "needs the writer's packages")
+class StoppingTheWriter(unittest.TestCase):
+    """write-review stops its writer as Ctrl-C does, and waits while it tidies up, rather than kill it."""
+
+    def writer(self, folder):
+        import subprocess
+        child = subprocess.Popen([sys.executable, "-c", CHILD, str(Path(folder) / "out")], stdout=subprocess.PIPE,
+                                 text=True)
+        self.assertEqual(child.stdout.readline().strip(), "ready")
+        return child
+
+    def test_stopping_for_its_own_reasons_it_asks_the_writer_to_stop_and_waits(self):
+        with tempfile.TemporaryDirectory() as folder:
+            review.INTERRUPTED.clear()
+            child = self.writer(folder)
+            review.let_finish(child, lambda text: None)
+            self.assertEqual((child.returncode, (Path(folder) / "out").read_text()), (0, "tidied"))
+
+    def test_after_ctrl_c_it_doesnt_signal_the_writer_again(self):
+        import signal
+        with tempfile.TemporaryDirectory() as folder:
+            child = self.writer(folder)
+            child.send_signal(signal.SIGINT)   # Ctrl-C reaches every process in the terminal
+            review.INTERRUPTED.set()
+            try:
+                review.let_finish(child, lambda text: None)
+            finally:
+                review.INTERRUPTED.clear()
+            self.assertEqual((Path(folder) / "out").read_text(), "tidied")
+
+
 if __name__ == "__main__":
     unittest.main()
