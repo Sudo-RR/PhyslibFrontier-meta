@@ -57,6 +57,25 @@ class Rules(unittest.TestCase):
                             ("@[tactic foo] def bar := 1", "registers code"), ("attribute [init foo] bar", "registers code")]:
             self.assertFlags(text, words)
 
+    def test_code_that_runs_at_build_time_however_the_command_starts(self):
+        # Each of these got past rules that looked only at the start of a line.
+        for text, words in [("open Lean in elab \"x\" : term => return mkNatLit 1", "elaborator"),
+                            ("/-- d -/ elab \"y\" : term => pure default", "elaborator"),
+                            ("public elab \"z\" : term => pure default", "elaborator"),
+                            ("public meta initialize do pure ()", "`initialize`"),
+                            ("set_option autoImplicit true in initialize pure ()", "`initialize`"),
+                            ("simproc foo (Foo _) := fun e => pure .continue", "simplification procedure"),
+                            ("dsimproc bar (Bar _) := fun e => pure .continue", "simplification procedure"),
+                            ("simproc_decl baz (Baz _) := fun e => pure .continue", "simplification procedure"),
+                            ("@[delab app.Foo] def d : Lean.PrettyPrinter.Delaborator.Delab := default", "delaborator"),
+                            ("@[norm_num _ + _] def e : Mathlib.Meta.NormNum.NormNumExt := default", "registers code"),
+                            ("@[positivity _ * _] def p : Mathlib.Meta.Positivity.PositivityExt := default",
+                             "registers code"),
+                            ("open Nat in axiom bad : False", "`axiom`"), ("/-- d -/ axiom bad : False", "`axiom`"),
+                            ("public axiom bad : False", "`axiom`"), ("@[simp] @[reducible] axiom bad : False", "`axiom`"),
+                            ("open Nat in opaque f : Nat := 1", "`opaque`")]:
+            self.assertFlags(text, words)
+
     def test_input_output_and_the_operating_system(self):
         for text in ("def f : IO Unit := pure ()", "#check IO.Process.spawn", "def g (p : System.FilePath) := p"):
             self.assertFlags(text, "`" + ("System.FilePath" if "FilePath" in text else "IO") + "`")
@@ -78,6 +97,10 @@ class Rules(unittest.TestCase):
         # The word in a sentence is not a declaration.
         text = CLEAN.replace("The law of reflection", "The axioms of special relativity, and an opaque mirror,")
         self.assertEqual(found(lean(text)), [])
+        text = CLEAN.replace("The law of reflection", "Every axiom is a piece of data, and in axiomatic terms the law")
+        self.assertEqual(found(lean(text)), [])
+        # Names that merely contain the words.
+        self.assertEqual(found(lean(CLEAN + "\ntheorem elaborate_initialized (x : ℝ) : x = x := rfl\n")), [])
 
     def test_hidden_and_lookalike_characters(self):
         self.assertFlags("-- a‮b", "direction-changing")
