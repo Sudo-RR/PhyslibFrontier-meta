@@ -119,7 +119,7 @@ Feature: What the reviewer does
       When the reviewer checks what it touches
       Then nothing is wrong
 
-  Rule: Claims on a question, direction or paper
+  Rule: Claims on a question, direction, paper or the version bump
 
     Scenario: A claim lasts an hour
       Given a writer claimed a question 59 minutes ago
@@ -142,6 +142,10 @@ Feature: What the reviewer does
     Scenario: A change for a question that didn't start as a claim is closed
       Given an unreviewed change for a question that didn't start as a claim
       Then the reviewer closes it
+
+    Scenario: A version bump that didn't start as a claim is closed
+      Given an unreviewed version bump that didn't start as a claim
+      Then the reviewer closes it, saying `physlib-frontier work --task bump` claims it
 
     Scenario: A claimed change sent back after its last revision is abandoned
       Given a writer's claimed change was sent back 9 times

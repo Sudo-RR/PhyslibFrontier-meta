@@ -64,6 +64,23 @@ Feature: What the writer does
       When the writer chooses a task
       Then it never chooses a question, a direction or a paper
 
+  Rule: One writer at a time on the version bump
+
+    Scenario: The version bump is claimed before the agent starts
+      Given no one is doing the version bump
+      When I start the version bump
+      Then the writer claims the version bump, as "Working on the version bump"
+
+    Scenario: A version bump someone else is doing is left to them
+      Given another writer's change 90 for the version bump is open
+      When I start the version bump
+      Then the writer stops before the agent starts, saying change 90 is doing it
+
+    Scenario: The version bump doesn't count toward the claims a writer may hold
+      Given I already hold 2 claims
+      When I start the version bump
+      Then the writer claims the version bump, as "Working on the version bump"
+
   Rule: One writer per question, direction or paper
 
     Scenario: Someone else's change for a question is never revised by me

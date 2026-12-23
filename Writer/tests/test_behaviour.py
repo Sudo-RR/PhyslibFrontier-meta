@@ -169,6 +169,55 @@ def full(world, n):
     free_work(world, full=True)
 
 
+@steps.step("no one is doing the version bump")
+def bump_free(world):
+    world.taken_items = {}
+
+
+@steps.step("another writer's change {number} for the version bump is open")
+def bump_taken(world, number):
+    other = change([message(0, changelog.CLAIM, "Working on the version bump.", 1)], 1, owner=OTHER, task="Task: bump")
+    other["_number"] = int(number)
+    other["owner"] = {"_account_id": OTHER, "name": "Ada"}
+    world.taken_items = {changelog.BUMP: other}
+
+
+@steps.step("I start the version bump")
+def start_bump(world):
+    world.claimed, world.stopped = [], None
+    taken = getattr(world, "taken_items", {})
+    if getattr(world, "full", False):
+        taken = {("question", "q"): None, ("direction", "d"): None}   # mine, as many as I may hold: not the bump
+
+    def opened(cfg, env, path, body=None):
+        world.claimed.append(body["subject"])
+        return {"_number": 91, "id": "PhyslibFrontier~91", "change_id": "I91"}
+    with mock.patch.object(main, "gerrit_request", side_effect=opened), \
+            mock.patch.object(main, "open_changes", return_value=[]), \
+            mock.patch.object(main.Claim, "note"), mock.patch.object(main, "log"):
+        try:
+            world.claim = main.claim_task({"core": {"url": "https://frontier/", "project": "PhyslibFrontier",
+                                                    "branch": "main"}}, {}, CONFIG, "bump",
+                                          "Bump Physlib, Mathlib and Lean versions.", taken)
+        except SystemExit as stop:
+            world.stopped = str(stop)
+
+
+@steps.step('the writer claims the version bump, as "{words}"')
+def claims_bump(world, words):
+    assert world.stopped is None, world.stopped
+    assert len(world.claimed) == 1 and world.claimed[0].startswith(words + ":"), world.claimed
+    assert "\n\nTask: bump" in world.claimed[0] and "Bump: " not in world.claimed[0], world.claimed[0]
+    assert world.claim.item == changelog.BUMP
+
+
+@steps.step("the writer stops before the agent starts, saying change {number} is doing it")
+def stops_bump(world, number):
+    assert world.claimed == [], world.claimed
+    assert world.stopped and f"in change {number}: one writer does it at a time" in world.stopped, world.stopped
+    assert world.stopped.startswith("The version bump is being done by"), world.stopped
+
+
 @steps.step("the writer chooses a task")
 def choose(world):
     seen = []

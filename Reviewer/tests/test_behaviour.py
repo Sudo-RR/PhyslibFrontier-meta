@@ -364,6 +364,19 @@ def unclaimed(world):
     world.change = change([])
 
 
+@steps.step("an unreviewed version bump that didn't start as a claim")
+def unclaimed_bump(world):
+    world.change = change([], task="Task: bump")
+
+
+@steps.step("the reviewer closes it, saying `physlib-frontier work --task bump` claims it")
+def closes_bump(world):
+    assert changelog.item_of(world.change) == changelog.BUMP
+    why = reviewer(world)._unclaimed_problem(world.change, changelog.settings(CFG))
+    assert why and why.startswith("Closed automatically: the version bump must start as a claim"), why
+    assert "`physlib-frontier work --task bump` claims it" in why, why
+
+
 @steps.step("the reviewer closes it")
 def closes(world):
     why = reviewer(world)._unclaimed_problem(world.change, changelog.settings(CFG))
