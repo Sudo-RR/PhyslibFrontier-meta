@@ -164,9 +164,10 @@ class Sandbox:
         return self._run(["sh", "-c", command], mounts=self._work_mounts(), network="none",
                          workdir="/work", timeout_minutes=self.cfg["command_timeout_minutes"])
 
-    def run_ci(self, build_command: list[str], ci_input: Path) -> list[tuple[str, Result]]:
+    def run_ci(self, build_command: list[str], ci_input: Path, progress=None) -> list[tuple[str, Result]]:
         """Every CI script the reviewers run, as the reviewers run them: those whose names start with `0`
-        (the static security checks) first, then, if they pass, the build, then the others."""
+        (the static security checks) first, then, if they pass, the build, then the others. `progress(name,
+        number, total)` is told as each one starts, since some take minutes and say nothing until they end."""
         if error := self._ensure_dependencies():
             return [("dependencies", error)]
         try:
@@ -178,13 +179,22 @@ class Sandbox:
         folder = WRITER.parent / "Reviewer" / "CI-scripts"
         scripts = sorted(p.name for p in folder.iterdir() if p.is_file() and os.access(p, os.X_OK))
 
+        total, started = len(scripts) + 1, [0]
+
+        def starting(name: str) -> None:
+            started[0] += 1
+            if progress:
+                progress(name, started[0], total)
+
         def script(name: str) -> tuple[str, Result]:
+            starting(name)
             return name, self._run([f"/ci-scripts/{name}"], mounts=self._work_mounts(ci_input), network="none",
                                    workdir="/work", timeout_minutes=self.cfg["command_timeout_minutes"])
         # Before the build: they read the change as text, and nothing of it is built unless they pass.
         results = [script(name) for name in scripts if name.startswith("0")]
         if not all(result.passed for _, result in results):
             return results
+        starting("build")
         results.append(("build", self._run(build_command, mounts=self._work_mounts(), network="none",
                                            workdir="/work", timeout_minutes=self.cfg["command_timeout_minutes"])))
         if not results[-1][1].passed:

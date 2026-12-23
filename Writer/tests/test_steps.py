@@ -67,5 +67,24 @@ class EveryBackend(unittest.TestCase):
         self.assertEqual(steps.count, 2)
 
 
+class CI(unittest.TestCase):
+    def test_each_ci_script_says_when_it_starts(self):
+        # Some take minutes and print nothing until they end: the writer says which is running.
+        from unittest import mock
+        import sandbox
+        box = sandbox.Sandbox.__new__(sandbox.Sandbox)
+        box.cfg = {"command_timeout_minutes": 1}
+        told = []
+        with mock.patch.object(box, "_ensure_dependencies", return_value=None), \
+                mock.patch.object(box, "fill_ci_input"), mock.patch.object(box, "_work_mounts", return_value=[]), \
+                mock.patch.object(box, "_run", return_value=sandbox.Result(0, "")):
+            results = box.run_ci(["lake", "build"], Path("."), lambda *call: told.append(call))
+        names = [name for name, _ in results]
+        self.assertEqual([name for name, _, _ in told], names)        # every one, in the order they ran
+        self.assertIn("build", names)
+        self.assertEqual([number for _, number, _ in told], list(range(1, len(names) + 1)))
+        self.assertEqual({total for _, _, total in told}, {len(names)})
+
+
 if __name__ == "__main__":
     unittest.main()

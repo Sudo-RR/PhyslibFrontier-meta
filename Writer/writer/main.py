@@ -1152,7 +1152,13 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
 
     def check() -> str:
         workspace.prepare_ci_input(base, DATA / "ci-input", task_id)
-        passed, report = ci_report(sandbox.run_ci(reviewer_cfg["ci"]["build_command"], DATA / "ci-input"))
+        started = time.monotonic()
+
+        def progress(name: str, number: int, total: int) -> None:
+            # Some take minutes (the build, the question evidence's kernel check) and print nothing till they end.
+            minutes, seconds = divmod(int(time.monotonic() - started), 60)
+            log(f"    CI {number}/{total} ({minutes}:{seconds:02d}): {name}")
+        passed, report = ci_report(sandbox.run_ci(reviewer_cfg["ci"]["build_command"], DATA / "ci-input", progress))
         marked = workspace.marked(conflicts) if conflicts else []
         if marked:
             report = (f"These files still hold conflict markers (<<<<<<< and >>>>>>>): {', '.join(marked)}. "
