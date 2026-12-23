@@ -94,11 +94,23 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-import agents
-import handbook
-import local_review
-from agent import Context, make_tools, system_prompt
-from agents.base import AgentError, UsageLimit
+
+def _stopped_quietly(kind, value, trace) -> None:
+    """Ctrl-C (or write-review stopping its writer) at any moment, even while the packages below load: say
+    so in a line, not a traceback."""
+    if issubclass(kind, KeyboardInterrupt):
+        print("\nStopped.", file=sys.stderr, flush=True)
+        return
+    sys.__excepthook__(kind, value, trace)
+
+
+sys.excepthook = _stopped_quietly
+
+import agents  # noqa: E402 - after the hook, which covers their loading too
+import handbook  # noqa: E402
+import local_review  # noqa: E402
+from agent import Context, make_tools, system_prompt  # noqa: E402
+from agents.base import AgentError, UsageLimit  # noqa: E402
 from sandbox import DependencyError, Sandbox, check_docker
 from workspace import Workspace, allowed
 

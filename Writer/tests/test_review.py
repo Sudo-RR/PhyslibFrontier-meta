@@ -205,6 +205,52 @@ class Refusals(unittest.TestCase):
         Ed25519PublicKey.from_public_bytes(base64.b64decode(key)).verify(base64.b64decode(sent["X-reviewer-signature"]),
                                                                          text)
 
+    def test_two_identical_requests_in_one_second_are_still_different(self):
+        # Ed25519 is deterministic: without a nonce the second would be refused as a replay (write-review asks
+        # "who am I" twice as it starts, often within a second).
+        folder = Path(tempfile.mkdtemp())
+        sent = []
+
+        class Response:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def read(self, limit):
+                return b"{}"
+
+        def opened(request, timeout):
+            sent.append((request.data, request.headers["X-reviewer-signature"]))
+            return Response()
+        with self.keys_in(folder), mock.patch.object(review.desk.NO_REDIRECTS, "open", side_effect=opened), \
+                mock.patch.object(review.time, "time", return_value=1_800_000_000.0):
+            client = review.DeskClient("https://arena", "alice")
+            client.call("me")
+            client.call("me")
+        self.assertNotEqual(sent[0], sent[1])
+        self.assertEqual(review.json.loads(sent[0][0]).keys(), {"nonce"})
+
+    def test_a_refusal_that_isnt_about_setting_up_doesnt_show_the_setup_steps(self):
+        folder = Path(tempfile.mkdtemp())
+        refused = review.Stop("That request was sent before.", "replayed")
+        with self.keys_in(folder), mock.patch.object(review.DeskClient, "call", side_effect=refused), \
+                mock.patch.object(review, "listed_keys", return_value=[]):
+            with self.assertRaises(SystemExit) as stopped:
+                review.ready({"arena": {"url": "https://arena"}}, "alice")
+        self.assertNotIn("1. A maintainer", str(stopped.exception))
+        self.assertIn("Try again", str(stopped.exception))
+
+    def test_write_review_checks_it_may_review_before_it_starts_writing(self):
+        with mock.patch.object(review, "ready", return_value=(None, {"login": "alice"})), \
+                mock.patch.object(review, "out_of_date", return_value="this copy isn't the latest"), \
+                mock.patch.object(review.subprocess, "Popen", side_effect=AssertionError("started the writer")):
+            with self.assertRaises(SystemExit) as stopped:
+                review.write_and_review(["--loop"], {"arena": {"url": "https://arena"}}, {"ai": {"model": "m"}},
+                                        "claude", 1, print, "alice")
+        self.assertIn("latest", str(stopped.exception))
+
     def test_only_the_latest_version_reviews(self):
         with mock.patch.object(review, "out_of_date", return_value="this copy isn't the latest"):
             with self.assertRaises(SystemExit) as stopped:
