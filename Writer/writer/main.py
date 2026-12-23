@@ -263,8 +263,8 @@ def my_account(cfg: dict, env: dict) -> int:
 
 
 class Claim:
-    """A claim on a question, direction or paper: the work-in-progress change that holds it while the
-    writer works on it. `item` is ("question", id), ("direction", id) or ("paper", id)."""
+    """A claim on a question, direction, paper or the version bump: the work-in-progress change that holds it
+    while the writer works on it. `item` is ("question", id), ("direction", id), ("paper", id) or changelog.BUMP."""
 
     def __init__(self, cfg: dict, env: dict, reviewer_cfg: dict, change: dict, item: tuple[str, str], new: bool):
         self.cfg, self.env, self.change, self.item, self.new = cfg, env, change, item, new
@@ -317,15 +317,40 @@ class Claim:
                 "It lapses by itself within the hour.")
 
 
+def counts_toward_limit(change: dict, me: int) -> bool:
+    """One of your claims on a question, direction or paper, which count toward `per_writer`. A claim on the
+    version bump doesn't: only one writer can hold it at all."""
+    item = changelog.item_of(change)
+    return bool(changelog.is_claim(change) and item and item[0] not in changelog.SINGLE_ITEMS
+                and (change.get("owner") or {}).get("_account_id") == me)
+
+
+def claim_task(cfg: dict, env: dict, reviewer_cfg: dict, task_id: str, title: str, taken: dict) -> Claim:
+    """Claim a task that is one item in itself (the version bump), before the agent starts on it: stop if another
+    writer's change holds it (`taken`: each item with an open change, and that change). It doesn't count toward
+    the claims a writer may hold: only one writer can hold it at all."""
+    item = (task_id, changelog.SINGLE_ITEMS[task_id])
+    what = changelog.describe(item)
+    if item in taken:
+        raise SystemExit(f"{what[0].upper()}{what[1:]} is being done by {changelog.holder(taken[item])} in change "
+                         f"{taken[item]['_number']}: one writer does it at a time.")
+    claim = claim_item(cfg, env, reviewer_cfg, *item, title)
+    if claim is None:
+        raise SystemExit(f"{what[0].upper()}{what[1:]} was just claimed by another writer.")
+    return claim
+
+
 def claim_item(cfg: dict, env: dict, reviewer_cfg: dict, kind: str, item_id: str, title: str) -> Claim | None:
     """Claim a question, direction or paper (`kind` "question", "direction" or "paper"): open a
     work-in-progress change for it. None if another writer claimed it first."""
     core = cfg["core"]
     item = (kind, item_id)
     word = changelog.word(kind)
+    single = kind in changelog.SINGLE_ITEMS        # the version bump: one of it, nothing to name
+    working_on = changelog.describe(item) if single else f"{word} {item_id}"
     # The commit message names the item as the real change will (Task: question / Question: id, and so on).
-    message = (f"Working on {word} {item_id}: {title}"[:200] + f"\n\nA claim on the {word}: the writer's change "
-               f"will replace this empty patch set.\n\nTask: {kind}\n{kind.capitalize()}: {item_id}")
+    message = (f"Working on {working_on}: {title}"[:200] + f"\n\nA claim on the {word}: the writer's change "
+               f"will replace this empty patch set.\n\nTask: {kind}" + ("" if single else f"\n{kind.capitalize()}: {item_id}"))
     try:
         change = gerrit_request(cfg, env, "changes/", {"project": core["project"], "branch": core["branch"],
                                                        "subject": message, "work_in_progress": True})
@@ -333,7 +358,7 @@ def claim_item(cfg: dict, env: dict, reviewer_cfg: dict, kind: str, item_id: str
         raise Unreachable(f"Couldn't claim {changelog.describe(item)} on {core['url']} ({error}).") from None
     claim = Claim(cfg, env, reviewer_cfg, change, item, new=True)
     hours = float(claim.rules["hours"])
-    claim.note(changelog.CLAIM, f"Working on {word} {item_id}. No other writer works on it while this change is "
+    claim.note(changelog.CLAIM, f"Working on {working_on}. No other writer works on it while this change is "
                                 f"open. The claim lasts until {changelog.when(time.time() + hours * 3600)}, and the "
                                 f"writer may ask for more time {claim.rules['more_time']:g} times.")
     # Someone may have claimed it at the same moment: the change opened first holds it.
@@ -564,8 +589,7 @@ def return_to_lapsed(cfg: dict, env: dict) -> dict | None:
     if not lapsed:
         return None
     now_open = open_changes(cfg, env)
-    mine = [c for c in now_open if changelog.is_claim(c) and changelog.item_of(c)
-            and (c.get("owner") or {}).get("_account_id") == me]
+    mine = [c for c in now_open if counts_toward_limit(c, me)]
     if len(mine) >= int(changelog.settings(reviewer_cfg)["per_writer"]):
         return None
     path = lambda c: f"changes/{c['id']}"  # noqa: E731
@@ -1058,16 +1082,19 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
     taken, mine = {}, []
     if revision and claims_on and changelog.is_claim(revision) and changelog.item_of(revision):
         held["claim"] = Claim(cfg, env, reviewer_cfg, revision, changelog.item_of(revision), new=False)
-    elif claims_on and not revision and (task_id == "auto" or works_on in changelog.ITEM_LINES):
+    elif claims_on and not revision and (task_id == "auto" or works_on in changelog.ITEM_LINES
+                                         or task_id in changelog.SINGLE_ITEMS):
         now_open, me = open_changes(cfg, env), my_account(cfg, env)
         # Each item with an open change, and the change opened first for it (which holds it).
         taken = {}
         for change in sorted(now_open, key=lambda c: (c.get("created", ""), c.get("_number", 0)), reverse=True):
             if changelog.item_of(change):
                 taken[changelog.item_of(change)] = change
-        mine = [c for c in now_open if changelog.is_claim(c) and changelog.item_of(c)
-                and (c.get("owner") or {}).get("_account_id") == me]
+        mine = [c for c in now_open if counts_toward_limit(c, me)]
     full = len(mine) >= int(changelog.settings(reviewer_cfg)["per_writer"])
+    # The version bump: claimed like a goal, so two writers never bump the versions at once.
+    if task_id in changelog.SINGLE_ITEMS and claims_on and not revision:
+        held["claim"] = claim_task(cfg, env, reviewer_cfg, task_id, task.get("name", task_id), taken)
     if task_id == "auto":
         task_id = pick_task(workspace, main_rev, directions, tasks, set(taken), full)
         task, works_on = resolve_task(tasks, task_id, args)

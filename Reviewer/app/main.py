@@ -521,9 +521,12 @@ class Reviewer:
             return None
         item = changelog.item_of(change)
         if changelog.unclaimed_new(change):
-            option = {"question": "--question", "direction": "--direction", "paper": "--paper"}[item[0]]
+            if item[0] in changelog.SINGLE_ITEMS:
+                return (f"Closed automatically: {changelog.describe(item)} must start as a claim, so that two writers "
+                        f"never do it at once. `physlib-frontier work --task {item[0]}` claims it and makes the change; "
+                        "it is free for anyone to claim unless someone already holds it.")
             return (f"Closed automatically: a change for a {changelog.word(item[0])} must start as a claim, so "
-                    f"that two writers never work on the same one. `physlib-frontier work {option} {item[1]}` claims "
+                    f"that two writers never work on the same one. `physlib-frontier work --{item[0]} {item[1]}` claims "
                     f"{changelog.describe(item)} and makes the change; "
                     "it is free for anyone to claim unless someone already holds it.")
         if changelog.out_of_updates(change, self.cfg):

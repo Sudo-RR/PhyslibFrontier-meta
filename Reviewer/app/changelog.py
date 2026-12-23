@@ -6,8 +6,9 @@ rules for reading it; all three load it (the writers and the Arena from this che
 agree. It has no dependencies.
 
 Claims (writers): the tasks that work on one goal, a question, a direction or a paper (the
-`question`, `direction` and `paper` tasks), claim it first. Other tasks, such as clean-up, don't.
-Below, G is the item.
+`question`, `direction` and `paper` tasks), claim it first. So does the version bump (the `bump`
+task), which is one item of its own: one writer bumps the versions at a time. Other tasks, such as
+clean-up, don't claim anything. Below, G is the item.
 
 1. A writer starts on G by opening a work-in-progress change for it, with a `claim` message:
    "Working on question G" (or direction, or paper). While it is open no other writer works on G.
@@ -78,6 +79,10 @@ QUESTION_LINE = re.compile(r"^Question:\s*(\S+)\s*$", re.MULTILINE)
 ITEM_LINES = {"question": QUESTION_LINE,
               "direction": re.compile(r"^Direction:\s*(\S+)\s*$", re.MULTILINE),
               "paper": re.compile(r"^Paper:\s*(\S+)\s*$", re.MULTILINE)}
+# Tasks that are one item in themselves, claimed like a goal but with nothing to choose: their item is
+# (task, SINGLE_ITEMS[task]), and their changes need no line naming it.
+SINGLE_ITEMS = {"bump": "versions"}
+BUMP = ("bump", "versions")
 VOTE = re.compile(r"\b(Security-Check|Verified|Code-Review)([+-]\d)")
 
 
@@ -110,11 +115,13 @@ OLD_ITEM_LINES = {"goal": ("question", re.compile(r"^Goal:\s*(\S+)\s*$", re.MULT
 
 def item_of(change: dict) -> tuple[str, str] | None:
     """What a change for the `question`, `direction` or `paper` task works on, as ("question", id),
-    ("direction", id) or ("paper", arXiv id); None for other tasks."""
+    ("direction", id) or ("paper", arXiv id); BUMP for the `bump` task; None for other tasks."""
     message = commit_message(change)
     tasks = TASK_LINE.findall(message)
     if not tasks:
         return None
+    if tasks[-1] in SINGLE_ITEMS:
+        return (tasks[-1], SINGLE_ITEMS[tasks[-1]])
     kind, line = (tasks[-1], ITEM_LINES[tasks[-1]]) if tasks[-1] in ITEM_LINES \
         else OLD_ITEM_LINES.get(tasks[-1], (None, None))
     if line is None:
@@ -130,7 +137,7 @@ def question_of(change: dict) -> str | None:
 
 
 # What people call each kind of goal.
-WORDS = {"question": "question", "direction": "direction", "paper": "paper"}
+WORDS = {"question": "question", "direction": "direction", "paper": "paper", "bump": "version bump"}
 
 
 def word(kind: str | None) -> str:
@@ -138,7 +145,9 @@ def word(kind: str | None) -> str:
 
 
 def describe(item: tuple[str, str] | None) -> str:
-    """'question `q`', 'direction `d`' or 'paper `2501.01234`', for messages."""
+    """'question `q`', 'direction `d`', 'paper `2501.01234`' or 'the version bump', for messages."""
+    if item and item[0] in SINGLE_ITEMS:
+        return f"the {word(item[0])}"
     return f"{word(item[0])} `{item[1]}`" if item else "what it works on"
 
 
@@ -372,8 +381,8 @@ def claim_state(change: dict, config: dict | None, now: float) -> dict | None:
 
 
 def unclaimed_new(change: dict) -> bool:
-    """A change for a question, direction or paper that didn't start as a claim, and that the reviewer
-    hasn't reviewed yet: it is closed."""
+    """A change for a question, direction, paper or the version bump that didn't start as a claim, and that
+    the reviewer hasn't reviewed yet: it is closed."""
     return bool(item_of(change)) and not is_claim(change) and not verdicts(change)
 
 
