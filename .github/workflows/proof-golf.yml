@@ -9,6 +9,13 @@ on:
       - 'Reviewer/CI-scripts/**'
       - 'Reviewer/reviewer.toml'
       - 'Reviewer/tests/test_proof_golf.py'
+  pull_request:
+    paths:
+      - '.github/workflows/proof-golf.yml'
+      - 'Reviewer/Proof-Golf/**'
+      - 'Reviewer/CI-scripts/**'
+      - 'Reviewer/reviewer.toml'
+      - 'Reviewer/tests/test_proof_golf.py'
 
 permissions:
   contents: read
