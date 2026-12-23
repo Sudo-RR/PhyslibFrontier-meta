@@ -230,13 +230,19 @@ def _github_json(url: str) -> dict:
 
 
 def check_revisions_upstream(manifest_text: str, fetch=_github_json) -> None:
-    """Every package must be pinned to a commit already on its repository's default branch.
+    """Every package must be pinned to a commit already on its repository's default branch, or in the
+    release it names: a package whose `inputRev` is a release tag (like `v4.37.1`) may be pinned to a commit
+    that tag contains.
 
     The allowed sources are whole GitHub organisations, whose branches and pull
     requests (including commits from forks, which GitHub also serves through
     the upstream repository) hold code nobody has reviewed. The download step
     runs that code with network access, so only code that upstream has
-    already merged is accepted. Runs in the reviewer, never in the sandbox.
+    already merged, or released, is accepted. A release can be off the default
+    branch: Mathlib tags each release on a commit of its own that only moves
+    the toolchain, and Physlib pins Mathlib to that tag. Only the upstream
+    repository's own tags count (a fork's never show through it), and only
+    release-shaped ones. Runs in the reviewer, never in the sandbox.
     """
     try:
         manifest = json.loads(manifest_text)
@@ -251,12 +257,26 @@ def check_revisions_upstream(manifest_text: str, fetch=_github_json) -> None:
         branch = fetch(f"https://api.github.com/repos/{owner}/{repo}").get("default_branch")
         if not branch:
             raise DependencyError(f"Package `{name}`: the repository {owner}/{repo} wasn't found on GitHub.")
-        compare = fetch(f"https://api.github.com/repos/{owner}/{repo}/compare/{rev}..."
-                        f"{urllib.parse.quote(branch, safe='')}?per_page=1")
-        # "ahead" or "identical": the default branch contains the pinned commit.
-        if compare.get("status") not in ("ahead", "identical"):
-            raise DependencyError(f"Package `{name}` is pinned to {rev[:12]}, which isn't on the `{branch}` branch "
-                                  f"of {owner}/{repo}. Only commits upstream has merged are allowed.")
+        if _contains(fetch, owner, repo, branch, rev):
+            continue
+        release = package.get("inputRev", "")
+        if RELEASE_TAG.fullmatch(release) and _contains(fetch, owner, repo, f"refs/tags/{release}", rev):
+            continue
+        raise DependencyError(f"Package `{name}` is pinned to {rev[:12]}, which isn't on the `{branch}` branch "
+                              f"of {owner}/{repo}" + (f", nor in its release `{release}`" if RELEASE_TAG.fullmatch(release)
+                                                      else "") +
+                              ". Only commits upstream has merged or released are allowed.")
+
+
+RELEASE_TAG = re.compile(r"v\d+\.\d+\.\d+(-rc\d+)?")
+
+
+def _contains(fetch, owner: str, repo: str, ref: str, rev: str) -> bool:
+    """Whether `ref` (a branch, or refs/tags/<tag>) of owner/repo contains the commit `rev`: comparing from the
+    commit to it is "ahead" or "identical". A tag that doesn't exist compares as nothing."""
+    compare = fetch(f"https://api.github.com/repos/{owner}/{repo}/compare/{rev}..."
+                    f"{urllib.parse.quote(ref, safe='/')}?per_page=1")
+    return compare.get("status") in ("ahead", "identical")
 
 
 def check_dependency_files(files: dict[str, str], deps: dict) -> None:
