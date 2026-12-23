@@ -87,6 +87,43 @@ class ClaimState(unittest.TestCase):
         self.assertEqual(state["deadline"], START + 80 * 60 + HOUR)
         self.assertEqual(state["more_time_left"], 3)
 
+    def test_working_again_without_a_review_since_doesnt_restart_the_clock(self):
+        # Posted again and again, it would make the claim last for ever.
+        again = [message(55 * k, changelog.WORKING_AGAIN) for k in (1, 2, 3)]
+        state = self.state(change([CLAIM, *again]), 170)
+        self.assertEqual(state["deadline"], START + HOUR)
+        self.assertTrue(state["lapsed"])
+        # Nor does a second claim, or the reviewer's progress notes while it reviews.
+        notes = [message(30, changelog.STARTED), message(35, changelog.STAGE),
+                 message(50, changelog.CLAIM), message(55, changelog.WORKING_AGAIN)]
+        self.assertEqual(self.state(change([CLAIM, *notes]), 70)["deadline"], START + HOUR)
+        # More time still counts from the claim, at most three times.
+        asks = [message(45 * k, changelog.MORE_TIME) for k in (1, 2, 3)]
+        state = self.state(change([CLAIM, *asks, message(140, changelog.WORKING_AGAIN)]), 150)
+        self.assertEqual((state["deadline"], state["more_time_left"]), (START + 135 * 60 + HOUR, 0))
+
+    def test_working_again_after_a_conflict_or_a_lapse_restarts_the_clock(self):
+        conflict = message(40, changelog.CONFLICT, "It can't merge.", 2)
+        c = change([CLAIM, verdict(30, 2, "Code-Review+1 Security-Check+1 Verified+1"), conflict,
+                    message(60, changelog.WORKING_AGAIN, "", 2)], 2)
+        self.assertEqual(self.state(c, 70)["deadline"], START + 60 * 60 + HOUR)
+        lapse = message(70, changelog.ABANDON, "The claim lapsed. " + changelog.LAPSED)
+        c = change([CLAIM, lapse, message(200, changelog.RESTORE), message(201, changelog.WORKING_AGAIN)])
+        self.assertEqual(self.state(c, 210)["deadline"], START + 201 * 60 + HOUR)
+
+    def test_only_a_reviewer_servers_message_lets_the_clock_restart(self):
+        changelog.trust({"gerrit": {"reviewer_accounts": ["reviewer-1"]}})
+        try:
+            mine = lambda m: {**m, "author": {"_account_id": 1, "username": "writer"}}  # noqa: E731
+            reviewer = {"_account_id": 99, "username": "reviewer-1"}
+            for by_whom, restarted in ((mine, False), (lambda m: {**m, "author": reviewer}, True)):
+                lapse = by_whom(message(70, changelog.ABANDON, "The claim lapsed."))
+                c = change([mine(CLAIM), lapse, mine(message(200, changelog.WORKING_AGAIN))])
+                self.assertEqual(self.state(c, 210)["deadline"],
+                                 START + (200 * 60 if restarted else 0) + HOUR, by_whom)
+        finally:
+            changelog._reviewer_accounts = None
+
     def test_out_of_revisions_after_the_eighth_failed_review(self):
         rounds = [verdict(10 * k, k + 1, "Code-Review-1") for k in range(1, 9)]
         self.assertEqual(self.state(change([CLAIM, *rounds[:7]], 8, wip=False), 90)["state"], "sent_back")

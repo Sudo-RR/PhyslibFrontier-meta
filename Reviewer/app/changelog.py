@@ -290,6 +290,14 @@ def body(message: dict) -> str:
     return re.sub(r"^Patch Set \d+:[^\n]*\n*", "", text).strip()
 
 
+def restarts_the_clock(message: dict) -> bool:
+    """Whether, after this message, the claim's writer may start its clock again by working again: the
+    reviewer server's verdict, its conflict note, or its abandoning the change (a lapse), not its progress
+    notes while reviewing."""
+    tag = message.get("tag")
+    return by_reviewer(message) and (tag == ABANDON or (is_reviewer_tag(tag) and tag not in (STARTED, STAGE)))
+
+
 def claim_state(change: dict, config: dict | None, now: float) -> dict | None:
     """Where a claimed change stands under the claim rules, or None for a change that isn't one.
 
@@ -318,12 +326,19 @@ def claim_state(change: dict, config: dict | None, now: float) -> dict | None:
     if change.get("status") != "NEW":
         return {**state, "state": "closed"}
     if change.get("work_in_progress"):
-        start, extensions = None, []
+        # The claim starts the clock. Working again restarts it only after a reviewer server has had its
+        # say since (sent it back, found a conflict, or let the claim lapse): otherwise posting it again and
+        # again would make a claim last for ever, and the limit on more time mean nothing.
+        start, extensions, may_restart = None, [], True
         for message in messages(change):
-            if message.get("tag") in (CLAIM, WORKING_AGAIN):
-                start, extensions = gerrit_time(message["date"]), []
-            elif message.get("tag") == MORE_TIME and start is not None:
+            tag = message.get("tag")
+            if tag in (CLAIM, WORKING_AGAIN):
+                if may_restart:
+                    start, extensions, may_restart = gerrit_time(message["date"]), [], False
+            elif tag == MORE_TIME and start is not None:
                 extensions.append(gerrit_time(message["date"]))
+            elif restarts_the_clock(message):
+                may_restart = True
         extensions = extensions[:int(rules["more_time"])]
         if start is None:   # a claim set back to work in progress by hand: from the last message
             start = gerrit_time(messages(change)[-1]["date"]) if messages(change) else now
