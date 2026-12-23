@@ -79,6 +79,7 @@ import argparse
 import base64
 import copy
 import fcntl
+import http.client
 import importlib.util
 import threading
 import time
@@ -87,6 +88,7 @@ import os
 import random
 import re
 import signal
+import ssl
 import sys
 import tempfile
 import tomllib
@@ -211,6 +213,15 @@ OTHERS_IDLE_DAYS = 3     # someone else's change is revised only after this long
 reviewer_cfg_cache: dict = {}
 
 
+# A server that couldn't be reached, or dropped the connection part-way: a network blip, usually.
+NETWORK_ERRORS = (urllib.error.URLError, ConnectionError, TimeoutError, ssl.SSLError, http.client.HTTPException)
+
+
+class Unreachable(SystemExit):
+    """A server (the Core, arXiv) couldn't be reached. Without --loop the writer stops with the message;
+    `work --loop` waits a few minutes and tries again, so one dropped connection doesn't end it."""
+
+
 def gerrit_request(cfg: dict, env: dict, path: str, body: object = None):
     """GET (or with a body, POST) the Core's REST API as you."""
     password = (SECRETS / "gerrit-http-password").read_text().strip()
@@ -241,11 +252,14 @@ def open_changes(cfg: dict, env: dict) -> list[dict]:
     try:
         return gerrit_get(cfg, env, f"changes/?n=200&{CHANGE_OPTIONS}&q={query}") or []
     except (OSError, ValueError) as error:
-        raise SystemExit(f"Couldn't read the open changes from {core['url']} ({error}).") from None
+        raise Unreachable(f"Couldn't read the open changes from {core['url']} ({error}).") from None
 
 
 def my_account(cfg: dict, env: dict) -> int:
-    return gerrit_get(cfg, env, "accounts/self")["_account_id"]
+    try:
+        return gerrit_get(cfg, env, "accounts/self")["_account_id"]
+    except (OSError, ValueError, http.client.HTTPException) as error:
+        raise Unreachable(f"Couldn't read your account from {cfg['core']['url']} ({error}).") from None
 
 
 class Claim:
@@ -316,7 +330,7 @@ def claim_item(cfg: dict, env: dict, reviewer_cfg: dict, kind: str, item_id: str
         change = gerrit_request(cfg, env, "changes/", {"project": core["project"], "branch": core["branch"],
                                                        "subject": message, "work_in_progress": True})
     except (OSError, ValueError) as error:
-        raise SystemExit(f"Couldn't claim {changelog.describe(item)} on {core['url']} ({error}).") from None
+        raise Unreachable(f"Couldn't claim {changelog.describe(item)} on {core['url']} ({error}).") from None
     claim = Claim(cfg, env, reviewer_cfg, change, item, new=True)
     hours = float(claim.rules["hours"])
     claim.note(changelog.CLAIM, f"Working on {word} {item_id}. No other writer works on it while this change is "
@@ -579,7 +593,7 @@ def return_to_lapsed(cfg: dict, env: dict) -> dict | None:
                 gerrit_request(cfg, env, f"{path(change)}/abandon",
                                {"message": f"Abandoned again by its writer: {changelog.holder(rivals[0])} claimed "
                                            f"{what} in change {rivals[0]['_number']} meanwhile.", "notify": "NONE"})
-            except (OSError, ValueError):
+            except (OSError, ValueError, http.client.HTTPException):
                 pass
             continue
         log(f"Came back to change {change['_number']} on {what}: its claim had lapsed, and no one else has "
@@ -650,7 +664,7 @@ def paper_pdf(paper_id: str, version: str | None) -> bytes:
         with urllib.request.urlopen(request, timeout=120) as response:
             data = response.read(PDF_LIMIT + 1)
     except (urllib.error.URLError, OSError) as error:
-        raise SystemExit(f"Couldn't download {url}: {error}") from None
+        raise Unreachable(f"Couldn't download {url}: {error}") from None
     if len(data) > PDF_LIMIT or not data.startswith(b"%PDF"):
         raise SystemExit(f"{url} didn't give a PDF the agent can read.")
     return data
@@ -1480,7 +1494,7 @@ def wait_for_verdict(cfg: dict, env: dict, number: int) -> dict:
             if change.get("status") != "NEW" or \
                     any(v["patch_set"] == patch_set for v in changelog.verdicts(change)):
                 return change
-        except (OSError, ValueError):
+        except (OSError, ValueError, http.client.HTTPException):
             pass
         time.sleep(60)
         safe_point()
@@ -1500,7 +1514,7 @@ def wait_until_closed(cfg: dict, number: int) -> dict:
             change = gerrit_get(cfg, read_settings(), path)
             if change.get("status") != "NEW":
                 return change
-        except (OSError, ValueError):
+        except (OSError, ValueError, http.client.HTTPException):
             pass
         time.sleep(60)
         safe_point()
@@ -1533,7 +1547,7 @@ def see_through(args, cfg: dict, reviewer_cfg: dict, tasks: dict, project_url: s
                 try:
                     change = gerrit_get(cfg, read_settings(), f"changes/{urllib.parse.quote(core['project'], safe='')}"
                                                               f"~{number}?{CHANGE_OPTIONS}")
-                except (OSError, ValueError):
+                except (OSError, ValueError, http.client.HTTPException):
                     pass
             if change["status"] != "NEW":
                 log(f"Change {number} is {'merged' if change['status'] == 'MERGED' else change['status'].lower()}.")
@@ -1664,6 +1678,13 @@ def work(args, cfg: dict, reviewer_cfg: dict, tasks: dict, project_url: str) -> 
                         run_round(args, task_id, True, cfg, reviewer_cfg, tasks, project_url))
             except StopLoop as stop:
                 return stop.code
+            except (Unreachable, *NETWORK_ERRORS) as error:
+                if not args.loop:
+                    raise
+                # A dropped connection or a server away for a moment: not a reason to end the loop.
+                code, wait = None, 300.0
+                message = error.code if isinstance(error, Unreachable) else f"Couldn't reach a server ({error})."
+                log(f"\n{message} Trying again in 5 minutes.")
             except UsageLimit as limit:
                 if not args.loop:
                     log(f"\nYour Claude usage limit is reached ({limit}). Try again later.")
