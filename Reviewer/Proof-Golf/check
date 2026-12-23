@@ -126,7 +126,8 @@ def check(project: Path, patch: Path) -> None:
             export(project, git(project, "write-tree").decode().strip(), source)
             # What the reviewer gives the CI scripts (CI-scripts/README.md).
             inputs = {"CI_CHANGED_FILES": f"{path}\n", "CI_TASK": "\n", "CI_COMMIT_MESSAGE": "\n"}
-            env = {**os.environ, "CI_SOURCE": str(source), "CI_BASE": str(base)}
+            env = {**os.environ, "CI_SOURCE": str(source), "CI_BASE": str(base),
+                   "CI_PHYSLIB": str(project / ".lake/packages/Physlib/Physlib")}
             for name, text in inputs.items():
                 env[name] = str(Path(folder, name))
                 Path(env[name]).write_text(text, encoding="utf-8")
