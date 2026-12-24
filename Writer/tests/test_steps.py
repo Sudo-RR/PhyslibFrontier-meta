@@ -9,13 +9,13 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "writer"))
-from agents.base import Steps, ToolBox, ToolSpec  # noqa: E402
+from agents.base import Steps, Timeline, ToolBox, ToolSpec, hang  # noqa: E402
 
 
 class Lines(unittest.TestCase):
     def setUp(self):
         self.now, self.lines = [0.0], []
-        self.steps = Steps(self.lines.append, clock=lambda: self.now[0])
+        self.steps = Steps(self.lines.append, clock=lambda: self.now[0], width=lambda: 0)   # not a terminal
 
     def test_each_step_is_numbered_with_the_time_so_far(self):
         self.steps.show("read_file", {"path": "PhyslibFrontier/Optics/Mirror.lean"})
@@ -54,10 +54,95 @@ class Lines(unittest.TestCase):
         self.assertEqual(self.lines[-1], "  [2 · 0:00] tool(list_files)")   # nothing it works on: just the tool
 
 
+class Wrapping(unittest.TestCase):
+    """A step too wide for the terminal is wrapped by the writer, its later lines under the step's text."""
+
+    def test_a_long_step_wraps_under_its_text(self):
+        lines = []
+        steps = Steps(lines.append, clock=lambda: 0.0, width=lambda: 40)
+        steps.say("The image distance equals the object distance, so the lemma follows.\n\nNext: the curved mirror.")
+        lead = "  [1 · 0:00] agent: "
+        shown = lines[0].split("\n")
+        self.assertTrue(shown[0].startswith(lead))
+        self.assertTrue(all(len(line) <= 40 for line in shown))
+        self.assertTrue(all(line == "" or line.startswith(" " * len(lead)) for line in shown[1:]))
+        self.assertEqual(" ".join(line.strip() for line in shown if line.strip())[len(lead.strip()) + 1:],
+                         "The image distance equals the object distance, so the lemma follows. Next: the curved mirror.")
+        self.assertIn("", shown)   # the blank line between paragraphs is kept
+
+    def test_a_long_command_wraps_under_the_tool(self):
+        lines = []
+        Steps(lines.append, clock=lambda: 0.0, width=lambda: 50).show(
+            "run", {"command": "lake build PhyslibFrontier.Optics.Mirror PhyslibFrontier.Optics.Lens"})
+        lead = "  [1 · 0:00] "
+        shown = lines[0].split("\n")
+        self.assertGreater(len(shown), 1)
+        self.assertTrue(shown[0].startswith(lead + "tool(run): lake build"))
+        self.assertTrue(all(len(line) <= 50 and line.startswith(" " * len(lead)) for line in shown[1:]))
+
+    def test_a_long_word_is_cut_rather_than_run_past_the_edge(self):
+        shown = hang("  [1 · 0:00] ", ["tool(read_file): " + "A/" * 40 + "B.lean"], 40).split("\n")
+        self.assertTrue(all(len(line) <= 40 for line in shown))
+        self.assertEqual("".join(line.strip() for line in shown).replace(" ", ""),
+                         "[1·0:00]tool(read_file):" + "A/" * 40 + "B.lean")
+
+    def test_no_wrapping_outside_a_terminal_or_when_it_is_very_narrow(self):
+        text = ["word " * 30]
+        self.assertEqual(hang("  [1 · 0:00] ", text, 0), "  [1 · 0:00] " + text[0])
+        self.assertEqual(hang("  [1 · 0:00] ", text, 25), "  [1 · 0:00] " + text[0])
+        self.assertEqual(hang("  [1 · 0:00] agent: ", [""], 80), "  [1 · 0:00] agent:")
+
+
+class OneTimeline(unittest.TestCase):
+    """The writer's own messages and its agent's steps are one numbered sequence, on one clock; the reviewer's
+    are numbered apart, in brackets of their own."""
+
+    def setUp(self):
+        self.now, self.lines = [0.0], []
+        self.timeline = Timeline("writer", write=self.lines.append, clock=lambda: self.now[0], width=lambda: 0)
+
+    def test_the_writer_and_its_agent_share_the_numbers(self):
+        self.timeline.show("\nClaimed question `mirror`: change 12.")
+        steps = Steps(self.timeline)
+        self.now[0] = 65
+        steps.show("read_file", {"path": "A.lean"})
+        self.timeline.show("Asked for more time on question `mirror`, on change 12: 1 of 3.")
+        steps.say("Done.")
+        self.assertEqual(self.lines, ["  [1 · 0:00] writer: Claimed question `mirror`: change 12.",
+                                      "  [2 · 1:05] tool(read_file): A.lean",
+                                      "  [3 · 1:05] writer: Asked for more time on question `mirror`, on change 12: 1 of 3.",
+                                      "  [4 · 1:05] agent: Done."])
+        self.assertEqual(steps.summary(), "2 steps in 1:05, 1 of them tool call")   # the agent's own
+
+    def test_a_message_starting_with_spaces_is_a_detail_of_the_step_before(self):
+        Steps(self.timeline).show("check", {})
+        self.timeline.show("    CI 1/2 (0:01): build")
+        self.timeline.show("Running the reviewers' CI checks on the change.")
+        self.timeline.show("    CI 1/2 (0:00): build\n      more")
+        self.assertEqual(self.lines, ["  [1 · 0:00] tool(check): the reviewers' CI checks",
+                                      " " * len("  [1 · 0:00] ") + "CI 1/2 (0:01): build",
+                                      "  [2 · 0:00] writer: Running the reviewers' CI checks on the change.",
+                                      "                     CI 1/2 (0:00): build\n                       more"])
+
+    def test_blank_messages_are_left_out_and_a_round_numbers_from_1_again(self):
+        self.timeline.show("One.")
+        self.timeline.show("")
+        self.timeline.show("\n")
+        self.now[0] = 30
+        self.timeline.restart()
+        self.timeline.show("Two.")
+        self.assertEqual(self.lines, ["  [1 · 0:00] writer: One.", "  [1 · 0:00] writer: Two."])
+
+    def test_the_reviewer_has_brackets_of_its_own(self):
+        lines = []
+        Timeline("reviewer", "⟨⟩", write=lines.append, clock=lambda: 0.0, width=lambda: 0).show("Reviewing change 219.")
+        self.assertEqual(lines, ["  ⟨1 · 0:00⟩ reviewer: Reviewing change 219."])
+
+
 class EveryBackend(unittest.TestCase):
     def test_the_tool_box_shows_each_call_as_a_step(self):
         lines = []
-        steps = Steps(lines.append, clock=lambda: 0.0)
+        steps = Steps(lines.append, clock=lambda: 0.0, width=lambda: 0)
         box = ToolBox([ToolSpec("run", "Run.", {"type": "object"}, lambda arguments: "Exit code 0."),
                        ToolSpec("read_file", "Read.", {"type": "object"}, lambda arguments: "text")],
                       lines.append, 50, steps)

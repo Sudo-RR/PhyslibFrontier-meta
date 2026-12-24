@@ -115,7 +115,7 @@ import handbook  # noqa: E402
 import local_review  # noqa: E402
 import selfupdate  # noqa: E402
 from agent import Context, make_tools, system_prompt  # noqa: E402
-from agents.base import AgentError, Steps, UsageLimit  # noqa: E402
+from agents.base import AgentError, Steps, Timeline, UsageLimit  # noqa: E402
 from sandbox import DependencyError, Sandbox, check_docker
 from workspace import Workspace, allowed
 
@@ -143,8 +143,22 @@ TERMINAL_CONTROL = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07
                               r"|[\x00-\x08\x0b-\x1f\x7f]")
 
 
+def _print(text: str) -> None:
+    print(TERMINAL_CONTROL.sub("", text), flush=True)
+
+
+# The output of `work` and `review` as numbered steps (agents/base.py Timeline), set by main(); other commands
+# print plainly.
+OUTPUT: dict[str, Timeline | None] = {"timeline": None}
+
+
 def log(message: str) -> None:
-    print(TERMINAL_CONTROL.sub("", message), flush=True)
+    message = TERMINAL_CONTROL.sub("", message)
+    timeline = OUTPUT["timeline"]
+    if timeline is None:
+        print(message, flush=True)
+    else:
+        timeline.show(message)
 
 
 ITEM_ID = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?")
@@ -297,9 +311,9 @@ class Claim:
                     return
                 try:
                     self.note(changelog.MORE_TIME, f"Need more time on {self.what} ({number} of {times}).")
-                    log(f"  (Asked for more time on {self.what}: {number} of {times}.)")
+                    log(f"Asked for more time on {self.what}, on change {self.number}: {number} of {times}.")
                 except (OSError, ValueError) as error:
-                    log(f"  (Couldn't ask for more time on {self.what}: {error})")
+                    log(f"Couldn't ask for more time on {self.what}: {error}")
 
         threading.Thread(target=beat, daemon=True).start()
 
@@ -410,10 +424,10 @@ class Watcher:
                                                f"({number} of {times}): the "
                                                "writer is finishing another change first, then revises this one.",
                                     "tag": changelog.MORE_TIME, "notify": "NONE"})
-                    log(f"  (Asked for more time on change {change['_number']}, sent back while the writer is busy: "
-                        f"{number} of {times}.)")
+                    log(f"Asked for more time on change {change['_number']}, sent back while the writer is busy: "
+                        f"{number} of {times}.")
                 except (OSError, ValueError) as error:
-                    log(f"  (Couldn't ask for more time on change {change['_number']}: {error})")
+                    log(f"Couldn't ask for more time on change {change['_number']}: {error}")
 
 
 def find_revision(cfg: dict, env: dict, tasks: dict, number: int | None = None, come_back: bool = True) -> dict | None:
@@ -953,6 +967,12 @@ def main() -> int:
         return 0
     if args.task == "doctor":
         return doctor(cfg, args.agent)
+    # The output of work and review as numbered steps; write-review's own few lines are plain (its two halves,
+    # a work and a review, number theirs), as are the listings and doctor.
+    if args.task == "review" and not args.public_key:
+        OUTPUT["timeline"] = Timeline("reviewer", "⟨⟩", write=_print)
+    elif args.task not in ("list", "questions", "directions", "papers", "doctor", "review", "write-review"):
+        OUTPUT["timeline"] = Timeline("writer", write=_print)
     if args.task in ("review", "write-review"):
         import review   # here: it loads the reviewer's desk.py, which only these commands need
         login = read_settings().get("GERRIT_USER")   # your Gerrit username is your GitHub login
@@ -1005,6 +1025,9 @@ def strip_option(argv: list[str], name: str) -> list[str]:
 def run_round(args, task_id: str, yes: bool, cfg: dict, reviewer_cfg: dict, tasks: dict, project_url: str) -> int:
     """Make one change: 0 if it was uploaded (or left for you with --no-upload), 1 if not."""
     core = cfg["core"]
+    if OUTPUT["timeline"]:
+        OUTPUT["timeline"].restart()
+        log("A new round of work. Its steps are numbered from 1, with the time since the round began.")
     if task_id == "auto":   # chosen once the latest code is in, unless an option settles it
         task_id = next((kind for kind in ("question", "direction", "paper") if getattr(args, kind)), "auto")
     if getattr(args, "change", None):
@@ -1349,12 +1372,13 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
                    f"Working again on {claim.what}, {on}. The claim lasts "
                    f"until {changelog.when(time.time() + float(claim.rules['hours']) * 3600)}.",
                    work_in_progress=True)
+        log(f"Noted on change {claim.number} that the writer is working on {claim.what} again, {on}.")
     if claim:
         claim.keep_alive()
 
     def upload(files: list[str], message: str) -> int:
         """7. Upload for review: a new change, or a new patch set of the change being revised."""
-        log(f"\n{'=' * 72}\n{message}\n{'=' * 72}\nFiles:\n  " + "\n  ".join(files))
+        log("The change, for review:\n\n" + message.strip() + "\n\nFiles:\n  " + "\n  ".join(files))
         if args.no_upload:
             log(f"\nNot uploaded (--no-upload). The change is in {workspace.root}.")
             return 0
@@ -1383,7 +1407,7 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
             f"\nUploaded as a new patch set of change {revision['_number']}, for review.")
         for line in output.splitlines():
             if "http" in line:
-                log(line.removeprefix("remote:").strip())
+                log("  " + line.removeprefix("remote:").strip())
         return 0
 
     def abandon(why: str, code: int) -> int:
@@ -1425,7 +1449,7 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
             return upload(files, revision["revisions"][revision["current_revision"]]["commit"]["message"])
         feedback += (f"\n\nOn the latest `{core['branch']}`, the change no longer passes the CI checks. Fix that; "
                      f"what they found:\n\n{report}")
-    attempt, best, stalled, all_steps = 0, None, 0, 0
+    attempt, best, stalled = 0, None, 0
     current_prompt, current_feedback = task_prompt, feedback
     stall_limit = cfg.get("review", {}).get("stall_limit", 3)
     while True:
@@ -1434,19 +1458,14 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
                                current_feedback, scratchpad)
         ctx.submission = None
         reviews["rounds"] = 0
-        log(f"\n── Attempt 1: the agent starts on task `{task_id}`. Each step it takes is numbered, with the time "
-            "since the attempt began. ──\n" if attempt == 1 else
-            f"\n── Attempt {attempt}: the agent carries on with the same change, fixing what the checks found. ──\n")
-        ctx.steps = Steps(log)
-        try:
-            submission = agents.backend(agent).run(cfg, system, args.note, ctx, make_tools(ctx), document)
-        finally:
-            all_steps += ctx.steps.count
-        log(f"\nAttempt {attempt} done: {ctx.steps.summary()}"
-            + (f"; {all_steps} steps in all attempts." if attempt > 1 else ".")
-            + (" The agent submitted its change." if submission and not submission.get("abandon") else ""))
+        if attempt == 1:
+            log(f"The agent starts on task `{task_id}`.")
+        ctx.steps = Steps(OUTPUT["timeline"] or log)
+        submission = agents.backend(agent).run(cfg, system, args.note, ctx, make_tools(ctx), document)
+        if submission and not submission.get("abandon"):
+            log(f"The agent submitted its change{' again' if attempt > 1 else ''}, after {ctx.steps.summary()}.")
         if submission is None:
-            log("\nThe agent stopped without submitting a change. Nothing was uploaded.")
+            log(f"The agent stopped without submitting a change, after {ctx.steps.summary()}. Nothing was uploaded.")
             if revision and not args.no_upload and \
                     stopped_again(revision["current_revision"]) >= STOPS_BEFORE_GIVING_UP:
                 return abandon(f"the agent stopped without revising it, {STOPS_BEFORE_GIVING_UP} times", 1)
@@ -1470,9 +1489,9 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
 
         # The reviewers' CI, then their AI checks. As on the reviewers, every handbook page must score 5
         # and the security check must pass.
-        log("\nRunning the reviewers' CI checks on the change.")
+        log("Running the reviewers' CI checks on the change.")
         report = check()
-        log(report)
+        log(report if not report.startswith("All checks passed") else report.splitlines()[0])
         if not report.startswith("All checks passed"):
             what, distance, findings, still = "CI", 10_000, report, "the CI checks fail"
         else:
@@ -1504,7 +1523,8 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
             log(f"\n{stall_limit} attempts in a row haven't brought the change closer to passing, so the writer "
                 f"stops working on it and uploads it as it stands, so the work isn't lost. Still to do: {still}.")
             break
-        log(f"\nThe change doesn't pass {what} yet, so the agent carries on with what it found.")
+        log(f"The change doesn't pass {what} yet, so the agent goes back to it with what {what} found "
+            f"(its go {attempt + 1} at the change).")
         current_prompt = task_prompt + "\n\n" + CARRY_ON
         current_feedback = (f"Your change doesn't pass {what} yet. What it found:\n\n{findings}"
                             + (f"\n\nThe earlier review on Gerrit that this revision started from:\n\n{feedback}"
