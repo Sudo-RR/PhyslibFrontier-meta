@@ -264,6 +264,8 @@ def gerrit_get(cfg: dict, env: dict, path: str):
 # ------------------------------------------------------------ claims on questions, directions and papers (Reviewer/app/changelog.py)
 
 CHANGE_OPTIONS = "o=CURRENT_REVISION&o=CURRENT_COMMIT&o=MESSAGES&o=DETAILED_ACCOUNTS"
+# In a claim's commit message: its first, empty patch set says what it is (unnoted_claim).
+CLAIM_BODY = "the writer's change will replace this empty patch set"
 
 
 def open_changes(cfg: dict, env: dict) -> list[dict]:
@@ -370,8 +372,8 @@ def claim_item(cfg: dict, env: dict, reviewer_cfg: dict, kind: str, item_id: str
     single = kind in changelog.SINGLE_ITEMS        # the version bump: one of it, nothing to name
     working_on = changelog.describe(item) if single else f"{word} {item_id}"
     # The commit message names the item as the real change will (Task: question / Question: id, and so on).
-    message = (f"Working on {working_on}: {title}"[:200] + f"\n\nA claim on the {word}: the writer's change "
-               f"will replace this empty patch set.\n\nTask: {kind}" + ("" if single else f"\n{kind.capitalize()}: {item_id}"))
+    message = (f"Working on {working_on}: {title}"[:200] + f"\n\nA claim on the {word}: {CLAIM_BODY}.\n\nTask: {kind}"
+               + ("" if single else f"\n{kind.capitalize()}: {item_id}"))
     try:
         change = gerrit_request(cfg, env, "changes/", {"project": core["project"], "branch": core["branch"],
                                                        "subject": message, "work_in_progress": True})
@@ -379,11 +381,17 @@ def claim_item(cfg: dict, env: dict, reviewer_cfg: dict, kind: str, item_id: str
         raise Unreachable(f"Couldn't claim {changelog.describe(item)} on {core['url']} ({error}).") from None
     claim = Claim(cfg, env, reviewer_cfg, change, item, new=True)
     hours = float(claim.rules["hours"])
-    claim.note(changelog.CLAIM, f"Working on {working_on}. No other writer works on it while this change is "
-                                f"open. The claim lasts until {changelog.when(time.time() + hours * 3600)}, and the "
-                                f"writer may ask for more time {claim.rules['more_time']:g} times.")
-    # Someone may have claimed it at the same moment: the change opened first holds it.
-    first = changelog.holders(open_changes(cfg, env), item, besides=change)
+    try:
+        # The note is what makes the change a claim (changelog.is_claim): until it's there, nothing (no writer, the
+        # reviewer, the Arena) knows the change is one, so it would hold the item with no deadline.
+        claim.note(changelog.CLAIM, f"Working on {working_on}. No other writer works on it while this change is "
+                                    f"open. The claim lasts until {changelog.when(time.time() + hours * 3600)}, and "
+                                    f"the writer may ask for more time {claim.rules['more_time']:g} times.")
+        # Someone may have claimed it at the same moment: the change opened first holds it.
+        first = changelog.holders(open_changes(cfg, env), item, besides=change)
+    except BaseException:   # the Core not answering, Ctrl-C: give the change back rather than leave it so
+        claim.release("the writer couldn't finish claiming it.")
+        raise
     if first:
         claim.release(f"{changelog.holder(first[0])} claimed it first, in change {first[0]['_number']}.")
         return None
@@ -1695,10 +1703,20 @@ def focus(args) -> tuple[str, str] | None:
                 None)
 
 
+def unnoted_claim(change: dict) -> bool:
+    """A claim whose note never got posted (a run stopped, or the Core didn't answer, between opening it and saying
+    it's a claim): still work in progress, on its first, empty patch set, with the claim's commit message. Nothing
+    was uploaded on it, and without the note it would never lapse."""
+    return bool(change.get("work_in_progress")) and not changelog.is_claim(change) \
+        and changelog.current_patch_set(change) == 1 and CLAIM_BODY in changelog.commit_message(change)
+
+
 def leftover(change: dict, reviewer_cfg: dict) -> str | None:
     """Whether your open change is left over from a run that stopped part-way: "claim" for a claim whose
     change was never opened for review (nothing was uploaded), "revision" for a revision that stopped before
     uploading (still marked work in progress), or None."""
+    if unnoted_claim(change):
+        return "claim"
     state = changelog.claim_state(change, reviewer_cfg, time.time())
     if not state or state["state"] != "working":
         return None

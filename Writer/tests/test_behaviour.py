@@ -699,6 +699,17 @@ def leftover_claim(world, question):
     world.reviews = [question_change(question, [verdict(1, PASSED)], status="MERGED")]
 
 
+@steps.step('my claim on "{question}" was opened by a run that stopped before saying it was a claim')
+def unnoted_claim(world, question):
+    found = question_change(question, [])
+    found["work_in_progress"] = True
+    found["revisions"]["rev1"]["commit"]["message"] = (
+        f"Working on question {question}: Title\n\nA claim on the question: {main.CLAIM_BODY}.\n\n"
+        + QUESTION.format(question) + "\n")
+    world.open.append(found)
+    world.reviews = [question_change(question, [verdict(1, PASSED)], status="MERGED")]
+
+
 @steps.step('my change for "{question}" was being revised by a run that stopped part-way')
 def leftover_revision(world, question):
     claim = message(0, changelog.CLAIM, f"Working on question {question}.", 1)
