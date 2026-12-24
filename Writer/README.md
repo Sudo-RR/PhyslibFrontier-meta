@@ -69,7 +69,7 @@ The settings are in [`writer.toml`](writer.toml). To add an agent, write a modul
 1. **Claims what it works on.** For a question, direction, paper or the version bump, it opens a work-in-progress change first, so no other writer takes the same one (see below).
 2. **Fetches the latest code** from the Core server, and downloads the toolchain and the dependencies' prebuilt files (once for each version).
 3. **Runs the agent.** The agent gets the task, the review handbooks its change will be scored against, and the question, direction or paper it works on (with the paper's PDF). It edits files, runs commands such as `lake build` in the sandbox, and uses two tools until both pass:
-   - `check`: the reviewers' CI.
+   - `check`: the reviewers' CI. While the agent fixes things, it runs again only the scripts that failed in its last full run, with the security checks and the build; `check(full=true)`, when the agent thinks the change is ready, runs everything.
    - `review`: the reviewers' AI checks.
 4. **Keeps only the files the task may change.**
 5. **Runs the reviewers' CI and AI checks itself.** CI is the build, with no warnings allowed, and every script in [`Reviewer/CI-scripts`](../Reviewer/CI-scripts). The AI checks ([`local_review.py`](writer/local_review.py)) are the security check and a score out of 5 for every handbook page, with the reviewers' own instructions and scoring. A change passes only if every page scores 5. A new change is also scored against [`Self-Review/Size.md`](Self-Review/Size.md), on whether it is one step of the right size.

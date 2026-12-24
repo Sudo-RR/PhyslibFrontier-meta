@@ -78,7 +78,9 @@ header from the handbook, and must be imported by `PhyslibFrontier.lean`.
 for example `PhyslibFrontier/QuantumMechanics/Hydrogen/DiracEnergyLevel.lean`, beside Physlib's \
 `Physlib/QuantumMechanics/Hydrogen/`. Look in `.lake/packages/Physlib/Physlib/` for the right folder. \
 Nothing goes directly in `PhyslibFrontier/` (handbook page Location.md; CI checks the first folder).
-- Before you finish, run `check` and fix everything it reports, until it passes.
+- Before you finish, run `check` and fix everything it reports. While you fix things, `check` runs \
+again only what failed in its last full run (with the security checks and the build). When you think \
+the change is ready, run `check` with full=true, which runs everything, until it passes.
 - Then call `review` with the title and description you plan to submit. It runs the reviewers' own \
 AI checks on your change: the security check, and every page of the review handbooks below scored \
 out of 5. As on the reviewers, it passes only if the security check passes and every page scores 5. \
@@ -103,7 +105,7 @@ class Context:
     workspace: Workspace
     sandbox: Sandbox
     may_change: Callable[[str], bool]
-    check: Callable[[], str]
+    check: Callable[..., str]   # check(full=...): main.py's check
     can_update_dependencies: bool
     output_characters: int
     log: Callable[[str], None] = print
@@ -312,9 +314,17 @@ def make_tools(ctx: Context) -> list:
         return clip(f"Exit code {result.code}.\n{result.output}")
 
     @beta_tool
-    def check() -> str:
-        """Run the reviewers' CI on the project: the build, with no warnings allowed, then every CI script."""
-        report = ctx.check()
+    def check(full: bool = False) -> str:
+        """Run the reviewers' CI on the project: the static security checks, the build (no warnings allowed),
+        then the other CI scripts. After a full run that found failures, it runs again only the scripts that
+        failed, with the security checks and the build, so fixing them is quicker. When you think the change is
+        ready, run it with full=true: that runs everything, as the reviewers do, and only a full run that passes
+        counts.
+
+        Args:
+            full: Run every CI script, not only those that failed in the last full run.
+        """
+        report = ctx.check(full=full)
         if ctx.size:
             report = f"{size_note(*ctx.size())}\n\n{report}"
         return clip(report)
