@@ -1083,14 +1083,14 @@ def desk_world(world, answer):
     world.reviewer = r
 
 
-def desk_answer(decision, backend="claude", model=None):
+def desk_answer(decision, backend="claude", model=None, page=None):
     def answer(world):
         import base64
         import desk
         payload = world.posted["payload"]
         result = {"version": payload["version"], "backend": backend, "model": model or CFG["ai"]["model"],
                   "security": {"decision": decision, "reason": "fine" if decision == "pass" else "IO"},
-                  "pages": {"Code": {"Basic.md": {"applies": True, "score": 5, "points": []}}}}
+                  "pages": {"Code": {"Basic.md": page or {"applies": True, "score": 5, "points": []}}}}
         signed = base64.b64encode(world.alice_key.sign(desk.signed_text(world.posted["fingerprint"], "job-1", result))).decode()
         return {"state": "done", "reviewer": "alice", "finished_at": START, "fingerprint": world.posted["fingerprint"],
                 "result": result, "signature": signed}
@@ -1105,6 +1105,21 @@ def alice_passes(world):
 @steps.step('a trusted reviewer, @alice, is online and passes the change with Codex on "{model}"')
 def alice_passes_with_codex(world, model):
     desk_world(world, desk_answer("pass", "codex", model))
+
+
+@steps.step("a trusted reviewer, @alice, is online and her code review sends the change back")
+def alice_sends_back(world):
+    desk_world(world, desk_answer("pass", page={"applies": True, "score": 4, "points": [
+        {"path": "PhyslibFrontier/Optics/Mirror.lean", "line": 1, "point": "Name the lemma for what it says."}]}))
+
+
+@steps.step("the code review sends it back, naming @alice, and says CI wasn't run")
+def sent_back_without_ci(world):
+    review = world.review
+    assert review["labels"] == {"Security-Check": 1, "Code-Review": -1}, review["labels"]
+    assert "CI: not run, since the code review sent the change back" in review["message"], review["message"]
+    assert "Name the lemma for what it says." in review["message"], review["message"]
+    assert "trusted reviewer @alice" in review["message"], review["message"]
 
 
 @steps.step("a trusted reviewer, @alice, is online and blocks the change")

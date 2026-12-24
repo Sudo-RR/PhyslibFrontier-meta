@@ -447,15 +447,14 @@ def run(cfg: dict, reviewer_cfg: dict, backend: str, capacity: int, log, until=N
             if time.monotonic() - checked > UP_TO_DATE_SECONDS:
                 checked = time.monotonic()
                 if selfupdate.can_update() and selfupdate.behind(META):
-                    # Only the latest version may review: go offline, finish what this computer holds, then start
-                    # again on the latest version (the physlib-frontier command updates first).
+                    # Only the latest version may review: take nothing new, and stop checking in (the Arena stops
+                    # offering this computer jobs within a minute and a half), finish what this computer holds,
+                    # then go offline (below) and start again on the latest version (the physlib-frontier command
+                    # updates first). Not offline now: that gives back the jobs it holds, which the servers then
+                    # review themselves, and the answers it sends as it finishes them would be refused.
                     log("A newer version is out: finishing the reviews under way here, then starting again on it.")
                     restart = True
                     stopping.set()
-                    try:
-                        client.call("offline")
-                    except Exception:  # noqa: BLE001 - the check-in lapses by itself
-                        pass
                     break
                 problem = out_of_date(BRANCH)
                 if problem and not problem.startswith("it couldn't check"):   # offline: carry on, look again later
@@ -500,8 +499,16 @@ def run(cfg: dict, reviewer_cfg: dict, backend: str, capacity: int, log, until=N
     return code
 
 
+def reviewing_command(capacity: int, backend: str, per_hour: int | None = None,
+                      per_day: int | None = None) -> list[str]:
+    """write-review's reviewer half: `review`, only your own changes, with write-review's capacity, agent and
+    limits (--max-per-hour, --max-per-day)."""
+    return ["review", "--self-review-only", "--for-write-review", "--capacity", str(capacity), "--agent", backend,
+            *(["--max-per-hour", str(per_hour)] if per_hour else []), *(["--max-per-day", str(per_day)] if per_day else [])]
+
+
 def write_and_review(argv: list[str], cfg: dict, reviewer_cfg: dict, backend: str, capacity: int, log,
-                     login: str | None = None) -> int:
+                     login: str | None = None, per_hour: int | None = None, per_day: int | None = None) -> int:
     """`write-review`: write a change (`work`, in a separate process) and review it, and only it, for the
     servers in this one, so the two never share anything. Like `work`, one change by default, seen through
     review until it merges or is abandoned; with --loop, one after another until Ctrl-C."""
@@ -519,7 +526,7 @@ def write_and_review(argv: list[str], cfg: dict, reviewer_cfg: dict, backend: st
     # The writer half runs on the same as the reviewer half, unless --agent says otherwise.
     named = any(arg == "--agent" or arg.startswith("--agent=") for arg in argv)
     writing = ["work", *argv] if named else ["work", "--agent", backend, *argv]
-    reviewing = ["review", "--self-review-only", "--for-write-review", "--capacity", str(capacity), "--agent", backend]
+    reviewing = reviewing_command(capacity, backend, per_hour, per_day)
     log("Writing in a separate process: " + " ".join(writing))
     INTERRUPTED.clear()
     writer, reviewer = start(writing), start(reviewing)

@@ -184,7 +184,7 @@ class Steps:
         if name == "run":
             command = " ⏎ ".join(line.strip() for line in str(arguments.get("command", "")).strip().splitlines())
             detail = command if len(command) <= self.COMMAND else command[:self.COMMAND - 1] + "…"
-        elif name == "check":
+        elif name == "CI-check":
             detail = "the reviewers' CI checks" + (", all of them" if arguments.get("full") else "")
         elif name == "review":
             detail = "the reviewers' AI checks, on the change so far"

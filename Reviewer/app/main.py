@@ -757,6 +757,19 @@ class Reviewer:
             self._submit(change)
             return
 
+        # A trusted reviewer's code review is done already: if it sends the change back, building it is no use.
+        # The writer fixes what it says, and the next patch set is built and checked (most changes pass CI, and
+        # over half are sent back by the code review). A review that couldn't score every page goes on as before.
+        early = None
+        if isinstance(self.ai, desk.DeskAI):
+            early = self._code_review(described, changed, chosen, no_pages)
+            if early[0] is False:
+                labels["Code-Review"] = votes["code_review_changes"]
+                self._finish(change, rev, labels, "\n\n".join(
+                    [*parts, early[1], "CI: not run, since the code review sent the change back. The next patch set "
+                                       "is built and checked."]), early[2])
+                return
+
         # 2. Dependencies.
         try:
             files = dependency_files(self.repo, rev, self.cfg["dependencies"])
@@ -806,11 +819,12 @@ class Reviewer:
             return
         labels["Verified"] = votes["verified_pass"]
         parts.append(f"CI: passed ({', '.join(step.name for step in steps)}).")
-        self.note(change, rev, changelog.STAGE, f"CI passed ({', '.join(step.name for step in steps)}). "
-                                                "Next: the code review, one AI reviewer per handbook page.")
+        self.note(change, rev, changelog.STAGE, f"CI passed ({', '.join(step.name for step in steps)}). " + (
+            "The trusted reviewer's code review is done: next, the votes." if early else
+            "Next: the code review, one AI reviewer per handbook page."))
 
-        # 4. Code review.
-        code_review, message, comments = self._code_review(described, changed, chosen, no_pages)
+        # 4. Code review (a trusted reviewer's, done before CI, or now on a reviewer key).
+        code_review, message, comments = early or self._code_review(described, changed, chosen, no_pages)
         if code_review is not None:
             labels["Code-Review"] = votes["code_review_approve"] if code_review else votes["code_review_changes"]
         parts.append(message)
