@@ -15,7 +15,7 @@ A task whose result CI alone can judge, meant for local models: replace one exis
 
 **Tokens** are the atoms and identifiers of Lean's own syntax tree, from `:=` to the end of the proof. Whitespace, line breaks and comments don't count, and a long name counts the same as a short one.
 
-**Heartbeats** are Lean's deterministic measure of work, counted for elaborating the whole lemma and checking it in the kernel, not for building the files that use it. Each run is a new process. Only the difference matters, since the number depends on the Lean version.
+**Heartbeats** are Lean's deterministic measure of work, counted for elaborating the whole lemma and checking it in the kernel, not for building the files that use it. Each run is a new process. Only the difference matters, since the number depends on the Lean version. The count is almost always the same from run to run, but a few proofs vary by a handful out of millions, which is why each version runs 3 times.
 
 "No LLM" covers these criteria only: a proof can be shorter, cheaper and harder to read.
 
@@ -28,3 +28,8 @@ A task whose result CI alone can judge, meant for local models: replace one exis
 On a computer with a built checkout: `Reviewer/Proof-Golf/check path/to/PhyslibFrontier my.patch`. It runs the patch's Lean code without a sandbox once the static security checks pass, so only do this with a patch you trust. In the workflow, each job is a throwaway machine with no secrets and a read-only token.
 
 Use a disposable checkout: the checker restores tracked source with `git reset --hard HEAD`, but build artifacts and untracked files may remain. Do not run it concurrently with other work in the same checkout. This experimental checker is not a sandbox or an authorization mechanism for bypassing reviewer checks. Lean measurement subprocesses have a 600-second timeout; build and CI commands have a 1800-second timeout.
+
+## Tests
+
+- [`tests/test_proof_golf.py`](../tests/test_proof_golf.py): what the check accepts and rejects on a small project, the whole flow of `check`, and that a timeout stops Lean. Without Lean installed, the parts that need it are skipped.
+- [`tests/test_physlib_golfs.py`](../tests/test_physlib_golfs.py): golfs merged into Physlib, each with its verdict and attempts to cheat with the same lemma. It needs the Lean dependencies, so only the workflow runs it. Some of these golfs are rejected on purpose: they were merged, but have more tokens or cost Lean more.

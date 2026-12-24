@@ -8,14 +8,14 @@ on:
       - 'Reviewer/Proof-Golf/**'
       - 'Reviewer/CI-scripts/**'
       - 'Reviewer/reviewer.toml'
-      - 'Reviewer/tests/test_proof_golf.py'
+      - 'Reviewer/tests/*golf*'
   pull_request:
     paths:
       - '.github/workflows/proof-golf.yml'
       - 'Reviewer/Proof-Golf/**'
       - 'Reviewer/CI-scripts/**'
       - 'Reviewer/reviewer.toml'
-      - 'Reviewer/tests/test_proof_golf.py'
+      - 'Reviewer/tests/*golf*'
 
 permissions:
   contents: read
@@ -45,6 +45,37 @@ jobs:
         run: |
           lake --version
           cd Reviewer && python3 -m unittest -v tests/test_proof_golf.py
+
+  physlib:
+    name: Golfs merged into Physlib
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Get PhyslibFrontier
+        run: |
+          revision=$(cat Reviewer/Proof-Golf/revision)
+          git clone -q https://frontier.physlib.io/PhyslibFrontier project
+          git -C project checkout -q --detach "$revision"
+      - name: Install Lean
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+            | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Download the dependencies, as the reviewer does
+        working-directory: project
+        run: |
+          python3 - <<'EOF'
+          import subprocess, tomllib
+          with open("../Reviewer/reviewer.toml", "rb") as f:
+              subprocess.run(tomllib.load(f)["dependencies"]["command"], check=True)
+          EOF
+      - name: The verdict on each, and on cheating with the same lemma
+        env:
+          GOLF_PROJECT: ${{ github.workspace }}/project
+        run: cd Reviewer && python3 -m unittest -v tests/test_physlib_golfs.py
 
   golf:
     needs: tests
