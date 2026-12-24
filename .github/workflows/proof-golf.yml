@@ -39,7 +39,7 @@ jobs:
       - name: Install Lean
         run: |
           curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
-            | sh -s -- -y --default-toolchain leanprover/lean4:v4.37.0
+            | sh -s -- -y --default-toolchain leanprover/lean4:v4.37.1
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - name: What the check accepts and rejects
         run: |

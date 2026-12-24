@@ -23,6 +23,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import signal
 import subprocess
 import sys
 import tarfile
@@ -38,6 +39,7 @@ from common import GREEN, LIBRARY, RED, RESET  # noqa: E402
 
 RUNS = 3            # heartbeat counts of each version: they can vary slightly from one process to the next
 TIMEOUT = 600       # seconds per Lean invocation
+COMMAND_TIMEOUT = 1800  # seconds for the build, and for each CI script
 PARALLEL = 2        # Lean processes at once, each loading Mathlib
 
 
@@ -47,6 +49,18 @@ class Rejected(Exception):
 
 def passed(criterion: str, detail: str) -> None:
     print(f"{GREEN}PASS{RESET} {criterion}: {detail}", flush=True)
+
+
+def run(args: list[str], cwd: Path, timeout: float, **options) -> subprocess.CompletedProcess:
+    """`subprocess.run`, but stopping early stops everything the command started. `lake` runs Lean as a separate
+    process, which killing `lake` alone would leave running, still writing to the checkout."""
+    with subprocess.Popen(args, cwd=cwd, stdout=subprocess.PIPE, text=True, start_new_session=True, **options) as process:
+        try:
+            out, err = process.communicate(timeout=timeout)
+        except BaseException:       # a timeout, or Ctrl-C, which no longer reaches the command by itself
+            os.killpg(process.pid, signal.SIGKILL)
+            raise
+    return subprocess.CompletedProcess(args, process.returncode, out, err)
 
 
 def git(project: Path, *args: str) -> bytes:
@@ -75,8 +89,8 @@ def one_library_file(name_status: str) -> str:
 def golf(project: Path, mode: str, path: str, original: Path, replacement: Path) -> dict:
     """Run golf.lean on the two versions of `path`."""
     module = path.removesuffix(".lean").replace("/", ".")
-    done = subprocess.run(["lake", "env", "lean", "--run", str(HERE / "golf.lean"), mode, module,
-                           str(original / path), str(replacement / path)], cwd=project, capture_output=True, text=True, timeout=TIMEOUT)
+    done = run(["lake", "env", "lean", "--run", str(HERE / "golf.lean"), mode, module,
+                str(original / path), str(replacement / path)], project, TIMEOUT, stderr=subprocess.PIPE)
     try:
         result = json.loads(done.stdout.splitlines()[-1])
     except (IndexError, json.JSONDecodeError):
@@ -117,7 +131,7 @@ def compare(project: Path, path: str, original: Path, replacement: Path) -> dict
 
 
 def command(criterion: str, args: list[str], project: Path, env: dict[str, str]) -> None:
-    done = subprocess.run(args, cwd=project, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=1800)
+    done = run(args, project, COMMAND_TIMEOUT, env=env, stderr=subprocess.STDOUT)
     if done.returncode:
         raise Rejected(f"{criterion}:\n{done.stdout[-6000:]}")
     passed(criterion, "no problems found")

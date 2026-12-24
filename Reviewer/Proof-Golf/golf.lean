@@ -110,6 +110,8 @@ def sameStatement (original replacement : Array ConstantInfo) : IO Name := do
 def run (mode : String) (module : Name) (originalPath replacementPath : System.FilePath) : IO Json := do
   let original ← IO.FS.readFile originalPath
   let replacement ← IO.FS.readFile replacementPath
+  -- Lean's positions are in the text with these converted, so they wouldn't match the file's own bytes.
+  if original.contains '\r' || replacement.contains '\r' then fail "the file has Windows line endings"
   let difference := firstDifference original.toUTF8 replacement.toUTF8
   let ctx := Parser.mkInputContext original originalPath.toString
   let (header, position, messages) ← Parser.parseHeader ctx
