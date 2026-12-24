@@ -33,7 +33,7 @@ class IsolationTest(unittest.TestCase):
 
     def test_a_long_tool_call_isnt_given_up_on(self):
         # Claude Code gives up on a tool call that says nothing for 5 minutes unless told otherwise; a full
-        # `check` can take longer.
+        # `CI-check` can take longer.
         env = cc._subscription_env()
         self.assertEqual(env["CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT"], str(cc.TOOL_TIMEOUT_MS))
         self.assertEqual(env["MCP_TOOL_TIMEOUT"], str(cc.TOOL_TIMEOUT_MS))

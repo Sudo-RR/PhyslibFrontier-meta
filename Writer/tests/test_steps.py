@@ -20,11 +20,11 @@ class Lines(unittest.TestCase):
     def test_each_step_is_numbered_with_the_time_so_far(self):
         self.steps.show("read_file", {"path": "PhyslibFrontier/Optics/Mirror.lean"})
         self.now[0] = 185
-        self.steps.show("check", {})
+        self.steps.show("CI-check", {})
         self.now[0] = 3725
         self.steps.show("review", {"title": "t", "description": "d"})
         self.assertEqual(self.lines, ["  [1 · 0:00] tool(read_file): PhyslibFrontier/Optics/Mirror.lean",
-                                      "  [2 · 3:05] tool(check): the reviewers' CI checks",
+                                      "  [2 · 3:05] tool(CI-check): the reviewers' CI checks",
                                       "  [3 · 1:02:05] tool(review): the reviewers' AI checks, on the change so far"])
         self.assertEqual(self.steps.summary(), "3 steps in 1:02:05, 3 of them tool calls")
 
@@ -115,11 +115,11 @@ class OneTimeline(unittest.TestCase):
         self.assertEqual(steps.summary(), "2 steps in 1:05, 1 of them tool call")   # the agent's own
 
     def test_a_message_starting_with_spaces_is_a_detail_of_the_step_before(self):
-        Steps(self.timeline).show("check", {})
+        Steps(self.timeline).show("CI-check", {})
         self.timeline.show("    CI 1/2 (0:01): build")
         self.timeline.show("Running the reviewers' CI checks on the change.")
         self.timeline.show("    CI 1/2 (0:00): build\n      more")
-        self.assertEqual(self.lines, ["  [1 · 0:00] tool(check): the reviewers' CI checks",
+        self.assertEqual(self.lines, ["  [1 · 0:00] tool(CI-check): the reviewers' CI checks",
                                       " " * len("  [1 · 0:00] ") + "CI 1/2 (0:01): build",
                                       "  [2 · 0:00] writer: Running the reviewers' CI checks on the change.",
                                       "                     CI 1/2 (0:00): build\n                       more"])
@@ -165,15 +165,62 @@ class CI(unittest.TestCase):
                 mock.patch.object(box, "_run", return_value=sandbox.Result(0, "")):
             results = box.run_ci(["lake", "build"], Path("."), lambda *call: told.append(call))
         names = [name for name, _ in results]
-        self.assertEqual([name for name, _, _ in told], names)        # every one, in the order they ran
+        starts = [call for call in told if len(call) == 3]
+        ends = [call for call in told if len(call) == 4]
+        self.assertEqual([name for name, _, _ in starts], names)        # every one, in the order they ran
         self.assertIn("build", names)
-        self.assertEqual([number for _, number, _ in told], list(range(1, len(names) + 1)))
-        self.assertEqual({total for _, _, total in told}, {len(names)})
+        self.assertEqual([number for _, number, _ in starts], list(range(1, len(names) + 1)))
+        self.assertEqual({total for _, _, total in starts}, {len(names)})
+        # and as each ends, with its result, right after its start
+        self.assertEqual([(name, number) for name, number, _, _ in ends], [(name, number) for name, number, _ in starts])
+        self.assertEqual(told[1][:3], told[0])
+        self.assertTrue(all(result.passed for *_, result in ends))
+
+
+class CIProgress(unittest.TestCase):
+    """What the writer prints as CI runs (main.CIProgress): each script's result and time as it ends, and a line a
+    minute while one runs long."""
+
+    def setUp(self):
+        try:
+            import main
+            import sandbox
+        except ImportError:
+            self.skipTest("needs the writer's packages")
+        self.now, self.lines = [0.0], []
+        self.progress = main.CIProgress(self.lines.append, clock=lambda: self.now[0], tick=0)
+        self.Result = sandbox.Result
+
+    def test_each_says_whether_it_passed_and_how_long_it_took(self):
+        self.progress("05-static-security", 1, 3)
+        self.now[0] = 1
+        self.progress("05-static-security", 1, 3, self.Result(0, ""))
+        self.progress("build", 2, 3)
+        self.now[0] = 66
+        self.progress("build", 2, 3, self.Result(0, ""))
+        self.progress("20-style", 3, 3)
+        self.now[0] = 68
+        self.progress("20-style", 3, 3, self.Result(1, "bad"))
+        self.assertEqual(self.lines, ["    CI 1/3 05-static-security: passed in 0:01",
+                                      "    CI 2/3 build: passed in 1:05",
+                                      "    CI 3/3 20-style: FAILED (exit code 1) in 0:02"])
+
+    def test_a_long_one_says_it_is_still_running_once_a_minute(self):
+        self.progress("80-question-evidence", 12, 13)
+        for second in (30, 59, 60, 61, 119, 120, 150):
+            self.now[0] = second
+            self.progress.tick()
+        self.now[0] = 151
+        self.progress("80-question-evidence", 12, 13, self.Result(0, ""))
+        self.progress.tick()   # nothing running: nothing to say
+        self.assertEqual(self.lines, ["    CI 12/13 80-question-evidence: still running (1:00)",
+                                      "    CI 12/13 80-question-evidence: still running (2:00)",
+                                      "    CI 12/13 80-question-evidence: passed in 2:31"])
 
 
 class OnlyWhatFailed(unittest.TestCase):
-    """While the agent fixes things, `check` runs again only the CI scripts that failed in the last full run, with
-    the static security checks and the build; `check(full=true)`, and the writer's own last run, run everything."""
+    """While the agent fixes things, `CI-check` runs again only the CI scripts that failed in the last full run, with
+    the static security checks and the build; `CI-check(full=true)`, and the writer's own last run, run everything."""
 
     def test_the_sandbox_runs_the_security_checks_the_build_and_just_those(self):
         from unittest import mock

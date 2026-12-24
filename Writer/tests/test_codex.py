@@ -94,7 +94,7 @@ class CodexTests(unittest.TestCase):
             self.assertNotIn("update_dependencies", server.tools)
             self.assertIn("Wrote", call("write_file", {"path": "ok.lean", "content": "ok"}))
             self.assertIn("built", call("run", {"command": "lake build"}))
-            self.assertEqual(call("check", {}), "checks")
+            self.assertEqual(call("CI-check", {}), "checks")
             call("submit", {"title": "Test", "description": "done"})
 
         with patch.object(codex_cli, "_exec", session), patch.object(codex_cli, "check_login"), \
