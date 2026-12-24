@@ -54,8 +54,11 @@ class CodexTests(unittest.TestCase):
             (self.root / "anthropic-api-key").touch()
             login.return_value = {"loggedIn": True}
             self.assertEqual(main.choose_agent(None, cfg), "claude")
-            login.return_value = None
-            self.assertEqual(main.choose_agent(None, cfg), "api")
+            login.return_value = None   # no Claude Code: Codex next, then the API key
+            with patch.object(main.shutil, "which", return_value="/bin/codex"):
+                self.assertEqual(main.choose_agent(None, cfg), "codex")
+            with patch.object(main.shutil, "which", return_value=None):
+                self.assertEqual(main.choose_agent(None, cfg), "api")
 
     @patch.object(codex_cli, "_catalog")
     @patch("subprocess.run")
@@ -116,7 +119,7 @@ class CodexTests(unittest.TestCase):
         sandbox.run_ci.return_value = [("build", Mock(passed=True))]
         calls = []
 
-        def session(settings, system, text, *, server=None, schema=None):
+        def session(settings, system, text, *, server=None, schema=None, extra=None):
             if server:
                 self.assertEqual(text, "test note")
                 server.call("write_file", {"path": "ok.lean", "content": "ok"})
@@ -162,7 +165,10 @@ class CodexTests(unittest.TestCase):
         verify = patch.object(codex_cli, "verify_tools")
         verify.start()
         self.addCleanup(verify.stop)
-        def answer(settings, system, text, *, schema):
+        efforts = []
+
+        def answer(settings, system, text, *, schema, extra):
+            efforts.append(extra)
             if schema == local_review.ai.SECURITY_SCHEMA:
                 return '{"decision":"pass","reason":"ok"}'
             if schema == local_review.ai.PAGE_SCHEMA:
@@ -172,6 +178,9 @@ class CodexTests(unittest.TestCase):
             full = reviewer.run("diff")
             self.assertFalse(full["passed"])
             self.assertTrue(reviewer.check("fixed", full)["passed"])
+        # Each question at the reviewers' reasoning effort for it, as their OpenAI calls (Reviewer/app/ai.py).
+        self.assertIn(["-c", f'model_reasoning_effort="{cfg["security_review"]["effort"]}"'], efforts)
+        self.assertIn(["-c", f'model_reasoning_effort="{cfg["code_review"]["effort"]}"'], efforts)
         with patch.object(codex_cli, "_exec", return_value='{"decision":"pass"}'):
             with self.assertRaises(local_review.ai.ReviewUnavailable):
                 reviewer.security("diff")

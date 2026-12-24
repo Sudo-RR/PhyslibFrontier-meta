@@ -32,7 +32,10 @@
 Options:
     --agent claude  run the agent with Claude Code on your Claude subscription (the default
                     when Claude Code is installed and signed in)
-    --agent api     run it with your Anthropic API key (./Writer/setup --api)
+    --agent codex   run it with Codex on your ChatGPT subscription (the default without
+                    Claude Code, when Codex is signed in with ChatGPT)
+    --agent api     run it with your Anthropic API key (./Writer/setup --api; the default
+                    when neither is ready and a key is stored)
     --task TASK     with work: the task to do, instead of one chosen for you
     --note TEXT     extra directions for the agent
     --no-upload     stop before uploading, leaving the change in Writer/.data/workspace
@@ -88,6 +91,7 @@ import json
 import os
 import random
 import re
+import shutil
 import signal
 import ssl
 import sys
@@ -116,6 +120,7 @@ import local_review  # noqa: E402
 import selfupdate  # noqa: E402
 from agent import Context, make_tools, system_prompt  # noqa: E402
 from agents.base import AgentError, Steps, Timeline, UsageLimit  # noqa: E402
+from agents import choice  # noqa: E402
 from sandbox import DependencyError, Sandbox, check_docker
 from workspace import Workspace, allowed
 
@@ -772,23 +777,37 @@ def load_env(agent: str) -> dict[str, str]:
     return env
 
 
-def choose_agent(asked: str | None, cfg: dict) -> str:
-    """Which backend runs the agent (agents/): --agent, or [agent] backend in writer.toml. "auto" is
-    Claude Code when it is signed in, otherwise your Anthropic API key."""
+def auto_problem(name: str, cfg: dict) -> str | None:
+    """What stops `name` (claude, codex or api) running the agent when none is named, or None."""
+    if name == "claude":
+        status = agents.backend("claude").login_status()
+        return "it isn't installed" if status is None else \
+            None if status.get("loggedIn") else "it's installed but not signed in"
+    if name == "codex":
+        if not shutil.which("codex"):
+            return "it isn't installed"
+        problem = agents.backend("codex").problem(cfg)
+        return problem and problem.rstrip(".")
+    return None if (SECRETS / "anthropic-api-key").is_file() else "none is stored"
+
+
+def choose_agent(asked: str | None, cfg: dict, reviewing: str | None = None) -> str:
+    """Which backend runs the agent (agents/): --agent, or [agent] backend in writer.toml. "auto" is the first
+    of Claude Code, Codex and your Anthropic API key that is ready (agents/choice.py), saying so if it isn't
+    Claude Code; with none ready, it stops and says how to run each. For reviewing (`reviewing`: the command,
+    review or write-review), the same three, which run the reviewer servers' own models (review.py)."""
     agent = asked or cfg["agent"].get("backend", "auto")
     if agent == "auto":
-        status = agents.backend("claude").login_status()
-        if status and status.get("loggedIn"):
-            return "claude"
-        if (SECRETS / "anthropic-api-key").is_file():
-            return "api"
-        if status is None:
-            raise SystemExit("Install Claude Code (https://claude.com/claude-code) and sign in with "
-                             "`claude auth login` to use your Claude subscription, or store an API key "
-                             "with ./Writer/setup --api, or choose another with --agent "
-                             "(codex, ollama, openai, opencode; see writer.toml).")
-        raise SystemExit("Claude Code isn't signed in. Run `claude auth login`, or store an API key with "
-                         "./Writer/setup --api.")
+        found: dict[str, str] = {}
+        for name in choice.REVIEWING if reviewing else choice.WRITING:
+            problem = auto_problem(name, cfg)
+            if problem is None:
+                if found:
+                    log(" and ".join(f"{SHORT_NAME[n]} isn't ready ({why})" for n, why in found.items())
+                        + f", so this uses {choice.WHAT[name]}.")
+                return name
+            found[name] = problem
+        raise SystemExit(choice.none_ready(found, reviewing))
     if agent not in agents.NAMES:
         raise SystemExit(f"Unknown agent `{agent}`: use {', '.join(agents.NAMES)}.")
     if agent != "claude":            # Claude Code says itself what is missing when it runs
@@ -796,6 +815,9 @@ def choose_agent(asked: str | None, cfg: dict) -> str:
         if problem:
             raise SystemExit(problem)
     return agent
+
+
+SHORT_NAME = {"claude": "Claude Code", "codex": "Codex", "api": "an Anthropic API key"}
 
 
 def set_model(cfg: dict, agent: str, model: str) -> None:
@@ -982,7 +1004,7 @@ def main() -> int:
             raise SystemExit("--capacity is from 1 to 4.")
         if any(n is not None and n < 1 for n in (args.max_per_hour, args.max_per_day)):
             raise SystemExit("--max-per-hour and --max-per-day are at least 1.")
-        backend = choose_agent(args.agent, cfg)
+        backend = choose_agent(args.agent, cfg, reviewing=args.task)
         limits = review.Limits(args.max_per_hour, args.max_per_day, path=DATA / "reviews-done.json")
         if args.for_write_review:
             # write-review's reviewer half, in a process of its own: write-review holds the lock, and asks it to

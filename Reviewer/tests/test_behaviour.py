@@ -1001,7 +1001,8 @@ def desk_world(world, answer):
     r.gerrit.get.side_effect = lambda path: {"current_revision": "abc"} if "CURRENT_REVISION" in path \
         else {"messages": []}
     r._chosen_handbooks = lambda task, works_on=None: (DESK_PAGES, None)
-    r.desk = desk.Desk({"desk": {"enabled": True, "take_seconds": 10, "answer_seconds": 60, "poll_seconds": 5,
+    r.desk = desk.Desk({"ai": CFG["ai"],
+                        "desk": {"enabled": True, "take_seconds": 10, "answer_seconds": 60, "poll_seconds": 5,
                                  "reviewers": [{"login": "alice", "public_key": alice_public}]}},
                        FakeDeskKeys(), lambda message: None, clock=lambda: world.clock[0],
                        sleep=lambda s: world.clock.__setitem__(0, world.clock[0] + s))
@@ -1020,12 +1021,12 @@ def desk_world(world, answer):
     world.reviewer = r
 
 
-def desk_answer(decision):
+def desk_answer(decision, backend="claude", model=None):
     def answer(world):
         import base64
         import desk
         payload = world.posted["payload"]
-        result = {"version": payload["version"], "backend": "claude", "model": "m",
+        result = {"version": payload["version"], "backend": backend, "model": model or CFG["ai"]["model"],
                   "security": {"decision": decision, "reason": "fine" if decision == "pass" else "IO"},
                   "pages": {"Code": {"Basic.md": {"applies": True, "score": 5, "points": []}}}}
         signed = base64.b64encode(world.alice_key.sign(desk.signed_text(world.posted["fingerprint"], "job-1", result))).decode()
@@ -1037,6 +1038,11 @@ def desk_answer(decision):
 @steps.step("a trusted reviewer, @alice, is online and passes the change")
 def alice_passes(world):
     desk_world(world, desk_answer("pass"))
+
+
+@steps.step('a trusted reviewer, @alice, is online and passes the change with Codex on "{model}"')
+def alice_passes_with_codex(world, model):
+    desk_world(world, desk_answer("pass", "codex", model))
 
 
 @steps.step("a trusted reviewer, @alice, is online and blocks the change")
@@ -1082,6 +1088,14 @@ def passes_naming(world):
     assert review["labels"] == {"Security-Check": 1, "Verified": 1, "Code-Review": 1}, review["labels"]
     assert "trusted reviewer @alice" in review["message"] and "2026-12-17 10:00 UTC" in review["message"], review["message"]
     assert main.MODEL_LINE.search(review["message"]), review["message"]
+
+
+@steps.step('the review passes, naming "{model}" and @alice')
+def passes_naming_model(world, model):
+    review = world.review
+    assert review["labels"] == {"Security-Check": 1, "Verified": 1, "Code-Review": 1}, review["labels"]
+    assert f"AI reviewer: {model}, on the computer of trusted reviewer @alice with Codex on their ChatGPT " \
+           "subscription" in review["message"], review["message"]
 
 
 @steps.step("the security check blocks it, naming @alice")
