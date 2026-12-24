@@ -10,15 +10,14 @@ Needs a checkout of PhyslibFrontier with its dependencies downloaded, named by G
 
 import json
 import os
+import sys
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-try:
-    from test_proof_golf import verdict     # run by `unittest discover -s tests`
-except ImportError:
-    from tests.test_proof_golf import verdict
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_proof_golf import verdict  # noqa: E402
 
 GOLFS = json.loads((Path(__file__).parent / "physlib_golfs.json").read_text(encoding="utf-8"))
 PROJECT = os.environ.get("GOLF_PROJECT")
