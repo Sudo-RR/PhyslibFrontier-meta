@@ -1,4 +1,4 @@
-"""trial.py reviewer-1|reviewer-2|reviewer-3|writer: the golf task end to end, on a Core, a reviewer and a writer run from this checkout.
+"""trial.py reviewer-1|reviewer-2|reviewer-3|gvisor-*|writer: the golf task end to end, on a Core, a reviewer and a writer run from this checkout.
 
 Everything is the repository's own code in its --local mode, on this machine only. Changed here, in this checkout:
 addresses (nothing talks to the live Core or Arena), sizes that fit a small machine, and the AI, which a stand-in
@@ -157,7 +157,8 @@ def reviewer_trial(part):
         "a golf touching another kind of file": ("golf", "orbit-good.patch", lambda: (repo / "docs/references.bib").open("a").write("\n"),
                                                  "NEW", [], "docs/references.bib"),
     }
-    cases = dict(list(cases.items())[part - 1::3])
+    # `gvisor-…`: one change that must merge and one the golf check must reject.
+    cases = dict(list(cases.items())[part - 1::3]) if part else {n: cases[n] for n in ("a good golf", "shorter but slower")}
     numbers = {}
     for name, (task, patch, change, *_) in cases.items():
         sh("git", "-C", repo, "checkout", "-q", "--detach", "origin/main")
@@ -248,7 +249,7 @@ def writer_trial():
 if __name__ == "__main__":
     try:
         kind, _, part = sys.argv[1].partition("-")
-        reviewer_trial(int(part)) if kind == "reviewer" else writer_trial()
+        writer_trial() if kind == "writer" else reviewer_trial(int(part) if kind == "reviewer" else 0)
     except BaseException as problem:
         print(f"::error title=The trial broke::{type(problem).__name__}: {str(problem)[-1500:]}".replace("\n", "%0A"))
         raise

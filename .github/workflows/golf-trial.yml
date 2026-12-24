@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [reviewer-1, reviewer-2, reviewer-3, writer]
+        part: [gvisor-default, gvisor-limits, gvisor-kvm, gvisor-kvm-limits]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -21,16 +21,32 @@ jobs:
         run: |
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
           df -h / | tail -1; free -g | head -2; docker version --format '{{.Server.Version}}'
-      - name: Install gVisor, as reviewer servers have (off, every build fails under it on these machines)
-        if: false
+      - name: Install gVisor, as reviewer servers have
+        if: startsWith(matrix.part, 'gvisor')
         run: |
           curl -fsSL https://gvisor.dev/archive.key | sudo gpg --dearmor -o /usr/share/keyrings/gvisor.gpg
           echo "deb [arch=amd64 signed-by=/usr/share/keyrings/gvisor.gpg] https://storage.googleapis.com/gvisor/releases release main" \
             | sudo tee /etc/apt/sources.list.d/gvisor.list
           sudo apt-get update -qq && sudo apt-get install -y -qq runsc
           sudo runsc install
+          runsc --version; ls -l /dev/kvm || true
+          systemctl show containerd docker -p Id -p LimitNOFILE; sysctl fs.nr_open fs.file-max vm.max_map_count
+          case ${{ matrix.part }} in *kvm*)
+            sudo chmod 666 /dev/kvm
+            sudo runsc install --runtime=runsc-kvm -- --platform=kvm
+            runtime=runsc-kvm ;;
+          esac
+          case ${{ matrix.part }} in *limits*)
+            for s in docker containerd; do
+              sudo mkdir -p /etc/systemd/system/$s.service.d
+              printf '[Service]\nLimitNOFILE=1048576\n' | sudo tee /etc/systemd/system/$s.service.d/limits.conf
+            done
+            sudo sysctl -w fs.nr_open=1048576 vm.max_map_count=1048576
+            sudo systemctl daemon-reload; sudo systemctl restart containerd ;;
+          esac
           sudo systemctl restart docker
-          docker run --rm --runtime=runsc alpine true
+          docker run --rm --runtime=${runtime:-runsc} alpine true
+          sudo nohup python3 trial/golf/watch_gvisor.py >/dev/null 2>&1 &
       - name: Trial
         run: python3 -u trial/golf/trial.py ${{ matrix.part }}
       - name: The reviewer's log
@@ -39,3 +55,4 @@ jobs:
           docker compose -p physlib-reviewer-local logs --no-color reviewer | tail -200 || true
           echo "::notice title=Reviewer log ${{ matrix.part }}::$(docker compose -p physlib-reviewer-local logs --no-color --no-log-prefix reviewer 2>&1 | tail -45 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
           df -h / | tail -1
+          echo "::notice title=gVisor ${{ matrix.part }}::$(cat /tmp/gvisor.json 2>/dev/null) $(runsc --version 2>/dev/null | head -1) $(systemctl show containerd docker -p LimitNOFILE | tr '\n' ' ')$(sysctl -n fs.nr_open vm.max_map_count | tr '\n' ' ')"
