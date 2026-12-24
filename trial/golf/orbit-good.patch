@@ -1,0 +1,21 @@
+diff --git a/PhyslibFrontier/Relativity/Poincare/MomentumAction.lean b/PhyslibFrontier/Relativity/Poincare/MomentumAction.lean
+index 39a0b80..384426b 100644
+--- a/PhyslibFrontier/Relativity/Poincare/MomentumAction.lean
++++ b/PhyslibFrontier/Relativity/Poincare/MomentumAction.lean
+@@ -75,13 +75,13 @@ lemma momentumAction_smul_ofTranslation (a : SpaceTime 3) (p : Vector 3) :
+ exactly the same orbit of each four-momentum. -/
+ lemma orbit_momentumAction (p : Vector 3) :
+     @MulAction.orbit ISL2C _ momentumAction.toSMul p = MulAction.orbit (restricted 3) p := by
+-  ext q
++  ext
+   constructor
+   · rintro ⟨g, rfl⟩
+     exact ⟨toRestrictedLorentzGroup g.lorentz, rfl⟩
+-  · rintro ⟨Λ, rfl⟩
++  · rintro ⟨Λ, h⟩
+     obtain ⟨A, rfl⟩ := toRestrictedLorentzGroup_surjective Λ
+-    exact ⟨ofSL2C A, rfl⟩
++    exact ⟨ofSL2C A, h⟩
+ 
+ /-- The full momentum stabilizer consists of arbitrary translations together with the lifts
+ of the restricted Lorentz little group. -/

@@ -6,7 +6,7 @@ name: Server scripts
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, 'trial/**']
 
 jobs:
   check:

@@ -4,7 +4,7 @@ name: Proof golf
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'trial/**']
     paths: &paths
       - '.github/workflows/proof-golf.yml'
       - 'Reviewer/CI-scripts/70-proof-golf'

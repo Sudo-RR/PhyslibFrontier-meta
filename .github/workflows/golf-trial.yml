@@ -1,0 +1,41 @@
+# The golf task end to end, on a throwaway Core, reviewer and writer: see trial/golf/trial.py. Not for upstream.
+name: Golf trial
+on:
+  push:
+    branches: ['trial/**']
+permissions:
+  contents: read
+jobs:
+  trial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [reviewer, writer]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Make room for Mathlib
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h / | tail -1; free -g | head -2; docker version --format '{{.Server.Version}}'
+      - name: Install gVisor, as reviewer servers have
+        if: matrix.part == 'reviewer'
+        run: |
+          cd "$RUNNER_TEMP"
+          url=https://storage.googleapis.com/gvisor/releases/release/latest/x86_64
+          for f in runsc containerd-shim-runsc-v1; do curl -sSfLO $url/$f; curl -sSfLO $url/$f.sha512; sha512sum -c $f.sha512; done
+          sudo install -m 755 runsc containerd-shim-runsc-v1 /usr/local/bin/
+          sudo /usr/local/bin/runsc install
+          sudo systemctl restart docker
+          docker run --rm --runtime=runsc alpine true
+      - name: Trial
+        run: python3 -u trial/golf/trial.py ${{ matrix.part }}
+      - name: The reviewer's log
+        if: always()
+        run: |
+          docker compose -p physlib-reviewer-local logs --no-color reviewer | tail -200 || true
+          echo "::notice title=Reviewer log ${{ matrix.part }}::$(docker compose -p physlib-reviewer-local logs --no-color --no-log-prefix reviewer 2>&1 | tail -45 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
+          df -h / | tail -1

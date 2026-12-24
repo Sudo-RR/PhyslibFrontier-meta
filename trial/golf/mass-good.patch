@@ -1,0 +1,21 @@
+diff --git a/PhyslibFrontier/Relativity/Tensors/RealTensor/MassShell/MomentumOrbit.lean b/PhyslibFrontier/Relativity/Tensors/RealTensor/MassShell/MomentumOrbit.lean
+index 2edd694..3a9d9d4 100644
+--- a/PhyslibFrontier/Relativity/Tensors/RealTensor/MassShell/MomentumOrbit.lean
++++ b/PhyslibFrontier/Relativity/Tensors/RealTensor/MassShell/MomentumOrbit.lean
+@@ -91,14 +91,12 @@ shell. -/
+ lemma massShell_eq_orbit_of_mem {p : Vector 3} (hp : p ∈ massShell c m) :
+     massShell c m = MulAction.orbit (restricted 3) p := by
+   have habs := (massShell_abs (d := 3) c m).symm
+-  have hk : ∃ k : Vector 3, massShell c m = MulAction.orbit (restricted 3) k := by
++  obtain ⟨k, hk⟩ : ∃ k : Vector 3, massShell c m = MulAction.orbit (restricted 3) k := by
+     rcases (abs_nonneg m).lt_or_eq with hm | hm
+     · exact ⟨restMomentum c |m|, habs.trans (massShell_eq_orbit_restMomentum hm)⟩
+     · exact ⟨masslessMomentum c 1 2,
+         habs.trans (hm ▸ massShell_zero_eq_orbit_masslessMomentum one_pos)⟩
+-  obtain ⟨k, hk⟩ := hk
+-  rw [hk]
+-  exact (MulAction.orbit_eq_iff.mpr (hk ▸ hp)).symm
++  exact hk.trans (MulAction.orbit_eq_iff.mpr (hk ▸ hp)).symm
+ 
+ /-- In `3 + 1` dimensions, a negative-energy mass shell, massive or massless, is the orbit of any of
+ its four-momenta under the restricted Lorentz group. -/
