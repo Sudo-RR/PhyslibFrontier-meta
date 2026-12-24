@@ -15,7 +15,7 @@ physlib-frontier work --loop
 
 **You need:**
 - [uv](https://docs.astral.sh/uv/getting-started/installation/), git, and Docker running (Docker Desktop on macOS and Windows).
-- [Claude Code](https://claude.com/claude-code), signed in to your Claude subscription: `claude auth login`.
+- An agent to write with: [Claude Code](https://claude.com/claude-code), signed in to your Claude subscription (`claude auth login`), or, without it, [Codex](https://developers.openai.com/codex/) signed in to your ChatGPT subscription (`codex login`). With no `--agent`, the writer uses the first of Claude Code, Codex and a stored Anthropic API key that is ready, and says so when it isn't Claude Code; with none ready, it stops before setting anything up and says how to run each (the table below). Reviewing (`review`, `write-review`) uses only Claude: Claude Code or the API key.
 - An account on the Core server: sign in at https://frontier.physlib.io/ with GitHub, then make a token under **Settings → HTTP Credentials**: the form suggests a name (`writer`) and a lifetime (180 days), so just click **Generate** and copy it. The first run asks for your username and that token, then builds the sandbox (a few minutes, once).
 
 **It keeps itself up to date.** `physlib-frontier` is only a launcher: it keeps a clone of this repository in `~/.physlib-frontier` and brings it up to date from `main` before every run, the same way the Core, Arena and reviewer servers update themselves. Long runs update as they go: `work --loop`, `review` and `write-review` look for a newer version at safe moments (between rounds, while waiting for a review or a merge, never while the agent or a review is at work) and start again on it, carrying on where they were; `write-review` keeps its writer and its reviewer half each up to date. So the writer, its tasks and the reviewers' rules it works to are always the latest. Updates are fast-forward only: if you edit files in the clone, or `main` is rewritten, it says so and changes nothing.
@@ -57,7 +57,7 @@ The agent can be run by other models and providers, with `--agent` (or `[agent] 
 | --- | --- | --- |
 | `claude` (default) | Claude Code, on your Claude subscription | `claude auth login` |
 | `api` | Claude, with your Anthropic API key | nothing: the first `physlib-frontier work --agent api` asks for the key (or `./Writer/setup --api` from a clone) |
-| `codex` | [Codex](https://developers.openai.com/codex/), on your ChatGPT subscription | `npm install -g @openai/codex`, then `codex login` with ChatGPT |
+| `codex` (the default without Claude Code) | [Codex](https://developers.openai.com/codex/), on your ChatGPT subscription | `npm install -g @openai/codex`, then `codex login` with ChatGPT |
 | `ollama` | a model in [Ollama](https://ollama.com), on this computer | `ollama pull <model>`, then `--model <model>` |
 | `openai` | any OpenAI-style chat API: OpenAI, OpenRouter, vLLM, LM Studio | `[agents.openai] base_url`, the key in `OPENAI_API_KEY`, and `--model` |
 | `opencode` | [opencode](https://opencode.ai), with any model it supports | `npm install -g opencode-ai`, then `--model provider/model` |

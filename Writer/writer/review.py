@@ -495,7 +495,9 @@ def write_and_review(argv: list[str], cfg: dict, reviewer_cfg: dict, backend: st
     problem = out_of_date(BRANCH)
     if problem:
         raise SystemExit(f"Not reviewing: {problem}. Only the latest version may review.")
-    writing = ["work", *argv]
+    # The writer half runs on the same as the reviewer half, unless --agent says otherwise.
+    named = any(arg == "--agent" or arg.startswith("--agent=") for arg in argv)
+    writing = ["work", *argv] if named else ["work", "--agent", backend, *argv]
     reviewing = ["review", "--self-review-only", "--for-write-review", "--capacity", str(capacity), "--agent", backend]
     log("Writing in a separate process: " + " ".join(writing))
     INTERRUPTED.clear()

@@ -54,8 +54,11 @@ class CodexTests(unittest.TestCase):
             (self.root / "anthropic-api-key").touch()
             login.return_value = {"loggedIn": True}
             self.assertEqual(main.choose_agent(None, cfg), "claude")
-            login.return_value = None
-            self.assertEqual(main.choose_agent(None, cfg), "api")
+            login.return_value = None   # no Claude Code: Codex next, then the API key
+            with patch.object(main.shutil, "which", return_value="/bin/codex"):
+                self.assertEqual(main.choose_agent(None, cfg), "codex")
+            with patch.object(main.shutil, "which", return_value=None):
+                self.assertEqual(main.choose_agent(None, cfg), "api")
 
     @patch.object(codex_cli, "_catalog")
     @patch("subprocess.run")
