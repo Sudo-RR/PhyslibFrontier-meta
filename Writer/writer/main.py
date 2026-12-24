@@ -869,7 +869,8 @@ CARRY_ON = """## Carrying on
 
 You have already worked on this change: the project folder holds your work so far, and \
 `<review_feedback>` says why it doesn't pass yet, from the same checks the reviewers run. Don't \
-start again. Read what's there, fix every point, run `CI-check` and `review` until both pass, then \
+start again. Read what's there, fix every point, then call `review` until it passes and run `CI-check` until it \
+passes, in that order, then \
 submit. Your title and description describe the whole change as it now stands."""
 
 
@@ -907,6 +908,26 @@ def ci_fingerprint(ci_input: Path, scripts: Path, *settings: object) -> str:
             digest.update(os.readlink(path).encode() if path.is_symlink() else path.read_bytes())
             digest.update(b"\0")
     return digest.hexdigest()
+
+
+def doesnt_build(sandbox) -> str | None:
+    """Before the agent's `review`: if the change doesn't build, what to tell it instead of reviewing (a review of
+    a change that doesn't build isn't worth one, and it doesn't use one up); None if it builds."""
+    built = sandbox.run("lake build")
+    if built.passed:
+        return None
+    log("  Review: not run, since the change doesn't build.")
+    return ("Not reviewed, since the change doesn't build (this didn't count as one of your reviews). Fix what "
+            "`lake build` reports, then call `review` again.\n\n" + build_errors(built.output))
+
+
+def build_errors(output: str, limit: int = 60) -> str:
+    """What a failed `lake build` says that matters: its error lines and the line after each, or else its end."""
+    lines = output.splitlines()
+    picked = [i for i, line in enumerate(lines) if "error" in line.lower()]
+    keep = sorted({j for i in picked for j in (i, i + 1) if j < len(lines)})
+    shown = [lines[j] for j in keep] if keep else lines[-limit:]
+    return "\n".join(shown[:limit]) + (f"\n… ({len(shown) - limit} more lines)" if len(shown) > limit else "")
 
 
 class CIProgress:
@@ -1441,6 +1462,9 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
             direction=direction[1] if direction else None, paper=paper[1] if paper else None)
 
     def review(title: str, description: str) -> str:
+        broken = doesnt_build(sandbox)
+        if broken:
+            return broken
         if reviews["rounds"] >= reviews["max"]:
             return (f"You have used all {reviews['max']} reviews. Submit now, saying in the description what "
                     "the last review asked for that is still left. The writer reviews the final change once "

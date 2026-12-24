@@ -177,6 +177,48 @@ class CI(unittest.TestCase):
         self.assertTrue(all(result.passed for *_, result in ends))
 
 
+class ReviewBeforeCI(unittest.TestCase):
+    """The agent reviews first, once the change builds, and runs the full CI after (agent.py, main.doesnt_build)."""
+
+    def test_the_instructions_say_review_then_ci(self):
+        source = (Path(__file__).resolve().parents[1] / "writer" / "agent.py").read_text()
+        self.assertLess(source.index("Once it builds, call `review`"), source.index("Only then run `CI-check`"))
+        for prompt in (Path(__file__).resolve().parents[1] / "Tasks").glob("*/Prompt.md"):
+            text = prompt.read_text()
+            if "`CI-check`" in text and "`review`" in text:
+                self.assertLess(text.index("`review`"), text.index("`CI-check`"), prompt)
+
+    def test_review_is_refused_while_it_doesnt_build_without_using_one_up(self):
+        try:
+            import main
+            import sandbox
+        except ImportError:
+            self.skipTest("needs the writer's packages")
+        from unittest import mock
+        box = mock.Mock()
+        box.run.return_value = sandbox.Result(1, "✔ [10/12] Built A\nerror: B.lean:3:4: unknown identifier 'x'\n"
+                                                 "  in the proof of b\n✖ [11/12] Building B\n")
+        with mock.patch.object(main, "log"):
+            said = main.doesnt_build(box)
+        box.run.assert_called_once_with("lake build")
+        self.assertTrue(said.startswith("Not reviewed, since the change doesn't build (this didn't count"))
+        self.assertIn("error: B.lean:3:4: unknown identifier 'x'\n  in the proof of b", said)
+        self.assertNotIn("Built A", said)
+        box.run.return_value = sandbox.Result(0, "Build completed successfully.")
+        self.assertIsNone(main.doesnt_build(box))
+
+    def test_a_long_build_log_is_cut_to_its_errors(self):
+        try:
+            import main
+        except ImportError:
+            self.skipTest("needs the writer's packages")
+        log = "\n".join([f"✔ built {n}" for n in range(500)] + [f"error: E{n}" for n in range(100)])
+        shown = main.build_errors(log)
+        self.assertNotIn("built", shown)
+        self.assertIn("error: E0", shown)
+        self.assertIn("more lines", shown)
+
+
 class CIProgress(unittest.TestCase):
     """What the writer prints as CI runs (main.CIProgress): each script's result and time as it ends, and a line a
     minute while one runs long."""
