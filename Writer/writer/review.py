@@ -447,15 +447,14 @@ def run(cfg: dict, reviewer_cfg: dict, backend: str, capacity: int, log, until=N
             if time.monotonic() - checked > UP_TO_DATE_SECONDS:
                 checked = time.monotonic()
                 if selfupdate.can_update() and selfupdate.behind(META):
-                    # Only the latest version may review: go offline, finish what this computer holds, then start
-                    # again on the latest version (the physlib-frontier command updates first).
+                    # Only the latest version may review: take nothing new, and stop checking in (the Arena stops
+                    # offering this computer jobs within a minute and a half), finish what this computer holds,
+                    # then go offline (below) and start again on the latest version (the physlib-frontier command
+                    # updates first). Not offline now: that gives back the jobs it holds, which the servers then
+                    # review themselves, and the answers it sends as it finishes them would be refused.
                     log("A newer version is out: finishing the reviews under way here, then starting again on it.")
                     restart = True
                     stopping.set()
-                    try:
-                        client.call("offline")
-                    except Exception:  # noqa: BLE001 - the check-in lapses by itself
-                        pass
                     break
                 problem = out_of_date(BRANCH)
                 if problem and not problem.startswith("it couldn't check"):   # offline: carry on, look again later
