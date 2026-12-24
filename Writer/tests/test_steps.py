@@ -171,6 +171,43 @@ class CI(unittest.TestCase):
         self.assertEqual({total for _, _, total in told}, {len(names)})
 
 
+class OnlyWhatFailed(unittest.TestCase):
+    """While the agent fixes things, `check` runs again only the CI scripts that failed in the last full run, with
+    the static security checks and the build; `check(full=true)`, and the writer's own last run, run everything."""
+
+    def test_the_sandbox_runs_the_security_checks_the_build_and_just_those(self):
+        from unittest import mock
+        import sandbox
+        box = sandbox.Sandbox.__new__(sandbox.Sandbox)
+        box.cfg = {"command_timeout_minutes": 1}
+        with mock.patch.object(box, "_ensure_dependencies", return_value=None), \
+                mock.patch.object(box, "fill_ci_input"), mock.patch.object(box, "_work_mounts", return_value=[]), \
+                mock.patch.object(box, "_run", return_value=sandbox.Result(0, "")):
+            every = [name for name, _ in box.run_ci(["lake", "build"], Path("."))]
+            some = [name for name, _ in box.run_ci(["lake", "build"], Path("."), only={"20-style"})]
+        security = [name for name in every if name.startswith("0")]
+        self.assertTrue(security and "60-lean-linters" in every)
+        self.assertEqual(some, [*security, "build", "20-style"])
+
+    def test_which_scripts_a_check_runs(self):
+        try:
+            import main
+            import sandbox
+        except ImportError:
+            self.skipTest("needs the writer's packages")
+        ok, bad = sandbox.Result(0, ""), sandbox.Result(1, "no")
+        full_run = [("05-static-security", ok), ("build", ok), ("20-style", bad), ("60-lean-linters", ok),
+                    ("80-question-evidence", bad)]
+        failing = main.failing_after_build(full_run)
+        self.assertEqual(failing, {"20-style", "80-question-evidence"})
+        self.assertEqual(main.ci_only(False, failing), failing)      # fixing: just those again
+        self.assertIsNone(main.ci_only(True, failing))               # full=true: everything
+        self.assertIsNone(main.ci_only(False, set()))                 # nothing failed after the build: everything
+        # When the build or a security check fails, nothing after it ran: the next run is a full one.
+        self.assertEqual(main.failing_after_build([("05-static-security", ok), ("build", bad)]), set())
+        self.assertEqual(main.failing_after_build([("05-static-security", bad)]), set())
+
+
 class Fingerprint(unittest.TestCase):
     """A CI run is repeated only when something it checks changed (main.ci_fingerprint)."""
 

@@ -460,7 +460,7 @@ def abandon_not_offered(world):
 
 def sized_context(world):
     return Context(workspace=mock.Mock(), sandbox=mock.Mock(), may_change=lambda path: True,
-                   check=lambda: "All checks passed.", can_update_dependencies=False, output_characters=10000,
+                   check=lambda full=False: "All checks passed.", can_update_dependencies=False, output_characters=10000,
                    size=lambda: world.size)
 
 

@@ -35,7 +35,7 @@ class CodexTests(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
         self.ctx = Context(Workspace(self.root), Mock(), lambda p: p == "ok.lean",
-                           lambda: "checks", False, 2000, log=lambda _: None)
+                           lambda full=False: "checks", False, 2000, log=lambda _: None)
         self.ctx.workspace.root.mkdir()
         self.ctx.sandbox.run.return_value = Mock(code=0, output="built")
 

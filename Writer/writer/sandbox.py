@@ -186,10 +186,13 @@ class Sandbox:
         return self._run(["sh", "-c", command], mounts=self._work_mounts(), network="none",
                          workdir="/work", timeout_minutes=self.cfg["command_timeout_minutes"])
 
-    def run_ci(self, build_command: list[str], ci_input: Path, progress=None) -> list[tuple[str, Result]]:
+    def run_ci(self, build_command: list[str], ci_input: Path, progress=None,
+               only: set[str] | None = None) -> list[tuple[str, Result]]:
         """Every CI script the reviewers run, as the reviewers run them: those whose names start with `0`
         (the static security checks) first, then, if they pass, the build, then the others. `progress(name,
-        number, total)` is told as each one starts, since some take minutes and say nothing until they end."""
+        number, total)` is told as each one starts, since some take minutes and say nothing until they end.
+        With `only`, of the scripts after the build just those (the static security checks and the build always
+        run: they're quick, and nothing else can run without them)."""
         if error := self._ensure_dependencies():
             return [("dependencies", error)]
         try:
@@ -199,7 +202,8 @@ class Sandbox:
             return [("ci-input", Result(1, f"Couldn't prepare the CI scripts' input in Docker: {error} "
                                            f"{detail.decode(errors='replace').strip()[-2000:]}"))]
         folder = WRITER.parent / "Reviewer" / "CI-scripts"
-        scripts = sorted(p.name for p in folder.iterdir() if p.is_file() and os.access(p, os.X_OK))
+        scripts = sorted(p.name for p in folder.iterdir() if p.is_file() and os.access(p, os.X_OK)
+                         and (only is None or p.name.startswith("0") or p.name in only))
 
         total, started = len(scripts) + 1, [0]
 

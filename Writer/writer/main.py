@@ -909,6 +909,20 @@ def ci_fingerprint(ci_input: Path, scripts: Path, *settings: object) -> str:
     return digest.hexdigest()
 
 
+def ci_only(full: bool, failing: set[str]) -> set[str] | None:
+    """Which CI scripts after the build a `check` runs: None for all of them (asked for, or nothing failed in the
+    last full run, or it's unknown what did), or just those that failed in the last full run."""
+    return None if full or not failing else set(failing)
+
+
+def failing_after_build(results) -> set[str]:
+    """The scripts after the build that failed in a full CI run. Empty if the static security checks or the build
+    failed: then none of them ran, and the next run must be a full one."""
+    if not any(name == "build" and result.passed for name, result in results):
+        return set()
+    return {name for name, result in results if not result.passed and name != "build" and not name.startswith("0")}
+
+
 def ci_report(results) -> tuple[bool, str]:
     lines, passed = [], True
     for name, result in results:
@@ -1247,9 +1261,12 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
     except DependencyError as error:
         raise SystemExit(f"The project's dependency files aren't allowed: {error}") from None
 
-    passed_ci = {"fingerprint": None}   # the last run that passed, which a run on the very same files would repeat
+    passed_ci = {"fingerprint": None, "failing": set()}   # the last run that passed, which a run on the very same files would repeat
 
-    def check() -> str:
+    def check(full: bool = True) -> str:
+        """The reviewers' CI on the change. `full=False` (the agent's `check` while it fixes things): after a full run
+        that found failing scripts, only those again, with the static security checks and the build; otherwise,
+        and with `full`, everything. Only a full run that passes counts as passing."""
         workspace.prepare_ci_input(base, DATA / "ci-input", task_id)
         marked = workspace.marked(conflicts) if conflicts else []
         fingerprint = ci_fingerprint(DATA / "ci-input", CI_SCRIPTS, sandbox.deps_volume,
@@ -1260,17 +1277,29 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
             log("    CI: every check already passed on exactly these files; not running them again.")
             return passed_ci["report"]
         started = time.monotonic()
+        only = ci_only(full, passed_ci["failing"])
+        if only:
+            log(f"    CI: only what failed in the last full run ({', '.join(sorted(only))}), with the static "
+                "security checks and the build.")
 
         def progress(name: str, number: int, total: int) -> None:
             # Some take minutes (the build, the question evidence's kernel check) and print nothing till they end.
             minutes, seconds = divmod(int(time.monotonic() - started), 60)
             log(f"    CI {number}/{total} ({minutes}:{seconds:02d}): {name}")
-        passed, report = ci_report(sandbox.run_ci(reviewer_cfg["ci"]["build_command"], DATA / "ci-input", progress))
-        if passed and not marked:
-            passed_ci.update(fingerprint=fingerprint, report="All checks passed.\n\n" + report)
+        results = sandbox.run_ci(reviewer_cfg["ci"]["build_command"], DATA / "ci-input", progress, only=only)
+        passed, report = ci_report(results)
+        if only is None:
+            passed_ci["failing"] = failing_after_build(results)
+            if passed and not marked:
+                passed_ci.update(fingerprint=fingerprint, report="All checks passed.\n\n" + report)
         if marked:
             report = (f"These files still hold conflict markers (<<<<<<< and >>>>>>>): {', '.join(marked)}. "
                       f"Resolve them.\n\n{report}")
+        if only:
+            return (("These now pass" if passed and not marked else "Some still fail")
+                    + f": only what failed in the last full run ({', '.join(sorted(only))}) was run again, with the "
+                    "static security checks and the build. When you think the change is ready, run `check` with "
+                    "full=true, which runs everything, as the reviewers do.\n\n" + report)
         return ("All checks passed.\n\n" if passed and not marked else "Some checks failed.\n\n") + report
 
     # 3. The agent.
