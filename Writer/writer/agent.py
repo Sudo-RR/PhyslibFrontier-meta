@@ -64,7 +64,9 @@ complete, leave the rest out, and put it in the scratchpad's next steps (or, wit
 your description). Go over only when the change can't sensibly be split, for example a clean-up that \
 moves code, and then say why in your description.
 - You may only change the files your task allows; the tools refuse other edits.
-- `run` runs a shell command in /work, the project, in a sandbox with no network. Use it for \
+- `run` runs a shell command in /work, the project, in a sandbox with no network, in a fresh \
+container each time: nothing left running in the background survives the command, so run builds in the \
+foreground. Use it for \
 `lake build`, `lake env lean <file>`, and for reading Physlib and Mathlib, which are in \
 `.lake/packages/` (for example `grep -rn "name" .lake/packages/Physlib/Physlib`).
 - Never import PhyslibAlpha (`.lake/packages/Physlib/PhyslibAlpha/`, a second library in Physlib's \
@@ -112,6 +114,8 @@ class Context:
     can_abandon: bool = False
     # Lines the change adds and deletes, in the files it would upload, not counting the scratchpad.
     size: Callable[[], tuple[int, int]] | None = None
+    # The agent's steps in the attempt under way (agents.base.Steps), shown numbered as they start.
+    steps: object = None
 
 
 # A change's size: about 500 lines added at most, as a rough limit. Not enforced: `check` reports it, and
@@ -297,17 +301,19 @@ def make_tools(ctx: Context) -> list:
     def run(command: str) -> str:
         """Run a shell command in /work, the project, in a sandbox with no network.
 
+        Each command runs in a fresh container that stops when the command ends, taking anything left
+        running in the background (`&`, `nohup`) with it: run builds in the foreground. The time a command
+        may take is generous (an hour unless this writer set it otherwise), and a full `lake build` fits.
+
         Args:
             command: The command, for example `lake build` or `lake env lean PhyslibFrontier/Basic.lean`.
         """
-        ctx.log(f"  $ {command}")
         result = ctx.sandbox.run(command)
         return clip(f"Exit code {result.code}.\n{result.output}")
 
     @beta_tool
     def check() -> str:
         """Run the reviewers' CI on the project: the build, with no warnings allowed, then every CI script."""
-        ctx.log("  Running the reviewers' CI checks.")
         report = ctx.check()
         if ctx.size:
             report = f"{size_note(*ctx.size())}\n\n{report}"
@@ -325,7 +331,6 @@ def make_tools(ctx: Context) -> list:
         Args:
             package: The package to update, or empty for all.
         """
-        ctx.log(f"  Updating dependencies {package}".rstrip())
         try:
             result = ctx.sandbox.update_dependencies(package)
         except Exception as error:  # noqa: BLE001 - reported to the agent

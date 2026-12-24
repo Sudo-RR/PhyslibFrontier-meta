@@ -19,12 +19,16 @@ from __future__ import annotations
 import html
 import ipaddress
 import json
+import os
 import re
 import shutil
 import socket
 import subprocess
+import sys
 import tempfile
+import textwrap
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -72,8 +76,149 @@ def tool_specs(tools: list) -> list[ToolSpec]:
     return specs
 
 
-# The tools whose calls aren't worth a line of their own in the log (their output is reported elsewhere).
-QUIET_TOOLS = ("run", "check", "update_dependencies")
+def terminal_width() -> int:
+    """How many columns the terminal the writer prints to has, or 0 when its output goes to a file or a pipe
+    (then lines aren't wrapped: whatever shows them later wraps them)."""
+    try:
+        return os.get_terminal_size(sys.stdout.fileno()).columns if sys.stdout.isatty() else 0
+    except (OSError, ValueError, AttributeError):
+        return 0
+
+
+def hang(lead: str, lines: list[str], width: int) -> str:
+    """`lead` and then the lines, each line after the first, and each wrapped piece, starting under the first
+    line's text (a hanging indent). Wrapped to `width` columns; not wrapped if it is 0, or so narrow that
+    the text would have fewer than 20 columns."""
+    indent = " " * len(lead)
+    if width - len(indent) < 20:
+        return lead + lines[0] + "".join("\n" + (indent + line if line else "") for line in lines[1:])
+    out = []
+    for number, line in enumerate(lines):
+        if not line and number:
+            out.append("")
+            continue
+        out.extend(textwrap.wrap(line, width, initial_indent=lead if number == 0 else indent,
+                                 subsequent_indent=indent, break_on_hyphens=False)
+                   or [(lead if number == 0 else indent).rstrip()])
+    return "\n".join(out)
+
+
+def clock_text(seconds: float) -> str:
+    minutes, seconds = divmod(int(seconds), 60)
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours}:{minutes:02d}:{seconds:02d}" if hours else f"{minutes}:{seconds:02d}"
+
+
+class Timeline:
+    """A process's output as one numbered sequence of steps, each with the time since the sequence began:
+    `[12 · 3:45] writer: …` for the writer and its agent (`agent: …`, `tool(run): …`), `⟨3 · 1:02:10⟩
+    reviewer: …` for the reviewer, in brackets of its own, so the two read apart in write-review's output.
+    A message that starts with spaces is a detail of the step before it, shown under that step's text, unnumbered.
+    Every line too wide for the terminal is wrapped here, rather than by the terminal, so its later lines start
+    under the text, not at the left edge."""
+
+    def __init__(self, who: str, brackets: str = "[]", write=None, clock=time.monotonic, width=None):
+        self.who, self.brackets = who, brackets
+        self.write = write or (lambda text: print(text, flush=True))
+        self.clock, self.width = clock, width or terminal_width
+        self.lock = threading.RLock()
+        self.restart()
+
+    def restart(self) -> None:
+        """Number from 1 again, the time from 0:00 (at the start of each round of work)."""
+        with self.lock:
+            self.count, self.started, self.indent = 0, self.clock(), "  "
+
+    def elapsed(self) -> str:
+        return clock_text(self.clock() - self.started)
+
+    def step(self, text: str, label: str | None = None) -> None:
+        """A numbered step: `label: text`, the label the timeline's own name unless given ("" for none)."""
+        label = self.who if label is None else label
+        with self.lock:
+            self.count += 1
+            lead = f"  {self.brackets[0]}{self.count} · {self.elapsed()}{self.brackets[1]} " \
+                + (f"{label}: " if label else "")
+            self.indent = " " * len(lead)
+            self.write(hang(lead, _lines(text), self.width()))
+
+    def detail(self, text: str) -> None:
+        """More about the step before: under its text, unnumbered."""
+        with self.lock:
+            self.write(hang(self.indent, _lines(textwrap.dedent(text)), self.width()))
+
+    def show(self, message: str) -> None:
+        """A message from the program: a step of its own, or (if it starts with spaces) a detail of the last."""
+        message = "\n".join(line.rstrip() for line in message.strip("\n").splitlines())
+        if not message.strip():
+            return   # the blank lines that spaced out the output before steps were numbered
+        if message[0] in " \t":
+            self.detail(message)
+        else:
+            self.step(message)
+
+
+def _lines(text: str) -> list[str]:
+    return [line.rstrip() for line in text.strip().splitlines()] or [""]
+
+
+class Steps:
+    """The agent's steps, each shown as it happens as a step of the round's Timeline: its tool calls
+    (`tool(read_file): …`) and what it says between them (`agent: …`). So the output says how far the agent has
+    got and how fast, whichever backend runs it. (The most tool calls it may make, max_tool_calls, isn't shown:
+    the agent rarely comes near it.) `log` is the Timeline, or for a timeline of the agent's own, where its lines
+    go."""
+
+    COMMAND = 140   # how much of a shell command a line shows
+
+    def __init__(self, log, clock=time.monotonic, width=None):
+        self.timeline = log if isinstance(log, Timeline) else Timeline("writer", write=log, clock=clock, width=width)
+        self.clock = self.timeline.clock
+        self.count, self.tools, self.started = 0, 0, self.clock()
+
+    def elapsed(self) -> str:
+        return clock_text(self.clock() - self.started)
+
+    def describe(self, name: str, arguments: dict) -> str:
+        """What the step does, in a line: `tool(name): what it works on`."""
+        if name == "run":
+            command = " ⏎ ".join(line.strip() for line in str(arguments.get("command", "")).strip().splitlines())
+            detail = command if len(command) <= self.COMMAND else command[:self.COMMAND - 1] + "…"
+        elif name == "check":
+            detail = "the reviewers' CI checks"
+        elif name == "review":
+            detail = "the reviewers' AI checks, on the change so far"
+        elif name == "update_dependencies":
+            detail = arguments.get("package", "")
+        elif name == "submit":
+            detail = arguments.get("title", "")
+        else:
+            detail = arguments.get("path") or arguments.get("folder") or arguments.get("pattern") \
+                or arguments.get("url") or ""
+        return f"tool({name}): {detail}" if detail else f"tool({name})"
+
+    def show(self, name: str, arguments: dict) -> None:
+        self.count += 1
+        self.tools += 1
+        self.timeline.step(self.describe(name, arguments or {}), label="")
+
+    def say(self, text: str) -> None:
+        """What the agent says between tool calls: a step too, its later lines lined up under the first."""
+        self.count += 1
+        self.timeline.step(text, label="agent")
+
+    def summary(self) -> str:
+        return (f"{self.count} step{'' if self.count == 1 else 's'} in {self.elapsed()}, "
+                f"{self.tools} of them tool call{'' if self.tools == 1 else 's'}")
+
+
+def say(ctx, text: str) -> None:
+    """Show what the agent says, as a step of the attempt under way (or plainly, outside one)."""
+    steps = getattr(ctx, "steps", None)
+    if steps is not None:
+        steps.say(text)
+    else:
+        ctx.log(text)
 
 
 class ToolBox:
@@ -83,10 +228,11 @@ class ToolBox:
     Returns (text, is_error).
     """
 
-    def __init__(self, tools: list, log, max_calls: int):
+    def __init__(self, tools: list, log, max_calls: int, steps: Steps | None = None):
         self.tools = {spec.name: spec for spec in tool_specs(tools)}
         self.log = log
         self.max_calls = max_calls
+        self.steps = steps or Steps(log)
         self.calls = 0
         self.lock = threading.Lock()
 
@@ -99,10 +245,7 @@ class ToolBox:
             if self.calls > self.max_calls and name not in ("submit", "abandon"):
                 return ("You have used all your tool calls for this change. "
                         "Call submit now, describing what you did and what is left."), True
-            if name not in QUIET_TOOLS:
-                detail = arguments.get("path") or arguments.get("folder") or arguments.get("pattern") \
-                    or arguments.get("url") or ""
-                self.log(f"  {name} {detail}".rstrip())
+            self.steps.show(name, arguments)
             try:
                 return str(tool.call(arguments)), False
             except Exception as error:  # noqa: BLE001 - reported to the agent

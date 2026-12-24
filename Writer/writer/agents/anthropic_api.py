@@ -12,7 +12,8 @@ from pathlib import Path
 
 import anthropic
 
-from agents.base import AgentError
+from agents import choice
+from agents.base import AgentError, Steps
 
 NAME = "api"
 LABEL = "your Anthropic API key"
@@ -30,13 +31,13 @@ MAX_WEB_FETCHES = 30
 def api_key_from(cfg: dict) -> str:
     path = SECRETS / "anthropic-api-key"
     if not path.is_file():
-        raise AgentError("No Anthropic API key is stored. Run ./Writer/setup --api.")
+        raise AgentError(f"No Anthropic API key is stored. Run {choice.setup_command('--api')}.")
     return path.read_text().strip()
 
 
 def problem(cfg: dict) -> str | None:
     return None if (SECRETS / "anthropic-api-key").is_file() else \
-        "No Anthropic API key is stored: run ./Writer/setup --api."
+        f"No Anthropic API key is stored: run {choice.setup_command('--api')}."
 
 
 def run(cfg: dict, system: str, note: str, ctx, tools: list,
@@ -67,15 +68,15 @@ def run(cfg: dict, system: str, note: str, ctx, tools: list,
                                        "trigger": {"type": "input_tokens", "value": agent["compact_after_tokens"]}}]},
         fallbacks="default",
     )
+    steps = getattr(ctx, "steps", None) or Steps(ctx.log)
     last = None
     for message in runner:
         last = message
         for block in message.content:
             if block.type == "text" and block.text.strip():
-                ctx.log(block.text.strip())
-            elif block.type == "tool_use" and block.name not in ("run", "check", "update_dependencies"):
-                detail = block.input.get("path") or block.input.get("folder") or block.input.get("pattern") or ""
-                ctx.log(f"  {block.name} {detail}".rstrip())
+                steps.say(block.text)
+            elif block.type in ("tool_use", "server_tool_use"):
+                steps.show(block.name, dict(block.input or {}))
     if last is not None and last.stop_reason == "refusal":
         ctx.log("The model declined to continue with this task.")
     return ctx.submission

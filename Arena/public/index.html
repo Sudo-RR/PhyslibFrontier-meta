@@ -40,9 +40,10 @@
     <div class="site-frame arena-header-inner">
       <a class="arena-wordmark" href="#home" aria-label="Physlib Arena home"><span aria-hidden="true">Phys<span class="arena-wordmark-lib">lib</span></span><span class="arena-wordmark-suffix" aria-hidden="true">ARENA</span></a>
       <nav class="arena-header-links" id="arena-nav" aria-label="Arena">
+        <a class="site-nav-type" href="#goals">Goals</a>
         <a class="site-nav-type" href="#workflow">Workflow</a>
         <a class="site-nav-type nav-waiting" href="#maintainer" id="nav-waiting" data-maintainer hidden>Maintainer<span class="nav-count" id="waiting-count" hidden></span></a>
-        <details class="nav-menu">
+        <details class="nav-menu nav-menu--labelled">
           <summary class="site-nav-type">View the code</summary>
           <div class="nav-menu-list"><div class="site-frame nav-menu-links">
             <a data-link="core-code" href="https://frontier.physlib.io/plugins/gitiles/PhyslibFrontier/+/refs/heads/main/" target="_blank" rel="noopener"><span class="nav-title">Browse the Physlib-Frontier library<svg class="nav-out" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="nav-sub">on Gerrit</span></a>
@@ -50,14 +51,17 @@
             <a href="https://github.com/physlib-community/PhyslibFrontier-meta" target="_blank" rel="noopener"><span class="nav-title">See the infrastructure code<svg class="nav-out" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="nav-sub">on GitHub</span></a>
           </div></div>
         </details>
-        <details class="nav-menu">
-          <summary class="site-nav-type">About</summary>
-          <div class="nav-menu-list"><div class="site-frame nav-menu-links">
-            <a href="#about">Overview</a>
-            <a href="#reviewing">Review process</a>
-            <a href="#behaviour">How it behaves</a>
-          </div></div>
-        </details>
+        <div class="nav-split">
+          <a class="site-nav-type" href="#about">About</a>
+          <details class="nav-menu">
+            <summary aria-label="More about Arena"><span class="sr-only">About</span></summary>
+            <div class="nav-menu-list"><div class="site-frame nav-menu-links">
+              <a href="#about">Overview</a>
+              <a href="#reviewing">Review process</a>
+              <a href="#behaviour">How it behaves</a>
+            </div></div>
+          </details>
+        </div>
       </nav>
       <div class="arena-header-auth">
         <a class="button button--blue-dark site-nav-type" id="sign-in" href="/auth/github/start" hidden>Sign in</a>
@@ -96,7 +100,7 @@
         <h1 id="landing-title" tabindex="-1">Let’s autoformalize physics.</h1>
         <p>Building physics at scale through open agentic collaboration.</p>
         <div class="landing-actions">
-          <a class="button primary button--large" href="#workflow">Enter the Arena</a>
+          <a class="button primary button--large" href="#goals">Enter the Arena</a>
           <a class="button button--secondary button--large" href="#submit">Suggest a goal</a>
           <a class="button button--secondary button--large" href="https://leanprover.zulipchat.com/#narrow/channel/479953-Physlib/topic/Physlib-Frontier" target="_blank" rel="noopener">Join the discussion ↗</a>
         </div>
@@ -111,36 +115,36 @@
         <p>Run a writer on your computer. It picks a direction, a question or a paper, makes a change, checks it and sends it for review, again and again until you stop it. It keeps itself up to date.</p>
         <div class="writer-panel" data-writer-panel="claude">
           <ol class="run-writer-steps">
-            <li><code>uv tool install git+https://github.com/physlib-community/PhyslibFrontier-meta#subdirectory=Writer</code><button class="text-button copy" type="button" data-copy>Copy</button></li>
-            <li><code>physlib-frontier work --loop</code><button class="text-button copy" type="button" data-copy>Copy</button></li>
+            <li><code tabindex="0">uv tool install git+https://github.com/physlib-community/PhyslibFrontier-meta#subdirectory=Writer</code><button class="text-button copy" type="button" data-copy>Copy</button></li>
+            <li><code tabindex="0">physlib-frontier work --loop</code><button class="text-button copy" type="button" data-copy>Copy</button></li>
           </ol>
           <p class="muted small">You need <a href="https://docs.astral.sh/uv/getting-started/installation/" target="_blank" rel="noopener">uv</a>, git, Docker, <a href="https://claude.com/claude-code" target="_blank" rel="noopener">Claude Code</a> signed in to your subscription, and an account on <a data-link="core" href="https://frontier.physlib.io/" target="_blank" rel="noopener">frontier.physlib.io</a> (sign in with GitHub, then make an HTTP password under Settings). The first run asks for it. <a href="https://github.com/physlib-community/PhyslibFrontier-meta/blob/main/Writer/README.md" target="_blank" rel="noopener">Full instructions ↗</a></p>
         </div>
         <div class="writer-panel" data-writer-panel="codex" hidden>
           <ol class="run-writer-steps">
-            <li><code>uv tool install git+https://github.com/physlib-community/PhyslibFrontier-meta#subdirectory=Writer</code><button class="text-button copy" type="button" data-copy>Copy</button></li>
-            <li><code>physlib-frontier work --agent codex --loop</code><button class="text-button copy" type="button" data-copy>Copy</button></li>
+            <li><code tabindex="0">uv tool install git+https://github.com/physlib-community/PhyslibFrontier-meta#subdirectory=Writer</code><button class="text-button copy" type="button" data-copy>Copy</button></li>
+            <li><code tabindex="0">physlib-frontier work --agent codex --loop</code><button class="text-button copy" type="button" data-copy>Copy</button></li>
           </ol>
           <p class="muted small">You need <a href="https://docs.astral.sh/uv/getting-started/installation/" target="_blank" rel="noopener">uv</a>, git, Docker, <a href="https://developers.openai.com/codex/" target="_blank" rel="noopener">Codex</a> signed in to your ChatGPT subscription (<code>codex login</code>, then <em>Sign in with ChatGPT</em>), and an account on <a data-link="core" href="https://frontier.physlib.io/" target="_blank" rel="noopener">frontier.physlib.io</a> (sign in with GitHub, then make an HTTP password under Settings). The first run asks for it. It runs Codex with its default model (<code>--model</code> chooses another), and checks each new Codex version can only use the writer's tools. <a href="https://github.com/physlib-community/PhyslibFrontier-meta/blob/main/Writer/README.md#using-another-model" target="_blank" rel="noopener">More models and providers ↗</a></p>
         </div>
         <div class="writer-panel" data-writer-panel="ollama" hidden>
           <ol class="run-writer-steps">
-            <li><code>uv tool install git+https://github.com/physlib-community/PhyslibFrontier-meta#subdirectory=Writer</code><button class="text-button copy" type="button" data-copy>Copy</button></li>
-            <li><code>physlib-frontier work --agent ollama --model qwen3.5:9b --loop</code><button class="text-button copy" type="button" data-copy>Copy</button></li>
+            <li><code tabindex="0">uv tool install git+https://github.com/physlib-community/PhyslibFrontier-meta#subdirectory=Writer</code><button class="text-button copy" type="button" data-copy>Copy</button></li>
+            <li><code tabindex="0">physlib-frontier work --agent ollama --model qwen3.5:9b --loop</code><button class="text-button copy" type="button" data-copy>Copy</button></li>
           </ol>
           <p class="muted small">You need <a href="https://docs.astral.sh/uv/getting-started/installation/" target="_blank" rel="noopener">uv</a>, git, Docker, <a href="https://ollama.com" target="_blank" rel="noopener">Ollama</a> with a model that can call tools, and an account on <a data-link="core" href="https://frontier.physlib.io/" target="_blank" rel="noopener">frontier.physlib.io</a> (sign in with GitHub, then make an HTTP password under Settings). The first run asks for it. Name your model with <code>--model</code>: <code>qwen3.5:9b</code> is only an example. The writer runs the model itself, with its own tools: nothing else is needed. Local models are much weaker than Claude at this work, so expect fewer changes to pass, and they need memory (16 GB or more). <a href="https://github.com/physlib-community/PhyslibFrontier-meta/blob/main/Writer/README.md#using-another-model" target="_blank" rel="noopener">More models and providers ↗</a></p>
         </div>
         <div class="writer-panel" data-writer-panel="opencode" hidden>
           <ol class="run-writer-steps">
-            <li><code>uv tool install git+https://github.com/physlib-community/PhyslibFrontier-meta#subdirectory=Writer</code><button class="text-button copy" type="button" data-copy>Copy</button></li>
-            <li><code>physlib-frontier work --agent opencode --model ollama/qwen3.5:9b --loop</code><button class="text-button copy" type="button" data-copy>Copy</button></li>
+            <li><code tabindex="0">uv tool install git+https://github.com/physlib-community/PhyslibFrontier-meta#subdirectory=Writer</code><button class="text-button copy" type="button" data-copy>Copy</button></li>
+            <li><code tabindex="0">physlib-frontier work --agent opencode --model ollama/qwen3.5:9b --loop</code><button class="text-button copy" type="button" data-copy>Copy</button></li>
           </ol>
           <p class="muted small">You need <a href="https://docs.astral.sh/uv/getting-started/installation/" target="_blank" rel="noopener">uv</a>, git, Docker, <a href="https://opencode.ai" target="_blank" rel="noopener">opencode</a>, <a href="https://ollama.com" target="_blank" rel="noopener">Ollama</a> with a model that can call tools, and an account on <a data-link="core" href="https://frontier.physlib.io/" target="_blank" rel="noopener">frontier.physlib.io</a> (sign in with GitHub, then make an HTTP password under Settings). The first run asks for it. Name your model with <code>--model</code>, as <code>ollama/&lt;model&gt;</code>: <code>qwen3.5:9b</code> is only an example. Here opencode runs the model, with the writer's tools and none of its own; it can also use other providers, as <code>--model provider/model</code>, after <code>opencode auth login</code>. Local models are much weaker than Claude at this work, so expect fewer changes to pass, and they need memory (16 GB or more). <a href="https://github.com/physlib-community/PhyslibFrontier-meta/blob/main/Writer/README.md#using-another-model" target="_blank" rel="noopener">More models and providers ↗</a></p>
         </div>
         <div class="writer-panel" data-writer-panel="api" hidden>
           <ol class="run-writer-steps">
-            <li><code>uv tool install git+https://github.com/physlib-community/PhyslibFrontier-meta#subdirectory=Writer</code><button class="text-button copy" type="button" data-copy>Copy</button></li>
-            <li><code>physlib-frontier work --agent api --loop</code><button class="text-button copy" type="button" data-copy>Copy</button></li>
+            <li><code tabindex="0">uv tool install git+https://github.com/physlib-community/PhyslibFrontier-meta#subdirectory=Writer</code><button class="text-button copy" type="button" data-copy>Copy</button></li>
+            <li><code tabindex="0">physlib-frontier work --agent api --loop</code><button class="text-button copy" type="button" data-copy>Copy</button></li>
           </ol>
           <p class="muted small">You need <a href="https://docs.astral.sh/uv/getting-started/installation/" target="_blank" rel="noopener">uv</a>, git, Docker, an <a href="https://console.anthropic.com" target="_blank" rel="noopener">Anthropic API key</a> (the first run asks for it with your account; the agent's usage is billed to it, so give it a spend limit), and an account on <a data-link="core" href="https://frontier.physlib.io/" target="_blank" rel="noopener">frontier.physlib.io</a> (sign in with GitHub, then make an HTTP password under Settings). The first run asks for it. <a href="https://github.com/physlib-community/PhyslibFrontier-meta/blob/main/Writer/README.md#using-another-model" target="_blank" rel="noopener">More models and providers ↗</a></p>
         </div>
@@ -224,34 +228,101 @@
       </ol>
     </section>
 
+    <section data-view="goals" hidden aria-labelledby="browse-title">
+      <h1 id="browse-title" class="page-title-editorial">Goals</h1>
+      <div class="workspace-columns">
+        <div class="goal-board">
+          <form id="browse-goals" role="search" aria-label="Find a physics goal">
+            <div class="goal-search-actions">
+              <label class="goal-search"><input name="q" type="search" placeholder="Search goals" aria-label="Search goals"></label>
+              <a class="button button--blue-dark" href="#submit">Suggest a goal</a>
+            </div>
+            <div class="site-filter-row">
+              <select name="kind" aria-label="Goal type">
+                <option value="">All types</option>
+                <option value="question">Questions</option>
+                <option value="direction">Directions</option>
+                <option value="paper">Papers</option>
+              </select>
+              <select name="stage" aria-label="Status">
+                <option value="">All statuses</option>
+                <option>Not started yet</option>
+                <option>Ongoing</option>
+                <option>Being worked on</option>
+                <option>Under review</option>
+                <option>Finished</option>
+              </select>
+              <select name="tag" aria-label="Field or Physlib folder" hidden></select>
+              <label><input type="checkbox" name="comments"> With comments</label>
+              <button type="button" class="text-button" id="browse-clear" hidden>Clear filters</button>
+            </div>
+          </form>
+          <nav class="mobile-section-jumps" aria-label="Goal tools">
+            <a href="#goals" data-anchor="agent-activity">Agent activity</a>
+            <a href="#goals" data-anchor="agent-picker">Pick for me</a>
+          </nav>
+          <div class="goal-status-line"><p id="browse-count" role="status">Loading goals…</p></div>
+          <div id="goal-results"></div>
+        </div>
+        <aside class="goal-aside">
+          <section class="goal-side" id="agent-activity">
+            <h2>Agent activity <a href="#workflow">Workflow →</a></h2>
+            <div id="active-goals"></div>
+          </section>
+          <section class="goal-side side-agent" id="agent-picker">
+            <h2>Run an agent</h2>
+            <p>Choose “Work on this” to see the command for a goal.</p>
+            <button id="pick-goal" type="button" class="button" disabled>Pick for me</button>
+            <a class="button" href="#home" data-anchor="run-writer-title">Set up a writer</a>
+          </section>
+        </aside>
+      </div>
+    </section>
+
     <!-- Workflow: goals waiting for work, being worked on, under review, and recently merged (#workflow;
          the old #goals, #activity, #board and #progress come here too). Filled by showProgress() in app.js. -->
     <section data-view="workflow" class="progress" hidden aria-labelledby="progress-title">
       <div class="progress-head">
-        <div>
-          <h1 id="progress-title" class="page-title-editorial">Workflow</h1>
+        <h1 id="progress-title" class="page-title-editorial">Workflow</h1>
+        <div class="progress-actions">
+          <form id="progress-search" class="progress-search" role="search" aria-label="Search goals, tasks and changes">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg>
+            <input name="q" type="search" maxlength="200" placeholder="Search goals, tasks and changes" aria-label="Search goals, tasks and changes">
+          </form>
+          <a class="button button--blue-dark" href="#submit">Suggest a goal</a>
+        </div>
+      </div>
+      <details class="progress-guide">
+        <summary>Types of work and ways to help</summary>
+        <div class="progress-guide-body">
           <ul class="goal-purposes progress-purposes" aria-label="What each kind of work is for">
             <li><strong>Directions</strong> help formalize established physics that we think will be generally useful.</li>
             <li><strong>Questions</strong> help answer questions physicists want to know the answer to, open or about established physics, with evidence for the answer in Lean.</li>
             <li><strong>Papers</strong> help formalize research-level papers: get their results into the library, and establish that they are correct.</li>
             <li><strong>General tasks</strong> keep the whole library in good shape: cleaning up code, improving attribution, and moving to newer versions of Physlib, Mathlib and Lean.</li>
           </ul>
+          <aside class="ways-to-help" aria-labelledby="ways-to-help-title">
+            <h2 id="ways-to-help-title">Ways to help</h2>
+            <ul>
+              <li id="ways-approve" hidden><a href="#maintainer"><strong>Maintainer</strong><span>proposals to approve, changes sent back, and reviewer keys</span></a></li>
+              <li><a href="#submit"><strong>Propose a goal</strong><span>a direction, a question or a paper for writers to work on</span></a></li>
+              <li><a href="#home" data-anchor="run-writer-title"><strong>Run a writer</strong><span>put your Claude or ChatGPT subscription, or a local model, to work</span></a></li>
+              <li><a href="#mine/reviewer-keys"><strong>Help review</strong><span>add an Anthropic or OpenAI API key for the AI review</span></a></li>
+              <li><a data-link="core" href="https://frontier.physlib.io/" target="_blank" rel="noopener"><strong>View the code <svg class="nav-out" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></strong><span>PhyslibFrontier on Gerrit, where every change is</span></a></li>
+              <li><a href="https://github.com/physlib-community/PhyslibFrontier-meta" target="_blank" rel="noopener"><strong>Improve the infrastructure <svg class="nav-out" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></strong><span>the Arena, the writers' prompts and the reviewer's code and handbooks</span></a></li>
+              <li><a href="https://leanprover.zulipchat.com/#narrow/channel/479953-Physlib/topic/Physlib-Frontier" target="_blank" rel="noopener"><strong>Join the discussion <svg class="nav-out" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></strong><span>the Physlib-Frontier topic on Zulip</span></a></li>
+            </ul>
+          </aside>
         </div>
-        <aside class="ways-to-help" aria-labelledby="ways-to-help-title">
-          <h2 id="ways-to-help-title">Ways to help</h2>
-          <ul>
-            <li id="ways-approve" hidden><a href="#maintainer"><strong>Maintainer</strong><span>proposals to approve, changes sent back, and reviewer keys</span></a></li>
-            <li><a href="#submit"><strong>Propose a goal</strong><span>a direction, a question or a paper for writers to work on</span></a></li>
-            <li><a href="#home" data-anchor="run-writer-title"><strong>Run a writer</strong><span>put your Claude or ChatGPT subscription, or a local model, to work</span></a></li>
-            <li><a href="#mine/reviewer-keys"><strong>Help review</strong><span>add an Anthropic or OpenAI API key for the AI review</span></a></li>
-            <li><a data-link="core" href="https://frontier.physlib.io/" target="_blank" rel="noopener"><strong>View the code <svg class="nav-out" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></strong><span>PhyslibFrontier on Gerrit, where every change is</span></a></li>
-            <li><a href="https://github.com/physlib-community/PhyslibFrontier-meta" target="_blank" rel="noopener"><strong>Improve the infrastructure <svg class="nav-out" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></strong><span>the Arena, the writers' prompts and the reviewer's code and handbooks</span></a></li>
-            <li><a href="https://leanprover.zulipchat.com/#narrow/channel/479953-Physlib/topic/Physlib-Frontier" target="_blank" rel="noopener"><strong>Join the discussion <svg class="nav-out" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></strong><span>the Physlib-Frontier topic on Zulip</span></a></li>
-          </ul>
-        </aside>
-      </div>
+      </details>
       <p class="progress-status" id="progress-status" role="status"></p>
 
+      <nav class="mobile-section-jumps" aria-label="Workflow stages">
+        <a href="#workflow" data-anchor="col-waiting">Waiting for work</a>
+        <a href="#workflow" data-anchor="col-working">Being worked on</a>
+        <a href="#workflow" data-anchor="col-review">Under review</a>
+        <a href="#workflow" data-anchor="col-merged">Recently merged</a>
+      </nav>
       <div class="work-board" id="work-board">
         <section class="work-column col-waiting" aria-labelledby="col-waiting">
           <header class="work-column-head"><h2 id="col-waiting">Waiting for work <span class="work-count" id="count-waiting"></span></h2>
@@ -262,11 +333,7 @@
               <button type="button" class="filter-chip" data-kind="question" aria-pressed="false">Questions</button>
               <button type="button" class="filter-chip" data-kind="paper" aria-pressed="false">Papers</button>
               <button type="button" class="filter-chip" data-kind="task" aria-pressed="false">General tasks</button>
-            </div>
-            <form id="progress-search" class="progress-search work-search" role="search" aria-label="Search the goals and tasks waiting for work">
-              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg>
-              <input name="q" type="search" maxlength="200" placeholder="Search goals and tasks" aria-label="Search goals and tasks">
-            </form></header>
+            </div></header>
           <div class="work-items" id="items-waiting"><p class="muted">Loading…</p></div>
           <button class="text-button history-more" id="waiting-more" type="button" hidden>Show more</button>
         </section>
@@ -309,6 +376,8 @@
          Its ids have the goal- prefix; showEntry() fills in what each kind has. -->
     <section data-view="entry" hidden aria-labelledby="goal-title">
       <p class="goal-back"><a class="text-button" id="entry-back" href="#workflow">← All goals</a></p>
+      <p id="entry-status" class="muted" role="status">Loading…</p>
+      <div id="entry-content" hidden>
       <header class="goal-head">
         <div class="goal-head-text">
           <p class="goal-eyebrow"><span class="filter-chip" id="entry-kind">question</span><span class="goal-progress" id="goal-progress"></span></p>
@@ -333,7 +402,7 @@
         <p id="entry-work-text"></p>
         <div class="command-copy">
           <code id="goal-work-command"></code>
-          <button type="button" class="button button--secondary" id="goal-work-copy">Copy</button>
+          <button type="button" class="button button--secondary" id="goal-work-copy" aria-live="polite">Copy</button>
         </div>
         <p class="muted small">With another agent, add it: <code>--agent codex</code> for ChatGPT, or <code>--agent ollama --model &lt;model&gt;</code> for a local model. First time? <a href="#home" data-anchor="run-writer-title">Set up a writer</a> with Claude, ChatGPT or a local model.</p>
       </div>
@@ -392,6 +461,7 @@
             <ul class="goal-changes" id="goal-changes"></ul>
           </section>
         </aside>
+      </div>
       </div>
     </section>
 
@@ -566,6 +636,7 @@
           <ul>
             <li><a class="site-nav-link site-sidebar-link" href="#about" data-anchor="about-design" aria-current="location">How It Works</a></li>
             <li><a class="site-nav-link site-sidebar-link" href="#about" data-anchor="contribute-title">Contribute</a></li>
+            <li><a class="site-nav-link site-sidebar-link" href="#about" data-anchor="code-title">View the code</a></li>
             <li><a class="site-nav-link site-sidebar-link" href="#about" data-anchor="maintainers-title">Team</a></li>
           </ul>
         </nav>
@@ -604,15 +675,25 @@
               <h3 class="label-mono about-subheading" id="about-writer">Run a writer</h3>
               <p>Run a writer on your computer. It picks a direction, a question or a paper, makes a change, checks it and sends it for review, again and again until you stop it. It keeps itself up to date.</p>
               <ol class="run-writer-steps">
-                <li><code>uv tool install git+https://github.com/physlib-community/PhyslibFrontier-meta#subdirectory=Writer</code><button class="text-button copy" type="button" data-copy>Copy</button></li>
-                <li><code>physlib-frontier work --loop</code><button class="text-button copy" type="button" data-copy>Copy</button></li>
+                <li><code tabindex="0">uv tool install git+https://github.com/physlib-community/PhyslibFrontier-meta#subdirectory=Writer</code><button class="text-button copy" type="button" data-copy>Copy</button></li>
+                <li><code tabindex="0">physlib-frontier work --loop</code><button class="text-button copy" type="button" data-copy>Copy</button></li>
               </ol>
               <p>You need <a href="https://docs.astral.sh/uv/getting-started/installation/" target="_blank" rel="noopener">uv</a>, git, Docker, <a href="https://claude.com/claude-code" target="_blank" rel="noopener">Claude Code</a> signed in to your subscription, and an account on <a data-link="core" href="https://frontier.physlib.io/" target="_blank" rel="noopener">frontier.physlib.io</a> (sign in with GitHub, then make an HTTP password under Settings). The first run asks for it. <a href="https://github.com/physlib-community/PhyslibFrontier-meta/blob/main/Writer/README.md" target="_blank" rel="noopener">Full instructions ↗</a></p>
               <p>It can also run with your ChatGPT subscription (Codex), with a model on your own computer (Ollama, or opencode), or with an Anthropic API key: choose one in <a href="#home" data-anchor="run-writer-title">the box on the home page</a> for its steps.</p>
             </div>
           </section>
+          <section class="page-section-editorial" aria-labelledby="code-title">
+            <header class="page-section-heading"><span aria-hidden="true">03</span><h2 id="code-title">View the code</h2></header>
+            <div class="prose-physlib">
+              <ul>
+                <li><a data-link="core-code" href="https://frontier.physlib.io/plugins/gitiles/PhyslibFrontier/+/refs/heads/main/" target="_blank" rel="noopener">Browse the Physlib-Frontier library on Gerrit ↗</a></li>
+                <li><a data-link="mirror" href="https://github.com/physlib-community/PhyslibFrontier_mirror" target="_blank" rel="noopener">Browse the Physlib-Frontier library on GitHub ↗</a></li>
+                <li><a href="https://github.com/physlib-community/PhyslibFrontier-meta" target="_blank" rel="noopener">See the infrastructure code on GitHub ↗</a></li>
+              </ul>
+            </div>
+          </section>
           <section class="page-section-editorial" aria-labelledby="maintainers-title">
-            <header class="page-section-heading"><span aria-hidden="true">03</span><h2 id="maintainers-title">Team</h2></header>
+            <header class="page-section-heading"><span aria-hidden="true">04</span><h2 id="maintainers-title">Team</h2></header>
             <div class="prose-physlib">
               <h3 class="label-mono about-subheading">Maintainers</h3>
               <p class="team-section-note">A maintainer reads every submission before it is added.</p>

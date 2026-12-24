@@ -20,6 +20,16 @@
   --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
   /* physlib.io's headings: page titles and section headings, at regular weight. */
   --serif: "STIX Two Text", "STIX Two", "Times New Roman", serif;
+  /* Titles, as on physlib.io (its tokens.css): the serif names a page, a section or a
+     group, always at regular weight and never smaller than 1.375rem. Anything smaller
+     (a row in a list, a column head, a label) is set in the sans at 500 or 600. Weights are 400, 500 and 600 only. */
+  --font-title-page: 400 clamp(2.5rem, 5vw, 3.75rem)/1.04 var(--serif);
+  --font-title-section: 400 clamp(1.625rem, 2.8vw, 2.125rem)/1.12 var(--serif);
+  --font-title-group: 400 1.5rem/1.2 var(--serif);
+  --font-title-card: 400 1.375rem/1.2 var(--serif);
+  --tracking-tight: -.01em;
+  --tracking-snug: -.015em;
+  --tracking-tighter: -.02em;
   --site-max-width: 78rem;
   --brand-blue: #0a72d6;
   --brand-blue-tint: #e6f3fc;
@@ -135,6 +145,9 @@ body { margin: 0; }
 a { color: var(--accent); text-underline-offset: .2em; }
 [data-theme="dark"] { --wordmark-accent: var(--lib-blue); }
 button, input, textarea, select { font: inherit; }
+/* Code is Geist Mono wherever it appears, and bold is the heaviest weight in use. */
+code, kbd, samp, pre { font-family: var(--mono); }
+strong, b { font-weight: 600; }
 button { cursor: pointer; }
 button:disabled { cursor: default; opacity: .6; }
 input, textarea, select { border: 1px solid var(--border); border-radius: var(--radius-md); color: var(--foreground); background: var(--surface); font-size: .875rem; padding: 7px 10px; }
@@ -177,7 +190,7 @@ time { font-variant-numeric: tabular-nums; }
 .button.button--large { min-height: 2.75rem; padding-inline: 1.15rem; font-size: .9375rem; }
 .text-button { padding: 0; border: 0; background: none; color: var(--accent); font-size: .8125rem; font-weight: 500; text-underline-offset: .2em; white-space: nowrap; }
 .text-button:hover { text-decoration: underline; }
-.site-nav-type { font-size: .9375rem; font-weight: 400; line-height: 1.25rem; letter-spacing: -.01em; }
+.site-nav-type { font-size: .875rem; font-weight: 500; line-height: 1.25rem; letter-spacing: 0; }
 
 /* PaperView Feed's borderless directional control. The icon is defined once in index.html. */
 .site-icons { position: absolute; }
@@ -270,8 +283,8 @@ time { font-variant-numeric: tabular-nums; }
 .page-title-editorial {
   margin-bottom: 1rem;
   color: var(--foreground);
-  font: 400 clamp(2.5rem, 5vw, 3.75rem)/1.04 var(--serif);
-  letter-spacing: -.022em;
+  font: var(--font-title-page);
+  letter-spacing: var(--tracking-tighter);
 }
 .page-intro-editorial {
   max-width: 42rem;
@@ -283,11 +296,11 @@ time { font-variant-numeric: tabular-nums; }
 .page-section-editorial { margin-bottom: 3rem; border-top: 1px solid var(--border); padding-top: 2rem; }
 .page-section-editorial:last-child { margin-bottom: 0; }
 .page-section-heading { display: flex; align-items: baseline; gap: 1rem; margin-bottom: 1rem; }
-.page-section-heading h2 { font: 400 clamp(1.625rem, 2.8vw, 2.125rem)/1.12 var(--serif); letter-spacing: -.015em; }
+.page-section-heading h2 { font: var(--font-title-section); letter-spacing: var(--tracking-snug); }
 .page-section-heading > span {
   flex-shrink: 0;
   color: var(--accent);
-  font: 500 1rem/1.5rem ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  font: 500 1rem/1.5rem var(--mono);
 }
 .page-frame-editorial .prose-physlib { color: var(--foreground); line-height: 1.625; }
 .page-frame-editorial .prose-physlib p { margin-block: .75rem; }
@@ -320,7 +333,7 @@ time { font-variant-numeric: tabular-nums; }
   margin-bottom: .5rem;
   padding-inline: .5rem;
   font-size: 10px;
-  font-weight: 700;
+  font-weight: 600;
   text-transform: uppercase;
   letter-spacing: .1em;
   color: color-mix(in srgb, var(--foreground) 30%, transparent);

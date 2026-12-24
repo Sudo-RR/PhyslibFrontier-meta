@@ -141,9 +141,34 @@ class RateLimits(unittest.TestCase):
 
 @unittest.skipUnless(LOADED, "needs the writer's packages")
 class Refusals(unittest.TestCase):
-    def test_only_claude_reviews(self):
-        with self.assertRaises(SystemExit):
-            review.run({"arena": {"url": "https://arena"}}, {"ai": {"model": "m"}}, "codex", 1, print)
+    def test_only_the_reviewers_own_models(self):
+        for backend in ("ollama", "openai", "opencode"):
+            with self.assertRaises(SystemExit) as stopped:
+                review.run({"arena": {"url": "https://arena"}}, {"ai": {"model": "m"}}, backend, 1, print)
+            self.assertIn("--agent codex", str(stopped.exception))
+
+    def test_codex_reviews_on_the_reviewers_openai_model(self):
+        reviewer_cfg = {"ai": {"model": "claude-opus-5-5", "openai": {"model": "gpt-6.2-sol"}}}
+        seen = {}
+
+        def stop_once_ready(cfg, login):
+            seen["cfg"] = cfg
+            raise SystemExit("stop here")
+        with mock.patch.object(review, "out_of_date", return_value=None), \
+                mock.patch.object(review, "ready", side_effect=stop_once_ready), \
+                mock.patch.object(review.agents.backend("codex"), "offers", return_value=True):
+            with self.assertRaises(SystemExit):
+                review.run({"agents": {"codex": {"model": "gpt-5-mini"}}}, reviewer_cfg, "codex", 1, print)
+        self.assertEqual(seen["cfg"]["agents"]["codex"]["model"], "gpt-6.2-sol")   # not the writer's own choice
+        with mock.patch.object(review, "out_of_date", return_value=None), \
+                mock.patch.object(review.agents.backend("codex"), "offers", return_value=False):
+            with self.assertRaises(SystemExit) as stopped:
+                review.run({}, reviewer_cfg, "codex", 1, print)
+            self.assertIn("doesn't offer gpt-6.2-sol", str(stopped.exception))
+        with mock.patch.object(review, "out_of_date", return_value=None):
+            with self.assertRaises(SystemExit) as stopped:   # the reviewers took away their OpenAI model
+                review.run({}, {"ai": {"model": "claude-opus-5-5"}}, "codex", 1, print)
+            self.assertIn("no model for openai", str(stopped.exception))
 
     def keys_in(self, folder):
         return mock.patch.multiple(review, SECRETS=folder / "secrets", SIGNING_KEY=folder / "secrets" / "key")
@@ -205,6 +230,52 @@ class Refusals(unittest.TestCase):
         Ed25519PublicKey.from_public_bytes(base64.b64decode(key)).verify(base64.b64decode(sent["X-reviewer-signature"]),
                                                                          text)
 
+    def test_two_identical_requests_in_one_second_are_still_different(self):
+        # Ed25519 is deterministic: without a nonce the second would be refused as a replay (write-review asks
+        # "who am I" twice as it starts, often within a second).
+        folder = Path(tempfile.mkdtemp())
+        sent = []
+
+        class Response:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def read(self, limit):
+                return b"{}"
+
+        def opened(request, timeout):
+            sent.append((request.data, request.headers["X-reviewer-signature"]))
+            return Response()
+        with self.keys_in(folder), mock.patch.object(review.desk.NO_REDIRECTS, "open", side_effect=opened), \
+                mock.patch.object(review.time, "time", return_value=1_800_000_000.0):
+            client = review.DeskClient("https://arena", "alice")
+            client.call("me")
+            client.call("me")
+        self.assertNotEqual(sent[0], sent[1])
+        self.assertEqual(review.json.loads(sent[0][0]).keys(), {"nonce"})
+
+    def test_a_refusal_that_isnt_about_setting_up_doesnt_show_the_setup_steps(self):
+        folder = Path(tempfile.mkdtemp())
+        refused = review.Stop("That request was sent before.", "replayed")
+        with self.keys_in(folder), mock.patch.object(review.DeskClient, "call", side_effect=refused), \
+                mock.patch.object(review, "listed_keys", return_value=[]):
+            with self.assertRaises(SystemExit) as stopped:
+                review.ready({"arena": {"url": "https://arena"}}, "alice")
+        self.assertNotIn("1. A maintainer", str(stopped.exception))
+        self.assertIn("Try again", str(stopped.exception))
+
+    def test_write_review_checks_it_may_review_before_it_starts_writing(self):
+        with mock.patch.object(review, "ready", return_value=(None, {"login": "alice"})), \
+                mock.patch.object(review, "out_of_date", return_value="this copy isn't the latest"), \
+                mock.patch.object(review.subprocess, "Popen", side_effect=AssertionError("started the writer")):
+            with self.assertRaises(SystemExit) as stopped:
+                review.write_and_review(["--loop"], {"arena": {"url": "https://arena"}}, {"ai": {"model": "m"}},
+                                        "claude", 1, print, "alice")
+        self.assertIn("latest", str(stopped.exception))
+
     def test_only_the_latest_version_reviews(self):
         with mock.patch.object(review, "out_of_date", return_value="this copy isn't the latest"):
             with self.assertRaises(SystemExit) as stopped:
@@ -215,6 +286,52 @@ class Refusals(unittest.TestCase):
         self.assertEqual(main.strip_option(["--loop", "--capacity", "2", "--question", "q"], "--capacity"),
                          ["--loop", "--question", "q"])
         self.assertEqual(main.strip_option(["--capacity=3", "--loop"], "--capacity"), ["--loop"])
+
+
+CHILD = """
+import pathlib, sys, time
+out = pathlib.Path(sys.argv[1])
+try:
+    print("ready", flush=True)
+    time.sleep(60)
+except KeyboardInterrupt:      # as the writer does on Ctrl-C: tidy up (give back its claim) before going
+    try:
+        time.sleep(1)
+        out.write_text("tidied")
+    except KeyboardInterrupt:
+        out.write_text("cut short")
+"""
+
+
+@unittest.skipUnless(LOADED, "needs the writer's packages")
+class StoppingTheWriter(unittest.TestCase):
+    """write-review stops its writer as Ctrl-C does, and waits while it tidies up, rather than kill it."""
+
+    def writer(self, folder):
+        import subprocess
+        child = subprocess.Popen([sys.executable, "-c", CHILD, str(Path(folder) / "out")], stdout=subprocess.PIPE,
+                                 text=True)
+        self.assertEqual(child.stdout.readline().strip(), "ready")
+        return child
+
+    def test_stopping_for_its_own_reasons_it_asks_the_writer_to_stop_and_waits(self):
+        with tempfile.TemporaryDirectory() as folder:
+            review.INTERRUPTED.clear()
+            child = self.writer(folder)
+            review.let_finish(child, lambda text: None)
+            self.assertEqual((child.returncode, (Path(folder) / "out").read_text()), (0, "tidied"))
+
+    def test_after_ctrl_c_it_doesnt_signal_the_writer_again(self):
+        import signal
+        with tempfile.TemporaryDirectory() as folder:
+            child = self.writer(folder)
+            child.send_signal(signal.SIGINT)   # Ctrl-C reaches every process in the terminal
+            review.INTERRUPTED.set()
+            try:
+                review.let_finish(child, lambda text: None)
+            finally:
+                review.INTERRUPTED.clear()
+            self.assertEqual((Path(folder) / "out").read_text(), "tidied")
 
 
 if __name__ == "__main__":
