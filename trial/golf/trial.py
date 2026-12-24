@@ -186,8 +186,8 @@ def writer_trial():
     author = start_core()
     repo = checkout(Path(tempfile.mkdtemp()) / "repo")
     longer, good = with_patch(repo, "orbit-longer.patch")[ORBIT], with_patch(repo, "orbit-good.patch")[ORBIT]
-    script = [("write_file", {"path": ORBIT, "content": longer}), ("check", {"full": True}),
-              ("write_file", {"path": ORBIT, "content": good}), ("check", {"full": True}),
+    script = [("write_file", {"path": ORBIT, "content": longer}), ("CI-check", {"full": True}),
+              ("write_file", {"path": ORBIT, "content": good}), ("CI-check", {"full": True}),
               ("submit", {"title": "Shorten the proof of orbit_momentumAction",
                           "description": "Shortens the proof of `orbit_momentumAction` by using the hypothesis directly."})]
     answers, system = [], []
