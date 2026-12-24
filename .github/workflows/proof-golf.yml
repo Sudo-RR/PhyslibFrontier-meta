@@ -1,0 +1,70 @@
+# The golf check (Reviewer/CI-scripts/70-proof-golf) with the real Lean, which the other tests stand in for: on a small
+# project, and on golfs merged into Physlib. Runs only when the check, or what it relies on, changes.
+name: Proof golf
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - '.github/workflows/proof-golf.yml'
+      - 'Reviewer/CI-scripts/70-proof-golf'
+      - 'Reviewer/CI-scripts/lib/proof_golf.lean'
+      - 'Reviewer/CI-scripts/lib/common.py'
+      - 'Reviewer/tests/*golf*'
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+env:
+  LAKE_CACHE_DIR: /tmp/lake-cache
+
+jobs:
+  small:
+    name: What it accepts and rejects
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Lean
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+            | sh -s -- -y --default-toolchain leanprover/lean4:v4.37.1
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: |
+          lake --version
+          python3 -m unittest -v Reviewer/tests/test_proof_golf.py
+
+  physlib:
+    name: Golfs merged into Physlib
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # The PhyslibFrontier commit the lemmas in physlib_golfs.json were chosen at.
+      REVISION: 39aded05dc998dcfadcea354cc0f4e16701bb3f9
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Get PhyslibFrontier and Lean
+        run: |
+          git clone -q https://frontier.physlib.io/PhyslibFrontier project
+          git -C project checkout -q --detach "$REVISION"
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+            | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Download the dependencies, as the reviewer does
+        working-directory: project
+        run: |
+          python3 - <<'EOF'
+          import subprocess, tomllib
+          with open("../Reviewer/reviewer.toml", "rb") as f:
+              subprocess.run(tomllib.load(f)["dependencies"]["command"], check=True)
+          EOF
+      - name: The verdict on each, and on cheating with the same lemma
+        env:
+          GOLF_PROJECT: ${{ github.workspace }}/project
+        run: python3 -m unittest -v Reviewer/tests/test_physlib_golfs.py

@@ -1981,11 +1981,12 @@ const KIND_WORDS = { direction: "Direction", question: "Question", paper: "Paper
 const GENERAL_TASKS = [
   { task: "clean-up", title: "Clean up", text: "Bring code in the library up to the standard of the Physlib handbook: simpler, shorter, clearer; and tidy questions' evidence." },
   { task: "attribution", title: "Attribution", text: "Find where work is badly attributed to the existing literature, and improve it." },
+  { task: "golf", title: "Proof golf", text: "Replace one proof by a shorter one that costs Lean less, and change nothing else." },
   { task: "bump", title: "Version bump", text: "Move the library to more recent versions of Physlib, Mathlib and Lean." },
 ];
 let waitingKind = "";
 let waitingShown = 8;
-const TASK_WORDS = { "clean-up": "Clean-up", attribution: "Attribution", bump: "Version bump" };
+const TASK_WORDS = { "clean-up": "Clean-up", attribution: "Attribution", golf: "Proof golf", bump: "Version bump" };
 
 // What a change is for, as a small label: the kind of goal, the task, or the Arena's own change.
 function kindLabel(change, goal) {

@@ -61,6 +61,12 @@ description = "Helps find places within the project where attribution to the exi
 permissions = ["PhyslibFrontier.lean", "./PhyslibFrontier/*.lean", "docs/references.bib"]
 prompt = "Tasks/Attribution/Prompt.md"
 
+[writer-task.golf]
+name = "Shorten one proof"
+description = "Replaces the proof of one lemma in ./PhyslibFrontier by a shorter one that costs Lean less, and changes nothing else: not the lemma's statement, not any other line. CI measures both proofs (Reviewer/CI-scripts/70-proof-golf). `work` never picks this task by itself: name it with --task golf."
+permissions = ["./PhyslibFrontier/*.lean"]
+prompt = "Tasks/Golf/Prompt.md"
+
 [writer-task.add-question]
 name = "Add a question approved on PhyslibArena"
 description = "Adds ./Questions/<id>/Question.md: a physics question a maintainer approved on PhyslibArena."

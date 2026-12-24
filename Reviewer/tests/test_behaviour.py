@@ -308,6 +308,68 @@ def evidence_fails(world, words):
     assert world.result == 1 and words in world.output, world.output
 
 
+# ------------------------------------------------------------ golf
+
+GOLFED = "PhyslibFrontier/QFT/Basic.lean"
+
+
+@steps.step("a golf change taking a proof from {old} to {new} tokens, and from {before} to {after} heartbeats")
+def golf_change(world, old, new, before, after):
+    world.folder = Path(tempfile.mkdtemp())
+    world.task, world.deleted = "golf", []
+    world.compared = {"declaration": "foo", "original": int(old), "replacement": int(new)}
+    world.heartbeats = {"original": int(before), "replacement": int(after)}
+
+
+@steps.step('it also deletes "{path}"')
+def golf_deletes(world, path):
+    world.deleted.append(path)
+
+
+@steps.step('its task is "{task}" instead')
+def not_golf(world, task):
+    world.task = task
+
+
+@steps.step("CI checks the golf")
+def run_golf(world):
+    script = ROOT / "Reviewer" / "CI-scripts" / "70-proof-golf"
+    loader = importlib.machinery.SourceFileLoader("proof_golf", str(script))
+    golf = importlib.util.module_from_spec(importlib.util.spec_from_loader("proof_golf", loader))
+    loader.exec_module(golf)
+    base = world.folder / "base"
+    for path in ("lakefile.toml", GOLFED, *world.deleted):
+        (base / path).parent.mkdir(parents=True, exist_ok=True)
+        (base / path).write_text("")
+    (world.folder / "changed.txt").write_text(GOLFED + "\n")
+    (world.folder / "task.txt").write_text(world.task + "\n")
+    world.measured = []
+
+    def measure(mode, *_):
+        world.measured.append(mode)
+        return world.compared if mode == "compare" else {"heartbeats": world.heartbeats[mode]}
+    with mock.patch.object(golf, "BASE", base), mock.patch("common.CHANGED_FILES", world.folder / "changed.txt"), \
+            mock.patch("common.TASK", world.folder / "task.txt"), mock.patch.object(golf, "measure", measure), \
+            mock.patch("builtins.print") as printed:
+        world.result = golf.main()
+    world.output = "\n".join(" ".join(map(str, c.args)) for c in printed.call_args_list)
+
+
+@steps.step("the golf passes")
+def golf_passes(world):
+    assert world.result == 0 and world.measured.count("replacement") == 3, world.output
+
+
+@steps.step("the golf passes, and nothing was measured")
+def golf_not_measured(world):
+    assert world.result == 0 and not world.measured, world.output
+
+
+@steps.step('the golf fails, saying "{words}"')
+def golf_fails(world, words):
+    assert world.result == 1 and words in world.output, world.output
+
+
 # ------------------------------------------------------------ claims
 
 def state(world, minutes=None):

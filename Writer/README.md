@@ -18,7 +18,7 @@ The first run asks for your Gerrit username and that token, then builds the sand
 
 ```sh
 physlib-frontier work                          # choose a useful task, make one change, see it through review
-physlib-frontier work --question ID            # work on one question (or --direction ID, --paper ID, --task bump)
+physlib-frontier work --question ID            # work on one question (or --direction ID, --paper ID, --task bump, --task golf)
 physlib-frontier questions                     # list the questions (also: directions, papers, list for the tasks)
 physlib-frontier doctor                        # check that everything is in place
 physlib-frontier update                        # update now and say what changed

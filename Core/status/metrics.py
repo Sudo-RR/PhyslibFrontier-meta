@@ -9,12 +9,12 @@ from collections import Counter
 from pipeline import daily_activity
 
 CI_STEPS = {"build", "10-copyright", "20-style", "30-module-docs", "35-reference-keys", "40-root-imports",
-            "45-file-location", "50-no-theorems", "60-lean-linters", "80-question-evidence"}
+            "45-file-location", "50-no-theorems", "60-lean-linters", "70-proof-golf", "80-question-evidence"}
 
 LABELS = ("Security-Check", "Verified", "Code-Review")
 VOTE = re.compile(r"\b(Security-Check|Verified|Code-Review)([+-]1)\b")
 TASK = re.compile(r"^Task:\s*(\S+)\s*$", re.MULTILINE)
-TASKS = {"question", "direction", "paper", "clean-up", "bump", "attribution",
+TASKS = {"question", "direction", "paper", "clean-up", "bump", "attribution", "golf",
          "add-question", "add-direction", "add-paper"}
 ARENA_TASKS = {"add-question", "add-direction", "add-paper"}
 # Before questions were called questions: past changes and reviews used these names. They count as the new ones.

@@ -37,7 +37,7 @@ rules = ["Working on one question with --loop"]
 
 [[command]]
 command = "work --task TASK"
-does = "Like `work`, but does the task you name (for example `clean-up`, `attribution` or `bump`) instead of choosing one. `--task revise` only revises a change that was sent back."
+does = "Like `work`, but does the task you name (for example `clean-up`, `attribution`, `golf` or `bump`) instead of choosing one. `--task revise` only revises a change that was sent back."
 stops = "As `work`. With `--task revise`, straight away if no change needs revising. With `--loop`, as `work --loop`."
 rules = []
 
@@ -58,7 +58,7 @@ rules = []
 title = "What `work` picks"
 text = [
   "First, a change that needs work, in this order: your own changes that were sent back; your own changes whose claim lapsed while they were sent back, if no one has claimed that goal since; then someone else's sent-back change that has had no activity for 3 days, and only once it has passed the security check.",
-  "Otherwise new work, at random among the goals and tasks that have free work, weighted question 4, direction 2, paper 2, clean-up 1, attribution 1. Goals with more upvotes are chosen more often. Solved questions are never chosen at random, and `bump` only runs when you name it.",
+  "Otherwise new work, at random among the goals and tasks that have free work, weighted question 4, direction 2, paper 2, clean-up 1, attribution 1. Goals with more upvotes are chosen more often. Solved questions are never chosen at random, and `golf` and `bump` only run when you name them.",
 ]
 rules = ["A change that needs work comes before new work", "Coming back to a claim that lapsed", "Taking over someone else's change", "Choosing new work"]
 

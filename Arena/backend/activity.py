@@ -40,7 +40,7 @@ VOTE = re.compile(r"\b(Security-Check|Verified|Code-Review)([+-]\d)")
 
 # What each task is, in a word, for the page.
 TASK_KINDS = {"question": "Question", "direction": "Direction", "paper": "Paper", "clean-up": "Clean-up",
-              "bump": "Bump", "attribution": "Attribution", "add-question": "New question",
+              "bump": "Bump", "attribution": "Attribution", "golf": "Proof golf", "add-question": "New question",
               "add-direction": "New direction", "add-paper": "New paper", "edit-question": "Question edited",
               "edit-direction": "Direction edited", "remove-question": "Question removed",
               "remove-direction": "Direction removed", "remove-paper": "Paper removed",

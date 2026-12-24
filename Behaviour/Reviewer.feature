@@ -369,6 +369,44 @@ Feature: What the reviewer does
       When CI checks the question evidence of a change to "Questions/q1/Evidence/Solution.lean"
       Then the question evidence check fails, saying "`foo` doesn't prove the same statement"
 
+  Rule: A golf change replaces one proof by a shorter one that costs Lean less
+
+    CI checks this for the `golf` task alone, by measuring both proofs. A golf change then gets the same
+    security check and code review as any other. (Lean, which does the measuring, is stood in for here;
+    Reviewer/tests/test_proof_golf.py runs the real one.)
+
+    Scenario: A golf change may only touch the library's Lean files
+      Given a change for the task "golf" that changes "PhyslibFrontier/QFT/Basic.lean" and "docs/references.bib"
+      When the reviewer checks what it touches
+      Then it fails, listing "docs/references.bib"
+
+    Scenario: A shorter proof that costs Lean less passes
+      Given a golf change taking a proof from 40 to 30 tokens, and from 900 to 800 heartbeats
+      When CI checks the golf
+      Then the golf passes
+
+    Scenario: A proof that isn't shorter fails
+      Given a golf change taking a proof from 40 to 40 tokens, and from 900 to 800 heartbeats
+      When CI checks the golf
+      Then the golf fails, saying "must have strictly fewer"
+
+    Scenario: A shorter proof that costs Lean more fails
+      Given a golf change taking a proof from 40 to 30 tokens, and from 900 to 1000 heartbeats
+      When CI checks the golf
+      Then the golf fails, saying "must take strictly fewer"
+
+    Scenario: A golf change that also deletes a file fails
+      Given a golf change taking a proof from 40 to 30 tokens, and from 900 to 800 heartbeats
+      And it also deletes "PhyslibFrontier/QFT/Other.lean"
+      When CI checks the golf
+      Then the golf fails, saying "PhyslibFrontier/QFT/Other.lean"
+
+    Scenario: A change for another task isn't measured
+      Given a golf change taking a proof from 40 to 50 tokens, and from 900 to 1000 heartbeats
+      And its task is "clean-up" instead
+      When CI checks the golf
+      Then the golf passes, and nothing was measured
+
   Rule: Static security checks, before anything is built
 
     Deterministic checks on the change's text, run before the AI security check and the build: no

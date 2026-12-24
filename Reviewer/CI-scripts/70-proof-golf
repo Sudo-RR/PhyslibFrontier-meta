@@ -1,0 +1,101 @@
+#!/usr/bin/env python3
+"""A change for the `golf` task replaces one proof by a shorter one that costs Lean less, and changes nothing else.
+
+Changes for other tasks aren't checked. For a `golf` change, in order, stopping at the first that fails:
+
+1. Scope: it modifies one library file, and adds and deletes none.
+2. Statement: the file is the same, byte for byte, outside the proof of one lemma, and the lemma has the same
+   name, universe parameters and elaborated type.
+3. Length: the new proof has strictly fewer tokens (the atoms and identifiers of Lean's syntax tree, so spaces,
+   line breaks and comments don't count).
+4. Cost: every run of the new proof takes strictly fewer heartbeats, Lean's own measure of work, than every run
+   of the old one.
+
+lib/proof_golf.lean parses, compares and measures the two versions, on top of the built library. That the new
+proof is correct, and rests on no new axiom, is for the build and 80-question-evidence, as for any change.
+
+Besides the usual input it reads `/ci-input/base/`, which for a `golf` change also holds every file the change
+modifies or deletes, as it was before.
+"""
+
+import json
+import os
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+LIB = Path(__file__).resolve().parent / "lib"
+sys.path.insert(0, str(LIB))
+from common import BOLD, GREEN, LIBRARY, RED, RESET, SOURCE, changed_files, task  # noqa: E402
+
+BASE = Path(os.environ.get("CI_BASE", "/ci-input/base"))
+BUILD_FILES = {"lakefile.toml", "lean-toolchain"}    # in BASE for every change (05-static-security)
+RUNS = 3        # of each version: a few proofs' heartbeats vary slightly from one process to the next
+PARALLEL = 2    # Lean processes at once, each loading Mathlib
+
+
+class Rejected(Exception):
+    """What the change must fix."""
+
+
+def golfed_file() -> str:
+    """The one file the change modifies."""
+    changed = changed_files()
+    before = sorted(path for file in BASE.rglob("*") if file.is_file()
+                    and (path := file.relative_to(BASE).as_posix()) not in BUILD_FILES)
+    if len(changed) != 1 or before != changed or not changed[0].startswith(f"{LIBRARY}/") \
+            or not changed[0].endswith(".lean"):
+        raise Rejected(f"Scope: a golf change modifies exactly one Lean file in {LIBRARY}/, and adds and deletes none. "
+                       f"This one touches: {', '.join(sorted({*changed, *before})) or 'nothing'}.")
+    return changed[0]
+
+
+def measure(mode: str, path: str, original: Path, replacement: Path) -> dict:
+    """Run lib/proof_golf.lean on the two versions of `path`."""
+    module = path.removesuffix(".lean").replace("/", ".")
+    done = subprocess.run(["lake", "env", "lean", "--run", str(LIB / "proof_golf.lean"), mode, module,
+                           str(original), str(replacement)], capture_output=True, text=True)
+    try:
+        result = json.loads(done.stdout.splitlines()[-1])
+        if "problem" in result:
+            raise Rejected(f"Proof: {result['problem']}")
+        numbers = [result[key] for key in (("original", "replacement") if mode == "compare" else ("heartbeats",))]
+        if done.returncode or any(type(number) is not int or number < 0 for number in numbers):
+            raise ValueError
+    except (IndexError, KeyError, TypeError, ValueError):
+        raise Rejected(f"lib/proof_golf.lean {mode} didn't finish:\n{(done.stdout + done.stderr)[-3000:]}") from None
+    return result
+
+
+def judge(path: str, original: Path, replacement: Path) -> str:
+    """What the golf saves, if it is one."""
+    result = measure("compare", path, original, replacement)
+    old, new = result["original"], result["replacement"]
+    if new >= old:
+        raise Rejected(f"Length: the proof went from {old} to {new} tokens; it must have strictly fewer.")
+    with ThreadPoolExecutor(PARALLEL) as pool:
+        counts = list(pool.map(lambda mode: measure(mode, path, original, replacement)["heartbeats"],
+                               ["original", "replacement"] * RUNS))
+    before, after = counts[::2], counts[1::2]
+    if max(after) >= min(before):
+        raise Rejected(f"Cost: the proof went from {before} to {after} heartbeats (in thousandths); every run of the "
+                       "new one must take strictly fewer than every run of the old one.")
+    return f"{result['declaration']}: {old} to {new} tokens, {min(before)} to {max(after)} heartbeats (in thousandths)."
+
+
+def main() -> int:
+    if task() != "golf":
+        print(f"{GREEN}Proof golf: not a change for the golf task, so there is nothing to check.{RESET}")
+        return 0
+    try:
+        path = golfed_file()
+        print(f"{GREEN}Proof golf: {judge(path, BASE / path, SOURCE / path)}{RESET}")
+        return 0
+    except Rejected as problem:
+        print(f"{BOLD}{RED}Proof golf: not accepted.{RESET}\n{problem}")
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

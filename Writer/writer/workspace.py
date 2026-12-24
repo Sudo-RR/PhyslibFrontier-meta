@@ -314,14 +314,16 @@ class Workspace:
             target = source / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, target, follow_symlinks=False)
-        changed, _ = self.changes(base)
+        changed, deleted = self.changes(base)
         (dest / "changed-files.txt").write_text("".join(f"{path}\n" for path in changed))
         (dest / "task.txt").write_text(f"{task_id}\n")
         # For the static security checks (05-static-security): the build files as they were before the change.
+        # For 70-proof-golf: every file a golf change touches, as it was.
         (dest / "base").mkdir()
-        for name in ("lakefile.toml", "lean-toolchain"):
+        for name in ["lakefile.toml", "lean-toolchain", *(changed + deleted if task_id == "golf" else [])]:
             text = self.committed_file(base, name)
             if text is not None:
+                (dest / "base" / name).parent.mkdir(parents=True, exist_ok=True)
                 (dest / "base" / name).write_text(text)
 
     # ------------------------------------------------------------ uploading

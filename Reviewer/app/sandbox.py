@@ -158,17 +158,20 @@ class Repo:
             "".join(f"{path}\n" for path in self.changed_files(rev, include_deleted=False)))
         (CI_INPUT / "task.txt").write_text(f"{task_id or ''}\n")
         # For the static security checks: the build files as they were before the change, and its message.
+        # For 70-proof-golf: every file a golf change touches, as it was (deleted ones too, which
+        # changed-files.txt leaves out).
         base = CI_INPUT / "base"
         if base.exists():
             clear(base)
         else:
             base.mkdir()
-        for name in ("lakefile.toml", "lean-toolchain"):
+        for name in ["lakefile.toml", "lean-toolchain", *(self.changed_files(rev) if task_id == "golf" else [])]:
             try:
                 text = self.file(self.base(rev), name)
             except DependencyError:
                 text = None
             if text is not None:
+                (base / name).parent.mkdir(parents=True, exist_ok=True)
                 (base / name).write_text(text)
         (CI_INPUT / "commit-message.txt").write_text(self.git("log", "-1", "--format=%B", rev).decode(errors="replace"))
 

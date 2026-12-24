@@ -5,6 +5,7 @@ The reviewer gives every CI script, read-only:
 - `/ci-input/changed-files.txt`: the files the change adds or modifies, one per line.
 - `/ci-input/source/`: the change's code, exactly as committed.
 - `/ci-input/task.txt`: the task the change names on its `Task:` line, if any.
+- `/ci-input/base/`: some files as they were before the change (05-static-security, 70-proof-golf).
 
 The scripts lint the files in `/ci-input/source/`, not in `/work`, because
 the build runs the change's code and could have modified `/work`.
