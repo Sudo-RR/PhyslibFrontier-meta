@@ -289,12 +289,53 @@ class OnlyWhatFailed(unittest.TestCase):
                     ("80-question-evidence", bad)]
         failing = main.failing_after_build(full_run)
         self.assertEqual(failing, {"20-style", "80-question-evidence"})
-        self.assertEqual(main.ci_only(False, failing), failing)      # fixing: just those again
-        self.assertIsNone(main.ci_only(True, failing))               # full=true: everything
-        self.assertIsNone(main.ci_only(False, set()))                 # nothing failed after the build: everything
         # When the build or a security check fails, nothing after it ran: the next run is a full one.
         self.assertEqual(main.failing_after_build([("05-static-security", ok), ("build", bad)]), set())
         self.assertEqual(main.failing_after_build([("05-static-security", bad)]), set())
+
+
+class InOrder(unittest.TestCase):
+    """main.ci_in_order: what one `CI-check` runs, in order. After a full run that found failures, those first;
+    even with full=true, the rest only once they pass, so nothing slow runs while what failed still fails."""
+
+    SCRIPTS = {"10-copyright", "20-style", "60-lean-linters", "80-question-evidence"}
+
+    def setUp(self):
+        try:
+            import main
+            import sandbox
+        except ImportError:
+            self.skipTest("needs the writer's packages")
+        self.main, self.ok, self.bad = main, sandbox.Result(0, ""), sandbox.Result(1, "no")
+        self.runs, self.still_failing = [], set()
+
+    def ci(self, only):
+        self.runs.append(only)
+        names = sorted(self.SCRIPTS if only is None else only)
+        return [("05-static-security", self.ok), ("build", self.ok),
+                *((name, self.bad if name in self.still_failing else self.ok) for name in names)]
+
+    def test_with_nothing_failing_it_runs_everything(self):
+        results, how = self.main.ci_in_order(self.ci, set(), True, self.SCRIPTS)
+        self.assertEqual((self.runs, how), ([None], "all"))
+        self.assertEqual(len(results), 2 + len(self.SCRIPTS))
+
+    def test_while_fixing_only_what_failed(self):
+        _, how = self.main.ci_in_order(self.ci, {"20-style"}, False, self.SCRIPTS)
+        self.assertEqual((self.runs, how), ([{"20-style"}], "failing"))
+
+    def test_a_full_run_stops_if_what_failed_still_fails(self):
+        self.still_failing = {"20-style"}
+        results, how = self.main.ci_in_order(self.ci, {"20-style"}, True, self.SCRIPTS)
+        self.assertEqual((self.runs, how), ([{"20-style"}], "failing"))   # the slow scripts never ran
+        self.assertFalse(dict(results)["20-style"].passed)
+
+    def test_once_what_failed_passes_a_full_run_runs_the_rest_but_not_it_again(self):
+        results, how = self.main.ci_in_order(self.ci, {"20-style"}, True, self.SCRIPTS)
+        self.assertEqual(self.runs, [{"20-style"}, self.SCRIPTS - {"20-style"}])
+        self.assertEqual(how, "all")
+        self.assertEqual(sorted(name for name, _ in results if name in self.SCRIPTS), sorted(self.SCRIPTS))
+        self.assertTrue(all(result.passed for _, result in results))
 
 
 class Fingerprint(unittest.TestCase):
