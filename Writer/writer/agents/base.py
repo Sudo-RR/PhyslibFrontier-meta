@@ -19,11 +19,14 @@ from __future__ import annotations
 import html
 import ipaddress
 import json
+import os
 import re
 import shutil
 import socket
 import subprocess
+import sys
 import tempfile
+import textwrap
 import threading
 import time
 import urllib.error
@@ -73,7 +76,33 @@ def tool_specs(tools: list) -> list[ToolSpec]:
     return specs
 
 
-# The tools whose calls aren't worth a line of their own in the log (their output is reported elsewhere).
+def terminal_width() -> int:
+    """How many columns the terminal the writer prints to has, or 0 when its output goes to a file or a pipe
+    (then lines aren't wrapped: whatever shows them later wraps them)."""
+    try:
+        return os.get_terminal_size(sys.stdout.fileno()).columns if sys.stdout.isatty() else 0
+    except (OSError, ValueError, AttributeError):
+        return 0
+
+
+def hang(lead: str, lines: list[str], width: int) -> str:
+    """`lead` and then the lines, each line after the first, and each wrapped piece, starting under the first
+    line's text (a hanging indent). Wrapped to `width` columns; not wrapped if it is 0, or so narrow that
+    the text would have fewer than 20 columns."""
+    indent = " " * len(lead)
+    if width - len(indent) < 20:
+        return lead + lines[0] + "".join("\n" + (indent + line if line else "") for line in lines[1:])
+    out = []
+    for number, line in enumerate(lines):
+        if not line and number:
+            out.append("")
+            continue
+        out.extend(textwrap.wrap(line, width, initial_indent=lead if number == 0 else indent,
+                                 subsequent_indent=indent, break_on_hyphens=False)
+                   or [(lead if number == 0 else indent).rstrip()])
+    return "\n".join(out)
+
+
 class Steps:
     """The agent's steps in one attempt, each shown as it happens, numbered, with the time since the attempt
     began: its tool calls (`tool(read_file): …`) and what it says between them (`agent: …`). So the output
@@ -82,9 +111,15 @@ class Steps:
 
     COMMAND = 140   # how much of a shell command a line shows
 
-    def __init__(self, log, clock=time.monotonic):
+    def __init__(self, log, clock=time.monotonic, width=None):
         self.log, self.clock = log, clock
+        self.width = width or terminal_width
         self.count, self.tools, self.started = 0, 0, clock()
+
+    def step(self, lead: str, text: str) -> None:
+        """One numbered step: `lead` then the text. A line too wide for the terminal is wrapped here, rather
+        than by the terminal, so its later lines start under the text, not at the left edge."""
+        self.log(hang(lead, [line.rstrip() for line in text.strip().splitlines()] or [""], self.width()))
 
     def elapsed(self) -> str:
         minutes, seconds = divmod(int(self.clock() - self.started), 60)
@@ -112,14 +147,12 @@ class Steps:
     def show(self, name: str, arguments: dict) -> None:
         self.count += 1
         self.tools += 1
-        self.log(f"  [{self.count} · {self.elapsed()}] {self.describe(name, arguments or {})}")
+        self.step(f"  [{self.count} · {self.elapsed()}] ", self.describe(name, arguments or {}))
 
     def say(self, text: str) -> None:
         """What the agent says between tool calls: a numbered step too, its later lines lined up under the first."""
-        lines = [line.rstrip() for line in text.strip().splitlines()] or [""]
         self.count += 1
-        lead = f"  [{self.count} · {self.elapsed()}] agent: "
-        self.log(lead + lines[0] + "".join("\n" + (" " * len(lead) + line if line else "") for line in lines[1:]))
+        self.step(f"  [{self.count} · {self.elapsed()}] agent: ", text)
 
     def summary(self) -> str:
         return (f"{self.count} step{'' if self.count == 1 else 's'} in {self.elapsed()}, "
