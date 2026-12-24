@@ -1,8 +1,8 @@
-"""trial.py reviewer|writer: the golf task end to end, on a Core, a reviewer and a writer run from this checkout.
+"""trial.py reviewer-1|reviewer-2|reviewer-3|writer: the golf task end to end, on a Core, a reviewer and a writer run from this checkout.
 
 Everything is the repository's own code in its --local mode, on this machine only. Changed here, in this checkout:
 addresses (nothing talks to the live Core or Arena), sizes that fit a small machine, and the AI, which a stand-in
-replaces. `reviewer`: changes pushed by hand, good and bad, and what the reviewer does with each. `writer`: the writer
+replaces. `reviewer-N`: changes pushed by hand, good and bad, and what the reviewer does with each (a third of them). `writer`: the writer
 makes a golf with a scripted agent, tries a bad one first, uploads it, and the reviewer merges it.
 """
 import base64, hashlib, http.server, json, os, re, subprocess, sys, tempfile, threading, time, urllib.request
@@ -54,7 +54,13 @@ def private(path, text):
 
 
 def start_core():
+    # On Linux a container reaches this machine at the bridge's address, where the local Core doesn't listen.
+    bridge = sh("docker", "network", "inspect", "bridge", "-f", "{{(index .IPAM.Config 0).Gateway}}",
+                stdout=subprocess.PIPE, text=True).stdout.strip()
+    edit("Core/compose.local.yaml", (r'^( +- )"127\.0\.0\.1:(.*:8080)"$', rf'\1"127.0.0.1:\2"\n\1"{bridge}:\2"'))
     sh("./Core/initial-setup", "--local", cwd=META)
+    sh("docker", "run", "--rm", "--add-host", "host.docker.internal:host-gateway", "alpine", "wget", "-q", "-T", "20", "-O", "-",
+       "http://host.docker.internal:8090/config/server/version")
     author = account("--create-account", "writer-1")
     saved = sh("docker", "run", "--rm", "-v", "physlib-core-local_setup-state:/s", "alpine", "cat", "/s/admin.json",
                stdout=subprocess.PIPE, text=True).stdout
@@ -80,13 +86,16 @@ def verdict(number, minutes):
     """Wait for the reviewer: (what became of the change, the reviewer's message, its steps that failed)."""
     end = time.time() + minutes * 60
     while time.time() < end:
+        container = sh("docker", "ps", "-aqf", "name=physlib-reviewer-local-reviewer", stdout=subprocess.PIPE, text=True).stdout.split()[0]
+        restarts = sh("docker", "inspect", "-f", "{{.RestartCount}}", container, stdout=subprocess.PIPE, text=True).stdout
+        assert int(restarts) < 5, "The reviewer keeps stopping; see its log."
         change = rest(f"changes/{number}?o=DETAILED_LABELS&o=MESSAGES")
         votes = {label: sorted({v.get("value", 0) for v in info.get("all", [])} - {0}) for label, info in change["labels"].items()}
         said = [m["message"] for m in change["messages"] if "CI: " in m["message"] or "blocked" in m["message"]]
         if said and (change["status"] == "MERGED" or any(-1 in v for v in votes.values())):
             failed = re.search(r"CI: failed \(([^)\n]*)\)", said[-1])
             return change["status"], said[-1], re.findall(r"`([^`]+)`", failed[1]) if failed else []
-        time.sleep(10)
+        time.sleep(30)
     raise SystemExit(f"No verdict on change {number} in {minutes} minutes.")
 
 
@@ -113,7 +122,7 @@ def with_patch(repo, patch):
     return files
 
 
-def reviewer_trial():
+def reviewer_trial(part):
     author = start_core()
     repo = checkout(Path(tempfile.mkdtemp()) / "repo")
 
@@ -138,6 +147,7 @@ def reviewer_trial():
         "a golf touching another kind of file": ("golf", "orbit-good.patch", lambda: (repo / "docs/references.bib").open("a").write("\n"),
                                                  "NEW", [], "docs/references.bib"),
     }
+    cases = dict(list(cases.items())[part - 1::3])
     numbers = {}
     for name, (task, patch, change, *_) in cases.items():
         sh("git", "-C", repo, "checkout", "-q", "--detach", "origin/main")
@@ -225,7 +235,8 @@ def writer_trial():
 
 if __name__ == "__main__":
     try:
-        {"reviewer": reviewer_trial, "writer": writer_trial}[sys.argv[1]]()
+        kind, _, part = sys.argv[1].partition("-")
+        reviewer_trial(int(part)) if kind == "reviewer" else writer_trial()
     except BaseException as problem:
         print(f"::error title=The trial broke::{type(problem).__name__}: {str(problem)[-1500:]}".replace("\n", "%0A"))
         raise
