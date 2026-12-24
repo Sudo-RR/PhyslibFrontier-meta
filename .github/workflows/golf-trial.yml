@@ -24,11 +24,11 @@ jobs:
       - name: Install gVisor, as reviewer servers have
         if: matrix.part == 'reviewer'
         run: |
-          cd "$RUNNER_TEMP"
-          url=https://storage.googleapis.com/gvisor/releases/release/latest/x86_64
-          for f in runsc containerd-shim-runsc-v1; do curl -sSfLO $url/$f; curl -sSfLO $url/$f.sha512; sha512sum -c $f.sha512; done
-          sudo install -m 755 runsc containerd-shim-runsc-v1 /usr/local/bin/
-          sudo /usr/local/bin/runsc install
+          curl -fsSL https://gvisor.dev/archive.key | sudo gpg --dearmor -o /usr/share/keyrings/gvisor.gpg
+          echo "deb [arch=amd64 signed-by=/usr/share/keyrings/gvisor.gpg] https://storage.googleapis.com/gvisor/releases release main" \
+            | sudo tee /etc/apt/sources.list.d/gvisor.list
+          sudo apt-get update -qq && sudo apt-get install -y -qq runsc
+          sudo runsc install
           sudo systemctl restart docker
           docker run --rm --runtime=runsc alpine true
       - name: Trial
