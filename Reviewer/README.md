@@ -139,7 +139,7 @@ A maintainer can make someone a **trusted reviewer**, on PhyslibArena's Maintain
 | --- | --- |
 | What a change may touch, and its other text checks | The server |
 | The AI security check and the code review | The trusted reviewer's computer, reading the change as text |
-| The static security checks, the build and CI | The server, in the sandbox, only if the trusted reviewer's security check passed |
+| The static security checks, the build and CI | The server, in the sandbox, only if the trusted reviewer's security check passed and their code review didn't send the change back (then the server votes at once, and the next patch set is built and checked) |
 | The votes, and merging | The server, naming the trusted reviewer |
 
 - **Only text leaves the server.** A job carries the change exactly as the server describes it for its own AI checks, and the prompts and handbook pages it would use itself. The trusted reviewer's model gets it on standard input, with no tools (Claude Code in its safe mode, the API, or Codex with its tools switched off); nothing of the change is checked out, built or run on their computer.
