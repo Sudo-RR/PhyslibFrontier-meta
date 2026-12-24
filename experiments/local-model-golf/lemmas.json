@@ -1,0 +1,164 @@
+[
+ {
+  "lemma": "localizedComp_adjoint",
+  "file": "Physlib/CondensedMatter/TightBindingChain/Basic.lean",
+  "statement": "lemma localizedComp_adjoint (m n : Fin T.N) (ψ φ : T.HilbertSpace) :\n    ⟪|m⟩⟨n| ψ, φ⟫_ℂ = ⟪ψ, |n⟩⟨m| φ⟫_ℂ ",
+  "original": ":= by\n  simp only [localizedComp, LinearMap.coe_mk, AddHom.coe_mk]\n  rw [inner_smul_left, inner_smul_right, inner_conj_symm]\n  ring",
+  "human": ":= by\n  simp only [localizedComp, LinearMap.coe_mk, AddHom.coe_mk, inner_smul_left, inner_smul_right,\n    inner_conj_symm]\n  ring",
+  "original_tokens": 20,
+  "human_tokens": 18
+ },
+ {
+  "lemma": "quadSol",
+  "file": "Physlib/Particles/SuperSymmetry/MSSMNu/AnomalyCancellation/Basic.lean",
+  "statement": "lemma quadSol (S : MSSMACC.QuadSols) : accQuad S.val = 0 ",
+  "original": ":= by\n  have hS := S.quadSol\n  simp only [HomogeneousQuadratic, MSSMACC_quadraticACCs] at hS\n  exact hS ⟨0, by simp⟩",
+  "human": ":= S.quadSol ⟨0, by simp⟩",
+  "original_tokens": 23,
+  "human_tokens": 8
+ },
+ {
+  "lemma": "accel_zero",
+  "file": "Physlib/ClassicalMechanics/FreeParticle/Basic.lean",
+  "statement": "lemma accel_zero (s : FreeParticle) (q : Trajectory) (h : ∀ t, s.NewtonsSecondLaw q t) :\n    ∀ t, deriv (deriv q) t = 0 ",
+  "original": ":= by\n  intro t\n  have h₀ : s.mass ≠ 0 := ne_of_gt s.mass_pos\n  have h1 := h t\n  exact (mul_eq_zero.mp h1).resolve_left h₀",
+  "human": ":=\n  fun t => (mul_eq_zero.mp (h t)).resolve_left s.mass_pos.ne'",
+  "original_tokens": 27,
+  "human_tokens": 16
+ },
+ {
+  "lemma": "normSq_Φ2_eq_gramVector",
+  "file": "Physlib/Particles/BeyondTheStandardModel/TwoHDM/GramMatrix.lean",
+  "statement": "lemma normSq_Φ2_eq_gramVector (H : TwoHiggsDoublet) :\n    ‖H.Φ2‖ ^ 2 = (1/2 : ℝ) * (H.gramVector (Sum.inl 0) - H.gramVector (Sum.inr 2)) ",
+  "original": ":= by\n  trans (gramMatrix H 1 1).re\n  · simp [gramMatrix]\n    rw [← Complex.ofReal_pow, Complex.ofReal_re]\n  · rw [gramMatrix_eq_component_gramVector]\n    simp",
+  "human": ":= by\n  trans (gramMatrix H 1 1).re\n  · simp [gramMatrix, ← Complex.ofReal_pow]\n  · rw [gramMatrix_eq_component_gramVector]\n    simp",
+  "original_tokens": 30,
+  "human_tokens": 26
+ },
+ {
+  "lemma": "deriv_component",
+  "file": "Physlib/SpaceAndTime/Space/Derivatives/Basic.lean",
+  "statement": "lemma deriv_component (μ ν : Fin d) (x : Space d) :\n    (deriv ν (fun x => x μ) x) = if ν = μ then 1 else 0 ",
+  "original": ":= by\n  by_cases h' : ν = μ\n  · subst h'\n    simp\n  · rw [deriv_component_diff ν μ]\n    simp only [right_eq_ite_iff, zero_ne_one, imp_false]\n    simpa using h'\n    simpa using h'",
+  "human": ":= by\n  obtain rfl | h' := eq_or_ne ν μ\n  · simp\n  · simp [deriv_component_diff ν μ x h', h']",
+  "original_tokens": 34,
+  "human_tokens": 23
+ },
+ {
+  "lemma": "quadBiLin_decomp",
+  "file": "Physlib/Particles/BeyondTheStandardModel/RHN/AnomalyCancellation/Basic.lean",
+  "statement": "lemma quadBiLin_decomp (S T : (SMνCharges n).Charges) :\n    quadBiLin S T = ∑ i, Q S i * Q T i - 2 * ∑ i, U S i * U T i +\n        ∑ i, D S i * D T i - ∑ i, L S i * L T i + ∑ i, E S i * E T i ",
+  "original": ":= by\n  rw [quadBiLin]\n  rw [BiLinearSymm.mk₂_toFun_apply]\n  repeat rw [Finset.sum_add_distrib]\n  repeat rw [← Finset.mul_sum]\n  simp only [SMνSpecies_numberCharges, toSpecies_apply, Fin.isValue, neg_mul, one_mul, add_left_inj]\n  ring",
+  "human": ":= by\n  rw [quadBiLin]\n  rw [BiLinearSymm.mk₂_toFun_apply]\n  repeat rw [Finset.sum_add_distrib]\n  repeat rw [← Finset.mul_sum]\n  simp only [toSpecies_apply, Fin.isValue, neg_mul, one_mul, add_left_inj]\n  ring",
+  "original_tokens": 37,
+  "human_tokens": 35
+ },
+ {
+  "lemma": "quantaWaveNumber_exp_add_one",
+  "file": "Physlib/CondensedMatter/TightBindingChain/Basic.lean",
+  "statement": "lemma quantaWaveNumber_exp_add_one (n : Fin T.N) (k : T.QuantaWaveNumber) :\n    Complex.exp (Complex.I * k * (n + 1).val * T.a) =\n    Complex.exp (Complex.I * k * n * T.a) * Complex.exp (Complex.I * k * T.a) ",
+  "original": ":= by\n  have hn : n = (n + 1) - 1 := by exact Eq.symm (add_sub_cancel_right n 1)\n  conv_rhs =>\n    rw [hn, quantaWaveNumber_exp_sub_one, mul_assoc, ← Complex.exp_add]\n    simp",
+  "human": ":= by\n  conv_rhs =>\n    rw [show n = (n + 1) - 1 from (add_sub_cancel_right n 1).symm,\n      quantaWaveNumber_exp_sub_one, mul_assoc, ← Complex.exp_add]\n    simp",
+  "original_tokens": 39,
+  "human_tokens": 35
+ },
+ {
+  "lemma": "C₁₃_eq_add_sq",
+  "file": "Physlib/Particles/FlavorPhysics/CKMMatrix/StandardParameterization/StandardParameters.lean",
+  "statement": "lemma C₁₃_eq_add_sq (V : Quotient CKMMatrixSetoid) : C₁₃ V = √ (VudAbs V ^ 2 + VusAbs V ^ 2) ",
+  "original": ":= by\n  rw [C₁₃, θ₁₃, Real.cos_arcsin, S₁₃]\n  have h1 : 1 - VubAbs V ^ 2 = VudAbs V ^ 2 + VusAbs V ^ 2 := by\n    linear_combination - (VAbs_sum_sq_row_eq_one V 0)\n  rw [h1]",
+  "human": ":= by\n  rw [C₁₃, θ₁₃, Real.cos_arcsin, S₁₃, ← VudAbs_sq_add_VusAbs_sq]",
+  "original_tokens": 45,
+  "human_tokens": 15
+ },
+ {
+  "lemma": "trajectory_equationOfMotion",
+  "file": "Physlib/ClassicalMechanics/DampedHarmonicOscillator/Solution.lean",
+  "statement": "lemma trajectory_equationOfMotion (IC : InitialConditions) :\n    S.EquationOfMotion (S.trajectory IC) ",
+  "original": ":= by\n  by_cases hUnder : S.IsUnderdamped\n  · exact S.trajectory_equationOfMotion_of_underdamped IC hUnder\n  · by_cases hCritical : S.IsCriticallyDamped\n    · exact S.trajectory_equationOfMotion_of_criticallyDamped IC hCritical\n    · have hOver : S.IsOverdamped := by\n        rw [IsOverdamped, IsUnderdamped] at *\n        exact lt_of_le_of_ne (not_lt.mp hUnder) (Ne.symm hCritical)\n      exact S.trajectory_equationOfMotion_of_overdamped IC hOver",
+  "human": ":= by\n  rcases S.isUnderdamped_or_isCriticallyDamped_or_isOverdamped with hS | hS | hS\n  · exact S.trajectory_equationOfMotion_of_underdamped IC hS\n  · exact S.trajectory_equationOfMotion_of_criticallyDamped IC hS\n  · exact S.trajectory_equationOfMotion_of_overdamped IC hS",
+  "original_tokens": 52,
+  "human_tokens": 25
+ },
+ {
+  "lemma": "deriv_hubbleConstant_neg_iff",
+  "file": "Physlib/Cosmology/FLRW/Basic.lean",
+  "statement": "lemma deriv_hubbleConstant_neg_iff\n    {a : Time → ℝ} {t : Time}\n    (ha : DifferentiableAt ℝ a t) (hd_a : DifferentiableAt ℝ (∂ₜ a) t)\n    (haz : a t ≠ 0) (hd_az : ∂ₜ a t ≠ 0) :\n    ∂ₜ (hubbleConstant a) t < 0 ↔ -1 < decelerationParameter a t ",
+  "original": ":= by\n  have hH : hubbleConstant a t ≠ 0 := hubbleConstant_ne_zero hd_az haz\n  have hHsq : 0 < (hubbleConstant a t) ^ 2 :=\n    (sq_nonneg _).lt_of_ne (Ne.symm (pow_ne_zero _ hH))\n  rw [deriv_hubbleConstant_eq_neg_sq_mul ha hd_a haz hd_az]\n  constructor <;> intro h <;> nlinarith",
+  "human": ":= by\n  rw [deriv_hubbleConstant_eq_neg_sq_mul ha hd_a haz hd_az]\n  constructor <;> intro h <;> nlinarith [sq_pos_iff.mpr (hubbleConstant_ne_zero hd_az haz)]",
+  "original_tokens": 59,
+  "human_tokens": 25
+ },
+ {
+  "lemma": "numChiralU_eq_sum_sub_numAntiChiralU",
+  "file": "Physlib/StringTheory/FTheory/SU5/Fluxes/Basic.lean",
+  "statement": "lemma numChiralU_eq_sum_sub_numAntiChiralU (F : FluxesTen) :\n    F.numChiralU = (chiralIndicesOfU F).sum - F.numAntiChiralU ",
+  "original": ":= by\n  have h1 : (chiralIndicesOfU F) =\n    (chiralIndicesOfU F).filter (fun x => 0 ≤ x) +\n    (chiralIndicesOfU F).filter (fun x => ¬ 0 ≤ x) := by\n      exact Eq.symm (Multiset.filter_add_not (fun x => 0 ≤ x) F.chiralIndicesOfU)\n  rw [h1]\n  simp [chiralIndicesOfU, numChiralU, numAntiChiralU]",
+  "human": ":= by\n  simpa only [numChiralU, numAntiChiralU, not_le, eq_sub_iff_add_eq] using\n    Multiset.sum_filter_add_sum_filter_not (s := chiralIndicesOfU F) (fun x => 0 ≤ x)",
+  "original_tokens": 75,
+  "human_tokens": 30
+ },
+ {
+  "lemma": "energy_localizedState",
+  "file": "Physlib/CondensedMatter/TightBindingChain/Basic.lean",
+  "statement": "lemma energy_localizedState (n : Fin T.N) (htn : 1 < T.N) : ⟪|n⟩, T.hamiltonian |n⟩⟫_ℂ = T.E0 ",
+  "original": ":= by\n  rw [hamiltonian_apply_localizedState]\n  simp only [smul_add, inner_sub_right, inner_add_right]\n  erw [inner_smul_right, inner_smul_right, inner_smul_right]\n  simp only [localizedState_orthonormal_eq_ite, ↓reduceIte, mul_one, left_eq_add,\n    Fin.one_eq_zero_iff, mul_ite, mul_zero, sub_eq_self]\n  split_ifs with h1 h2\n  · omega\n  · omega\n  · rename_i h2\n    have hn : (-1 : Fin T.N) = 0 := by\n      trans n - n\n      · nth_rewrite 1 [h2]\n        exact Eq.symm (sub_sub_cancel_left n 1)\n      · exact Fin.sub_self\n    aesop\n  · simp",
+  "human": ":= by\n  rw [hamiltonian_apply_localizedState]\n  simp only [smul_add, inner_sub_right, inner_add_right, inner_smul_right,\n    localizedState_orthonormal_eq_ite, ↓reduceIte, mul_one, left_eq_add, eq_sub_iff_add_eq,\n    add_eq_left, Fin.one_eq_zero_iff, mul_ite, mul_zero, sub_eq_self]\n  simp [show T.N ≠ 1 from by omega]",
+  "original_tokens": 93,
+  "human_tokens": 48
+ },
+ {
+  "lemma": "space_fun_of_time_deriv_eq_zero",
+  "file": "Physlib/SpaceAndTime/TimeAndSpace/Basic.lean",
+  "statement": "lemma space_fun_of_time_deriv_eq_zero {d} {M} [NormedAddCommGroup M] [NormedSpace ℝ M]\n    {f : Time → Space d → M} (hf : Differentiable ℝ ↿f)\n    (h : ∀ t x, ∂ₜ (f · x) t = 0) :\n    ∃ (g : Space d → M), ∀ t x, f t x = g x ",
+  "original": ":= by\n  use fun x => f 0 x\n  intro t x\n  simp only\n  change (fun t' => f t' x) t = (fun t' => f t' x) 0\n  apply is_const_of_fderiv_eq_zero (f := fun t' => f t' x) (𝕜 := ℝ)\n  · fun_prop\n  intro t\n  ext r\n  simp only [_root_.zero_apply]\n  trans r.val • (fderiv ℝ (fun t' => f t' x) t) 1\n  · rw [← map_smul]\n    congr\n    ext\n    simp\n  rw [← Time.deriv_eq, h t x, smul_zero]",
+  "human": ":= by\n  use fun x => f 0 x\n  intro t x\n  apply is_const_of_fderiv_eq_zero (f := fun t' => f t' x) (𝕜 := ℝ)\n  · fun_prop\n  intro t\n  ext r\n  simp only [_root_.zero_apply]\n  trans r.val • (fderiv ℝ (fun t' => f t' x) t) 1\n  · rw [← map_smul]\n    congr\n    ext\n    simp\n  rw [← Time.deriv_eq, h t x, smul_zero]",
+  "original_tokens": 103,
+  "human_tokens": 79
+ },
+ {
+  "lemma": "grad",
+  "file": "Physlib/Mathematics/VariationalCalculus/IsLocalizedfunctionTransform.lean",
+  "statement": "lemma grad : IsLocalizedFunctionTransform fun (ψ : Space d → ℝ) x => Space.grad ψ x ",
+  "original": ":= by\n  intro K cK\n  use (Metric.cthickening 1 K)\n  constructor\n  · exact IsCompact.cthickening cK\n  · intro φ φ' hφ x hx\n    dsimp\n    simp [Space.grad_eq_sum, Space.deriv]\n    congr\n    funext i\n    congr 2\n    refine Filter.EventuallyEq.fderiv_eq ?_\n    apply Filter.eventuallyEq_of_mem (s := Metric.thickening 1 K)\n    refine mem_interior_iff_mem_nhds.mp ?_\n    rw [@mem_interior]\n    use Metric.thickening 1 K\n    simp only [subset_refl, true_and]\n    apply And.intro\n    · exact Metric.isOpen_thickening\n    · rw [@Metric.mem_thickening_iff_exists_edist_lt]\n      use x\n      simpa using hx\n    · intro x hx\n      have hx' : x ∈ Metric.cthickening 1 K := Metric.thickening_subset_cthickening 1 K hx\n      simp_all",
+  "human": ":= by\n  intro K cK\n  use (Metric.cthickening 1 K)\n  constructor\n  · exact IsCompact.cthickening cK\n  · intro φ φ' hφ x hx\n    dsimp\n    simp [Space.grad_eq_sum, Space.deriv]\n    congr\n    funext i\n    congr 2\n    have h : φ =ᶠ[nhds x] φ' := by\n      apply Filter.eventuallyEq_of_mem (s := Metric.thickening 1 K)\n      · apply Metric.isOpen_thickening.mem_nhds\n        exact Metric.self_subset_thickening one_pos K hx\n      · intro y hy\n        exact hφ y (Metric.thickening_subset_cthickening 1 K hy)\n    exact Filter.EventuallyEq.fderiv_eq h",
+  "original_tokens": 103,
+  "human_tokens": 81
+ },
+ {
+  "lemma": "limit_S_sphere(r",
+  "file": "Physlib/Cosmology/FLRW/Basic.lean",
+  "statement": "lemma limit_S_sphere(r : ℝ) :\n    Tendsto (fun k : ℝ => k * Real.sin (r / k)) atTop (𝓝 r) ",
+  "original": ":= by\n  have h_sin_deriv : Filter.Tendsto (fun x : ℝ => Real.sin x / x) (nhdsWithin 0 {0}ᶜ) (nhds 1) := by\n    simpa [div_eq_inv_mul] using Real.hasDerivAt_sin 0 |> HasDerivAt.tendsto_slope_zero\n  by_cases hr : r = 0\n  · simp [hr]\n  · have h_subst : Filter.Tendsto (fun k : ℝ => Real.sin (r / k) / (r / k)) Filter.atTop (𝓝 1) := by\n      refine h_sin_deriv.comp <| tendsto_inf.mpr\n        ⟨tendsto_const_nhds.div_atTop tendsto_id, tendsto_principal.mpr\n          <| eventually_ne_atTop 0 |> Eventually.mono <| by aesop⟩\n    convert h_subst.const_mul r using 2 <;> field_simp",
+  "human": ":= by\n  have hg : Tendsto (fun k : ℝ => 1 / k) atTop (𝓝[≠] 0) := by\n    simpa only [one_div] using tendsto_inv_atTop_nhdsGT_zero.mono_right (nhdsGT_le_nhdsNE 0)\n  exact ((tendsto_sin_rx_over_x r).comp hg).congr fun k => by\n    simp only [Function.comp_apply, mul_one_div, div_div_eq_mul_div, div_one, mul_comm]",
+  "original_tokens": 114,
+  "human_tokens": 68
+ },
+ {
+  "lemma": "isComplete_mono",
+  "file": "Physlib/Particles/SuperSymmetry/SU5/ChargeSpectrum/Completions.lean",
+  "statement": "lemma isComplete_mono {x y : ChargeSpectrum 𝓩} (h : x ⊆ y) (hx : IsComplete x) :\n    IsComplete y ",
+  "original": ":= by\n  simp [IsComplete] at *\n  rw [subset_def] at h\n  refine ⟨?_, ?_, ?_, ?_⟩\n  · by_contra hn\n    simp only [Bool.not_eq_true, Option.isSome_eq_false_iff, Option.isNone_iff_eq_none] at hn\n    have h1 := h.1\n    have hx1 := hx.1\n    rw [Option.isSome_iff_exists] at hx1\n    obtain ⟨a, ha⟩ := hx1\n    rw [hn, ha] at h1\n    simp at h1\n  · by_contra hn\n    simp only [Bool.not_eq_true, Option.isSome_eq_false_iff, Option.isNone_iff_eq_none] at hn\n    have h1 := h.2.1\n    have hx1 := hx.2.1\n    rw [Option.isSome_iff_exists] at hx1\n    obtain ⟨a, ha⟩ := hx1\n    rw [hn, ha] at h1\n    simp at h1\n  · by_contra hn\n    simp_all\n  · by_contra hn\n    simp_all",
+  "human": ":= by\n  rw [subset_def] at h\n  obtain ⟨hd, hu, h5, h10⟩ := h\n  obtain ⟨hxd, hxu, hx5, hx10⟩ := hx\n  refine ⟨?_, ?_, ?_, ?_⟩\n  · obtain ⟨a, ha⟩ := Option.isSome_iff_exists.mp hxd\n    rw [ha, Option.toFinset_some, Finset.singleton_subset_iff, Option.mem_toFinset] at hd\n    exact Option.isSome_of_mem hd\n  · obtain ⟨a, ha⟩ := Option.isSome_iff_exists.mp hxu\n    rw [ha, Option.toFinset_some, Finset.singleton_subset_iff, Option.mem_toFinset] at hu\n    exact Option.isSome_of_mem hu\n  · exact fun hy => hx5 (Finset.subset_empty.mp (hy ▸ h5))\n  · exact fun hy => hx10 (Finset.subset_empty.mp (hy ▸ h10))",
+  "original_tokens": 142,
+  "human_tokens": 128
+ },
+ {
+  "lemma": "FluxesTen.chiralIndicesOfE_le_three_of_noExotics",
+  "file": "Physlib/StringTheory/FTheory/SU5/Fluxes/NoExotics/ChiralIndices.lean",
+  "statement": "lemma FluxesTen.chiralIndicesOfE_le_three_of_noExotics (F : FluxesTen) (hF : NoExotics F)\n    (ci : ℤ) (hci : ci ∈ F.chiralIndicesOfE) : ci ≤ 3 ",
+  "original": ":= by\n  by_contra hn\n  simp at hn\n  let s := (Multiset.filter (fun x => 3 < x) F.chiralIndicesOfE)\n  let s' := (Multiset.filter (fun x => x ≤ 3) F.chiralIndicesOfE)\n  have hmems : 0 < s.card := by\n    refine Multiset.card_pos_iff_exists_mem.mpr ?_\n    use ci\n    simp [s]\n    exact ⟨hci, hn⟩\n  have hsum : s.card • 4 ≤ s.sum := by\n    apply Multiset.card_nsmul_le_sum\n    simp [s]\n    omega\n  have hsumle4 : 4 ≤ s.sum := by\n    simp at hsum\n    omega\n  have hs'sum : 0 ≤ s'.sum := by\n    apply Multiset.sum_nonneg\n    simp [s']\n    exact fun i hi _ => chiralIndicesOfE_noneg_of_noExotics F hF i hi\n  have hsum' : s.sum + s'.sum = F.chiralIndicesOfE.sum := by\n    rw [← Multiset.sum_add]\n    congr\n    conv_rhs => rw [← Multiset.filter_add_not (fun x => 3 < x) F.chiralIndicesOfE]\n    simp [s, s']\n  rw [F.chiralIndicesOfE_sum_eq_three_of_noExotics hF] at hsum'\n  omega",
+  "human": ":= by\n  have hle := Multiset.single_le_sum\n    (fun x hx => chiralIndicesOfE_noneg_of_noExotics F hF x hx) ci hci\n  rwa [F.chiralIndicesOfE_sum_eq_three_of_noExotics hF] at hle",
+  "original_tokens": 166,
+  "human_tokens": 27
+ },
+ {
+  "lemma": "deriv_mathematicalPartitionFunctionBetaReal",
+  "file": "Physlib/StatisticalMechanics/CanonicalEnsemble/Finite.lean",
+  "statement": "lemma deriv_mathematicalPartitionFunctionBetaReal (b : ℝ) :\n    deriv 𝓒.mathematicalPartitionFunctionBetaReal b = -𝓒.meanEnergyNumerator b ",
+  "original": ":= by\n  classical\n  unfold mathematicalPartitionFunctionBetaReal meanEnergyNumerator\n  have h_each (i : ι) :\n      HasDerivAt (fun b => Real.exp (-b * 𝓒.energy i))\n        (-𝓒.energy i * Real.exp (-b * 𝓒.energy i)) b := by\n    have h_lin : HasDerivAt (fun b => (-𝓒.energy i) * b) (-𝓒.energy i) b := by\n      simpa using (hasDerivAt_id b).const_mul (-𝓒.energy i)\n    have h_exp :\n        HasDerivAt (fun b => Real.exp ((-𝓒.energy i) * b))\n          (Real.exp ((-𝓒.energy i) * b) * (-𝓒.energy i)) b := h_lin.exp\n    have h_eq :\n        (fun b => Real.exp (-b * 𝓒.energy i))\n          = (fun b => Real.exp ((-𝓒.energy i) * b)) := by\n      funext x; ring_nf\n    simpa [h_eq, mul_comm, mul_left_comm, mul_assoc]\n      using h_exp\n  have h_sum :\n      HasDerivAt (fun b => ∑ i, Real.exp (-b * 𝓒.energy i))\n        (∑ i, -𝓒.energy i * Real.exp (-b * 𝓒.energy i)) b :=\n    HasDerivAt.fun_sum fun i a => h_each i\n  have h_deriv := h_sum.deriv\n  simpa [Finset.sum_neg_distrib] using h_deriv",
+  "human": ":= by\n  unfold mathematicalPartitionFunctionBetaReal meanEnergyNumerator\n  have hd : ∀ c : ℝ, HasDerivAt (fun x => Real.exp (-x * c)) (-c * Real.exp (-b * c)) b := by\n    intro c\n    have h : HasDerivAt (fun x => -x * c) (-c) b := by\n      simpa using (hasDerivAt_id b).neg.mul_const c\n    simpa [mul_comm] using h.exp\n  have h_sum : HasDerivAt (fun x => ∑ i, Real.exp (-x * 𝓒.energy i))\n      (∑ i, -𝓒.energy i * Real.exp (-b * 𝓒.energy i)) b :=\n    HasDerivAt.fun_sum fun i _ => hd (𝓒.energy i)\n  simpa [Finset.sum_neg_distrib] using h_sum.deriv",
+  "original_tokens": 253,
+  "human_tokens": 145
+ }
+]

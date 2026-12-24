@@ -1,0 +1,55 @@
+# Experiment: can Theorem Desk's local model, on a CPU, golf proofs that Proof-Golf/check accepts?
+name: Local model golf
+
+on:
+  push:
+    paths:
+      - '.github/workflows/local-model-golf.yml'
+      - 'experiments/local-model-golf/**'
+
+permissions:
+  contents: read
+
+jobs:
+  golf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        lemma: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Get the model (in the background), PhyslibFrontier and Lean
+        env:
+          LAKE_CACHE_DIR: /tmp/lake-cache
+        run: |
+          # The files Theorem Desk pins, in its theoremdesk/tools/tools.json.
+          mkdir -p "$RUNNER_TEMP/ai/llama"
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/ai/model.gguf" https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/3885219b6810b007914f3a7950a8d1b469d598a5/Qwen3.5-9B-Q4_K_M.gguf &
+          model=$!
+          git clone -q https://frontier.physlib.io/PhyslibFrontier project
+          git -C project checkout -q --detach "$(cat Reviewer/Proof-Golf/revision)"
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"; export PATH="$HOME/.elan/bin:$PATH"
+          (cd project && python3 -c 'import subprocess,tomllib;subprocess.run(tomllib.load(open("../Reviewer/reviewer.toml","rb"))["dependencies"]["command"],check=True)')
+          curl -sSfL --retry 3 -o llama.tar.gz https://github.com/ggml-org/llama.cpp/releases/download/b12774/llama-b12774-bin-ubuntu-vulkan-x64.tar.gz
+          wait "$model"
+          sha256sum -c - <<EOF
+          75b7044df1232bd5bc78ffc753f14a5a44d9f3b5c67228b6103705c57084d02d  llama.tar.gz
+          03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8  $RUNNER_TEMP/ai/model.gguf
+          EOF
+          tar -xzf llama.tar.gz -C "$RUNNER_TEMP/ai/llama"
+      - name: Golf
+        run: |
+          server=$(find "$RUNNER_TEMP/ai/llama" -name llama-server -type f)
+          "$server" --model "$RUNNER_TEMP/ai/model.gguf" --host 127.0.0.1 --port 8080 --no-webui --n-gpu-layers 0 \
+            --jinja --ctx-size 16384 --parallel 1 > server.log 2>&1 &
+          for _ in $(seq 120); do curl -sf http://127.0.0.1:8080/health > /dev/null && break; sleep 2; done
+          curl -sf http://127.0.0.1:8080/health || { tail -30 server.log; exit 1; }
+          status=0; python3 -u experiments/local-model-golf/golf_model.py ${{ matrix.lemma }} > out.txt 2>&1 || status=$?
+          cat out.txt; grep -E 'eval time' server.log | tail -8 || true
+          [ "$status" = 0 ] || echo "::error::$(tail -c 1500 out.txt | sed ':a;N;$!ba;s/\n/%0A/g')"
+          exit "$status"
