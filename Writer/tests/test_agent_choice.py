@@ -76,13 +76,13 @@ class Auto(unittest.TestCase):
                      "work --agent opencode --model"):
             self.assertIn(line, message)
 
-    def test_reviewing_uses_only_claude(self):
+    def test_reviewing_tries_the_same_three(self):
+        self.assertEqual(self.choose(*self.agents(claude=None), reviewing="review"), "codex")
         with self.assertRaises(SystemExit) as stop:
-            self.choose(*self.agents(claude=None), reviewing="write-review")
-        self.assertIn("Reviewing for the servers uses Claude", str(stop.exception))
-        self.assertNotIn("Codex, on your ChatGPT subscription:", str(stop.exception))   # never tried for this
+            self.choose(*self.agents(claude=None, codex="missing"), reviewing="write-review")
+        self.assertIn("the reviewer servers' own models", str(stop.exception))
         self.assertIn("write-review --agent api", str(stop.exception))
-        self.assertEqual(self.choose(*self.agents(claude=None, key=True), reviewing="review"), "api")
+        self.assertEqual(self.choose(*self.agents(claude=None, codex="missing", key=True), reviewing="review"), "api")
 
     def test_a_named_agent_is_used_as_named(self):
         with mock.patch.object(codex_cli, "problem", return_value=None), \
@@ -130,8 +130,7 @@ class Launcher(unittest.TestCase):
             message = self.cli.no_agent_ready("work", ["work", "--loop"])
             self.assertIn("No agent to write with", message)
             self.assertIn("physlib-frontier work --agent api", message)
-            self.assertIn("Reviewing for the servers uses Claude",
-                          self.cli.no_agent_ready("write-review", ["write-review"]))
+            self.assertIn("Nothing to review with", self.cli.no_agent_ready("write-review", ["write-review"]))
             # Nothing to check: a named agent (the writer checks it), or a command that runs none.
             self.assertIsNone(self.cli.no_agent_ready("work", ["work", "--agent", "ollama"]))
             self.assertIsNone(self.cli.no_agent_ready("work", ["work", "--agent=api"]))

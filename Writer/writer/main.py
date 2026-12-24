@@ -795,7 +795,7 @@ def choose_agent(asked: str | None, cfg: dict, reviewing: str | None = None) -> 
     """Which backend runs the agent (agents/): --agent, or [agent] backend in writer.toml. "auto" is the first
     of Claude Code, Codex and your Anthropic API key that is ready (agents/choice.py), saying so if it isn't
     Claude Code; with none ready, it stops and says how to run each. For reviewing (`reviewing`: the command,
-    review or write-review), only Claude Code and the API key: the reviewer servers use Claude."""
+    review or write-review), the same three, which run the reviewer servers' own models (review.py)."""
     agent = asked or cfg["agent"].get("backend", "auto")
     if agent == "auto":
         found: dict[str, str] = {}

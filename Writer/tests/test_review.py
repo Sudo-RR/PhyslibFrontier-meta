@@ -141,9 +141,34 @@ class RateLimits(unittest.TestCase):
 
 @unittest.skipUnless(LOADED, "needs the writer's packages")
 class Refusals(unittest.TestCase):
-    def test_only_claude_reviews(self):
-        with self.assertRaises(SystemExit):
-            review.run({"arena": {"url": "https://arena"}}, {"ai": {"model": "m"}}, "codex", 1, print)
+    def test_only_the_reviewers_own_models(self):
+        for backend in ("ollama", "openai", "opencode"):
+            with self.assertRaises(SystemExit) as stopped:
+                review.run({"arena": {"url": "https://arena"}}, {"ai": {"model": "m"}}, backend, 1, print)
+            self.assertIn("--agent codex", str(stopped.exception))
+
+    def test_codex_reviews_on_the_reviewers_openai_model(self):
+        reviewer_cfg = {"ai": {"model": "claude-opus-5-5", "openai": {"model": "gpt-6.2-sol"}}}
+        seen = {}
+
+        def stop_once_ready(cfg, login):
+            seen["cfg"] = cfg
+            raise SystemExit("stop here")
+        with mock.patch.object(review, "out_of_date", return_value=None), \
+                mock.patch.object(review, "ready", side_effect=stop_once_ready), \
+                mock.patch.object(review.agents.backend("codex"), "offers", return_value=True):
+            with self.assertRaises(SystemExit):
+                review.run({"agents": {"codex": {"model": "gpt-5-mini"}}}, reviewer_cfg, "codex", 1, print)
+        self.assertEqual(seen["cfg"]["agents"]["codex"]["model"], "gpt-6.2-sol")   # not the writer's own choice
+        with mock.patch.object(review, "out_of_date", return_value=None), \
+                mock.patch.object(review.agents.backend("codex"), "offers", return_value=False):
+            with self.assertRaises(SystemExit) as stopped:
+                review.run({}, reviewer_cfg, "codex", 1, print)
+            self.assertIn("doesn't offer gpt-6.2-sol", str(stopped.exception))
+        with mock.patch.object(review, "out_of_date", return_value=None):
+            with self.assertRaises(SystemExit) as stopped:   # the reviewers took away their OpenAI model
+                review.run({}, {"ai": {"model": "claude-opus-5-5"}}, "codex", 1, print)
+            self.assertIn("no model for openai", str(stopped.exception))
 
     def keys_in(self, folder):
         return mock.patch.multiple(review, SECRETS=folder / "secrets", SIGNING_KEY=folder / "secrets" / "key")

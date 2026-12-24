@@ -14,9 +14,10 @@ import tempfile
 from pathlib import Path
 
 # Tried in this order when no agent is named: your Claude subscription, then your ChatGPT subscription, then an
-# Anthropic API key you stored. Reviewing for the servers tries only Claude, which the reviewer servers use.
+# Anthropic API key you stored. Reviewing for the servers tries the same, and only these: each runs the model the
+# reviewer servers use (Claude, or OpenAI's through Codex), not one of your choosing.
 WRITING = ("claude", "codex", "api")
-REVIEWING = ("claude", "api")
+REVIEWING = WRITING
 
 WHAT = {"claude": "Claude Code, on your Claude subscription", "codex": "Codex, on your ChatGPT subscription",
         "api": "your Anthropic API key"}
@@ -94,13 +95,16 @@ def none_ready(found: dict[str, str], reviewing: str | None = None, launcher: bo
     if reviewing:
         api = (f"{c(reviewing + ' --agent api')}   (it asks for the key the first time)" if on_launcher else
                f"{setup_command('--api', launcher)}, then: {c(reviewing + ' --agent api')}")
-        return (f"Nothing to review with. Reviewing for the servers uses Claude, as the reviewer servers do, and "
-                f"neither way of running it is ready:\n{tried}\n\n"
+        return (f"Nothing to review with. Reviewing for the servers runs the reviewer servers' own models, Claude or "
+                f"OpenAI's, and none of the ways of running them is ready:\n{tried}\n\n"
                 "Set one up, then run it again:\n"
-                "  Claude subscription:  install Claude Code (https://claude.com/claude-code) and run\n"
-                f"                        `claude auth login`, then: {c(reviewing)}\n"
-                f"  Anthropic API key:    {api}\n\n"
-                f"To write without reviewing, on Codex or another agent, use {c('work')} instead.")
+                "  Claude subscription:   install Claude Code (https://claude.com/claude-code) and run\n"
+                f"                         `claude auth login`, then: {c(reviewing)}\n"
+                "  ChatGPT subscription:  install Codex (`npm install -g @openai/codex`) and run `codex login`,\n"
+                f"                         signing in with ChatGPT, then: {c(reviewing)}\n"
+                f"  Anthropic API key:     {api}\n\n"
+                f"To write without reviewing, on another agent (Ollama, an OpenAI-style API, opencode), use "
+                f"{c('work')} instead.")
     api = (f"{c('work --agent api')}   (it asks for the key the first time)" if on_launcher else
            f"{setup_command('--api', launcher)}, then: {c('work --agent api')}")
     return (f"No agent to write with. With no --agent, the writer tries each of these in turn, and none is "
