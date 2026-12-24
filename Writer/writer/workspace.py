@@ -357,6 +357,13 @@ class Workspace:
     def push(self, url: str, user: str, password_file: Path, branch: str, ready: bool = False) -> str:
         """Upload HEAD for review (`ready`: also mark a work-in-progress change ready for review).
         The password reaches git through a helper, never a command line."""
+        # The branch as it is now, first: git leaves out of the upload only what it knows the Core has, from the
+        # branch's latest commit. If that commit merged while the agent worked and git doesn't have it, the upload
+        # would carry the project's whole history (over 1 MB by now) instead of just the change. Best effort.
+        try:
+            self.git("fetch", "-q", "--no-tags", url, f"+refs/heads/{branch}:refs/remotes/core/{branch}")
+        except (RuntimeError, subprocess.SubprocessError, OSError):
+            pass
         askpass = self.data / "askpass.sh"
         askpass.write_text(f'#!/bin/sh\ncat "{password_file}"\n')
         askpass.chmod(0o700)
