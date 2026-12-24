@@ -282,6 +282,14 @@ class Refusals(unittest.TestCase):
                 review.run({"arena": {"url": "https://arena"}}, {"ai": {"model": "m"}}, "claude", 1, print)
         self.assertIn("latest", str(stopped.exception))
 
+    def test_write_review_passes_its_limits_to_its_reviewer_half(self):
+        self.assertEqual(review.reviewing_command(1, "claude"),
+                         ["review", "--self-review-only", "--for-write-review", "--capacity", "1", "--agent", "claude"])
+        command = review.reviewing_command(2, "codex", per_hour=6, per_day=40)
+        self.assertEqual(command[command.index("--max-per-hour") + 1], "6")
+        self.assertEqual(command[command.index("--max-per-day") + 1], "40")
+        self.assertIn("--self-review-only", command)
+
     def test_write_review_passes_its_options_to_work(self):
         self.assertEqual(main.strip_option(["--loop", "--capacity", "2", "--question", "q"], "--capacity"),
                          ["--loop", "--question", "q"])

@@ -1106,7 +1106,8 @@ def main() -> int:
         for option in ("--max-per-hour", "--max-per-day"):
             passed = strip_option(passed, option)
         passed = [a for a in passed if a != "--self-review-only"]   # write-review reviews only its own anyway
-        return review.write_and_review(passed, cfg, reviewer_cfg, backend, args.capacity, log, login=login)
+        return review.write_and_review(passed, cfg, reviewer_cfg, backend, args.capacity, log, login=login,
+                                       per_hour=args.max_per_hour, per_day=args.max_per_day)
     if args.task == "work":
         return work(args, cfg, reviewer_cfg, tasks, project_url)
     if args.loop or args.work_task or args.change:
