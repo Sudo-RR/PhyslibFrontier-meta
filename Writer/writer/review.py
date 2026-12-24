@@ -499,8 +499,16 @@ def run(cfg: dict, reviewer_cfg: dict, backend: str, capacity: int, log, until=N
     return code
 
 
+def reviewing_command(capacity: int, backend: str, per_hour: int | None = None,
+                      per_day: int | None = None) -> list[str]:
+    """write-review's reviewer half: `review`, only your own changes, with write-review's capacity, agent and
+    limits (--max-per-hour, --max-per-day)."""
+    return ["review", "--self-review-only", "--for-write-review", "--capacity", str(capacity), "--agent", backend,
+            *(["--max-per-hour", str(per_hour)] if per_hour else []), *(["--max-per-day", str(per_day)] if per_day else [])]
+
+
 def write_and_review(argv: list[str], cfg: dict, reviewer_cfg: dict, backend: str, capacity: int, log,
-                     login: str | None = None) -> int:
+                     login: str | None = None, per_hour: int | None = None, per_day: int | None = None) -> int:
     """`write-review`: write a change (`work`, in a separate process) and review it, and only it, for the
     servers in this one, so the two never share anything. Like `work`, one change by default, seen through
     review until it merges or is abandoned; with --loop, one after another until Ctrl-C."""
@@ -518,7 +526,7 @@ def write_and_review(argv: list[str], cfg: dict, reviewer_cfg: dict, backend: st
     # The writer half runs on the same as the reviewer half, unless --agent says otherwise.
     named = any(arg == "--agent" or arg.startswith("--agent=") for arg in argv)
     writing = ["work", *argv] if named else ["work", "--agent", backend, *argv]
-    reviewing = ["review", "--self-review-only", "--for-write-review", "--capacity", str(capacity), "--agent", backend]
+    reviewing = reviewing_command(capacity, backend, per_hour, per_day)
     log("Writing in a separate process: " + " ".join(writing))
     INTERRUPTED.clear()
     writer, reviewer = start(writing), start(reviewing)
