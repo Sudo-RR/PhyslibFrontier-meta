@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "writer"))
-from workspace import ROOT_FILE, PathError, Workspace, merge_root_imports  # noqa: E402
+from workspace import GIT_SAFETY, ROOT_FILE, PathError, Workspace, merge_root_imports  # noqa: E402
 
 CHANGE_ID = "Change-Id: I" + "0" * 40
 
@@ -233,6 +233,14 @@ class MergingRootImports(unittest.TestCase):
     def test_a_change_that_edited_more_than_imports_is_left_to_the_agent(self):
         base = "/- header -/\nimport M.A\n"
         self.assertIsNone(merge_root_imports(base, base + "import M.B\n", "/- new header -/\nimport M.A\nimport M.C\n"))
+
+
+class OverHTTP11(unittest.TestCase):
+    def test_every_git_command_talks_http_1_1_to_the_core(self):
+        # Older gits (2.43, say) send a push bigger than 1 MB over HTTP/2 with their chunked framing still in it,
+        # and the Core's Gerrit fails it with HTTP 500. Over HTTP/1.1 it goes through, at any size.
+        settings = [GIT_SAFETY[i + 1] for i, arg in enumerate(GIT_SAFETY) if arg == "-c"]
+        self.assertIn("http.version=HTTP/1.1", settings)
 
 
 if __name__ == "__main__":

@@ -33,7 +33,11 @@ GIT_SAFETY = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false",
               "-c", "credential.helper=",
               # Never look into a repository inside the workspace (it would run with that one's settings).
               "-c", "diff.ignoreSubmodules=all", "-c", "submodule.recurse=false",
-              "-c", "status.submoduleSummary=false"]
+              "-c", "status.submoduleSummary=false",
+              # Over HTTP/2, a push bigger than git's upload buffer (1 MB) reaches the Core's Gerrit with git's
+              # chunked framing still in it, and Gerrit fails it ("RPC failed; HTTP 500"; "Invalid packet line
+              # header" in Gerrit's log). Over HTTP/1.1 chunked uploads work, at any size.
+              "-c", "http.version=HTTP/1.1"]
 # The git commands that read the work tree: before each, any `.git` planted in the workspace is removed.
 WORK_TREE_COMMANDS = {"add", "checkout", "cherry-pick", "clean", "commit", "diff", "ls-files", "reset", "status"}
 GITLINK = "160000"   # the mode git gives a repository inside the work tree (a submodule)
