@@ -178,6 +178,16 @@ Feature: What the reviewer does
       And the change was built and its CI run on the server
       And the review passes, naming @alice and when she finished
 
+    Scenario: A change a trusted reviewer's code review sends back isn't built
+      Their code review is done before the server builds anything, so when it sends the change back the server
+      votes at once: the next patch set is built and checked. Most changes pass CI, and over half are sent back
+      by the code review.
+
+      Given a trusted reviewer, @alice, is online and her code review sends the change back
+      When the reviewer reviews a change
+      Then nothing was built
+      And the code review sends it back, naming @alice, and says CI wasn't run
+
     Scenario: A change a trusted reviewer's security check blocks is never built
       Given a trusted reviewer, @alice, is online and blocks the change
       When the reviewer reviews a change

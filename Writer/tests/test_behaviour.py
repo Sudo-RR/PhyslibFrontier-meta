@@ -475,7 +475,7 @@ def change_of_size(world, added, deleted):
 
 @steps.step("the agent runs check")
 def runs_check(world):
-    world.said = tool(sized_context(world), "check").call({})
+    world.said = tool(sized_context(world), "CI-check").call({})
 
 
 @steps.step("it is told the change adds {added} lines and deletes {deleted}")
