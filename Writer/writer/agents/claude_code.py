@@ -74,7 +74,7 @@ def _subscription_env() -> dict:
     env.update(ISOLATION_ENV)
     # Commands such as a full build can take a long time; let one tool call run for up to 3 hours. Claude Code also
     # gives up on a tool call that has said nothing for 5 minutes, whatever MCP_TOOL_TIMEOUT says ("sent no
-    # response or progress for 305s"), and a full `check` can take longer: the agent then called it again, and
+    # response or progress for 305s"), and a full `CI-check` can take longer: the agent then called it again, and
     # that call ran the whole CI again for nobody. The writer's server entry says so too (TOOL_TIMEOUT_MS).
     env["MCP_TOOL_TIMEOUT"] = str(TOOL_TIMEOUT_MS)
     env["CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT"] = str(TOOL_TIMEOUT_MS)

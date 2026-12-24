@@ -190,7 +190,8 @@ class Sandbox:
                only: set[str] | None = None) -> list[tuple[str, Result]]:
         """Every CI script the reviewers run, as the reviewers run them: those whose names start with `0`
         (the static security checks) first, then, if they pass, the build, then the others. `progress(name,
-        number, total)` is told as each one starts, since some take minutes and say nothing until they end.
+        number, total)` is told as each one starts, since some take minutes and say nothing until they end, and
+        `progress(name, number, total, result)` as it ends.
         With `only`, of the scripts after the build just those (the static security checks and the build always
         run: they're quick, and nothing else can run without them)."""
         if error := self._ensure_dependencies():
@@ -212,17 +213,24 @@ class Sandbox:
             if progress:
                 progress(name, started[0], total)
 
+        def ended(name: str, result: Result) -> Result:
+            if progress:
+                progress(name, started[0], total, result)
+            return result
+
         def script(name: str) -> tuple[str, Result]:
             starting(name)
-            return name, self._run([f"/ci-scripts/{name}"], mounts=self._work_mounts(ci_input), network="none",
-                                   workdir="/work", timeout_minutes=self.cfg["command_timeout_minutes"])
+            return name, ended(name, self._run([f"/ci-scripts/{name}"], mounts=self._work_mounts(ci_input),
+                                                network="none", workdir="/work",
+                                                timeout_minutes=self.cfg["command_timeout_minutes"]))
         # Before the build: they read the change as text, and nothing of it is built unless they pass.
         results = [script(name) for name in scripts if name.startswith("0")]
         if not all(result.passed for _, result in results):
             return results
         starting("build")
-        results.append(("build", self._run(build_command, mounts=self._work_mounts(), network="none",
-                                           workdir="/work", timeout_minutes=self.cfg["command_timeout_minutes"])))
+        results.append(("build", ended("build", self._run(build_command, mounts=self._work_mounts(), network="none",
+                                                          workdir="/work",
+                                                          timeout_minutes=self.cfg["command_timeout_minutes"]))))
         if not results[-1][1].passed:
             return results
         results += [script(name) for name in scripts if not name.startswith("0")]

@@ -119,7 +119,7 @@ import handbook  # noqa: E402
 import local_review  # noqa: E402
 import selfupdate  # noqa: E402
 from agent import Context, make_tools, system_prompt  # noqa: E402
-from agents.base import AgentError, Steps, Timeline, UsageLimit  # noqa: E402
+from agents.base import AgentError, Steps, Timeline, UsageLimit, clock_text  # noqa: E402
 from agents import choice  # noqa: E402
 from sandbox import DependencyError, Sandbox, check_docker
 from workspace import Workspace, allowed
@@ -536,7 +536,7 @@ def first_revisable(candidates: list[dict], tasks: dict, me: int, number: int | 
 
 def change_size(workspace: Workspace, base: str, may_change) -> tuple[int, int]:
     """Lines a change adds and deletes since `base`, in the files it would upload, not counting the
-    scratchpad (the writers' notes). `check` reports it; about 500 added is the rough upper limit."""
+    scratchpad (the writers' notes). `CI-check` reports it; about 500 added is the rough upper limit."""
     changed, deleted = workspace.changes(base)
     files = [path for path in changed + deleted if may_change(path) and not path.endswith("Scratchpad.md")]
     return workspace.line_counts(base, files)
@@ -669,7 +669,7 @@ def up_to_date_note(branch: str, conflicts: list[str], resolved: bool) -> str:
     return note + (f"These files conflict: {', '.join(conflicts)}. Each conflicting part is marked in the file, "
                    f"`<<<<<<<` to `=======` being the latest `{branch}` (what others merged since) and `=======` to "
                    f"`>>>>>>>` this change. Resolve every one, keeping what both sides meant, and remove the markers: "
-                   "`check` fails while any are left. If the conflicts show that the latest "
+                   "`CI-check` fails while any are left. If the conflicts show that the latest "
                    f"`{branch}` already does much of what this change did, or makes it pointless, call `abandon` "
                    "instead of submit, saying why.")
 
@@ -869,7 +869,7 @@ CARRY_ON = """## Carrying on
 
 You have already worked on this change: the project folder holds your work so far, and \
 `<review_feedback>` says why it doesn't pass yet, from the same checks the reviewers run. Don't \
-start again. Read what's there, fix every point, run `check` and `review` until both pass, then \
+start again. Read what's there, fix every point, run `CI-check` and `review` until both pass, then \
 submit. Your title and description describe the whole change as it now stands."""
 
 
@@ -909,8 +909,48 @@ def ci_fingerprint(ci_input: Path, scripts: Path, *settings: object) -> str:
     return digest.hexdigest()
 
 
+class CIProgress:
+    """A CI run's progress, as it goes: a line as each script (and the build) ends, saying whether it passed and
+    how long it took, and, while one runs long (the build, the question evidence's kernel check), a line each
+    minute saying it's still running."""
+
+    EVERY = 60
+
+    def __init__(self, log, clock=time.monotonic, tick: float = 5.0):
+        self.log, self.clock = log, clock
+        self.current: tuple[str, int, int, float] | None = None
+        self.said_minutes = 0
+        self._stop = threading.Event()
+        if tick:
+            threading.Thread(target=self._ticks, args=(tick,), daemon=True).start()
+
+    def __call__(self, name: str, number: int, total: int, result=None) -> None:
+        if result is None:
+            self.current, self.said_minutes = (name, number, total, self.clock()), 0
+            return
+        took = clock_text(self.clock() - self.current[3]) if self.current else "?"
+        self.current = None
+        verdict = "passed" if result.passed else f"FAILED (exit code {result.code})"
+        self.log(f"    CI {number}/{total} {name}: {verdict} in {took}")
+
+    def tick(self) -> None:
+        current = self.current
+        if current:
+            minutes = int(self.clock() - current[3]) // self.EVERY
+            if minutes > self.said_minutes:
+                self.said_minutes = minutes
+                self.log(f"    CI {current[1]}/{current[2]} {current[0]}: still running ({minutes}:00)")
+
+    def _ticks(self, every: float) -> None:
+        while not self._stop.wait(every):
+            self.tick()
+
+    def stop(self) -> None:
+        self._stop.set()
+
+
 def ci_only(full: bool, failing: set[str]) -> set[str] | None:
-    """Which CI scripts after the build a `check` runs: None for all of them (asked for, or nothing failed in the
+    """Which CI scripts after the build a `CI-check` runs: None for all of them (asked for, or nothing failed in the
     last full run, or it's unknown what did), or just those that failed in the last full run."""
     return None if full or not failing else set(failing)
 
@@ -1264,7 +1304,7 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
     passed_ci = {"fingerprint": None, "failing": set()}   # the last run that passed, which a run on the very same files would repeat
 
     def check(full: bool = True) -> str:
-        """The reviewers' CI on the change. `full=False` (the agent's `check` while it fixes things): after a full run
+        """The reviewers' CI on the change. `full=False` (the agent's `CI-check` while it fixes things): after a full run
         that found failing scripts, only those again, with the static security checks and the build; otherwise,
         and with `full`, everything. Only a full run that passes counts as passing."""
         workspace.prepare_ci_input(base, DATA / "ci-input", task_id)
@@ -1272,21 +1312,20 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
         fingerprint = ci_fingerprint(DATA / "ci-input", CI_SCRIPTS, sandbox.deps_volume,
                                      reviewer_cfg["ci"]["build_command"])
         if fingerprint == passed_ci["fingerprint"] and not marked:
-            # The agent's last `check` passed on exactly these files: a run now could only say the same, and the
+            # The agent's last `CI-check` passed on exactly these files: a run now could only say the same, and the
             # build and the question evidence check can take minutes.
             log("    CI: every check already passed on exactly these files; not running them again.")
             return passed_ci["report"]
-        started = time.monotonic()
         only = ci_only(full, passed_ci["failing"])
         if only:
             log(f"    CI: only what failed in the last full run ({', '.join(sorted(only))}), with the static "
                 "security checks and the build.")
 
-        def progress(name: str, number: int, total: int) -> None:
-            # Some take minutes (the build, the question evidence's kernel check) and print nothing till they end.
-            minutes, seconds = divmod(int(time.monotonic() - started), 60)
-            log(f"    CI {number}/{total} ({minutes}:{seconds:02d}): {name}")
-        results = sandbox.run_ci(reviewer_cfg["ci"]["build_command"], DATA / "ci-input", progress, only=only)
+        progress = CIProgress(log)
+        try:
+            results = sandbox.run_ci(reviewer_cfg["ci"]["build_command"], DATA / "ci-input", progress, only=only)
+        finally:
+            progress.stop()
         passed, report = ci_report(results)
         if only is None:
             passed_ci["failing"] = failing_after_build(results)
@@ -1298,7 +1337,7 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
         if only:
             return (("These now pass" if passed and not marked else "Some still fail")
                     + f": only what failed in the last full run ({', '.join(sorted(only))}) was run again, with the "
-                    "static security checks and the build. When you think the change is ready, run `check` with "
+                    "static security checks and the build. When you think the change is ready, run `CI-check` with "
                     "full=true, which runs everything, as the reviewers do.\n\n" + report)
         return ("All checks passed.\n\n" if passed and not marked else "Some checks failed.\n\n") + report
 
