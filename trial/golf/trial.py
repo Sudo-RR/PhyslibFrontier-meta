@@ -107,6 +107,16 @@ def record(name, ok, detail):
     print(f"::{'notice' if ok else 'error'} title={'OK' if ok else 'UNEXPECTED'} {name}::{text}", flush=True)
 
 
+def build_log(number):
+    """The errors and warnings in the reviewer's whole build log (its message has only the end), and the machine's state."""
+    text = subprocess.run(["docker", "compose", "-p", "physlib-reviewer-local", "exec", "-T", "reviewer", "cat",
+                           f"/data/logs/{number}-1/build.log"], capture_output=True, text=True, errors="replace").stdout
+    lines = [line for line in text.splitlines() if re.search(r"error|warning|✖|⚠|sorry|killed|memory|space", line, re.I) and "bad import" not in line]
+    state = subprocess.run("df -h / | tail -1; free -m | sed -n 2,3p; sudo dmesg | grep -iE 'oom|killed|i/o error' | tail -5",
+                           shell=True, capture_output=True, text=True).stdout
+    return "\n".join(lines[:25])[:2200] + "\n" + state
+
+
 def checkout(folder):
     sh("git", "clone", "-q", f"{CORE}/PhyslibFrontier", folder)
     for key, value in (("user.name", "writer-1"), ("user.email", "writer-1@example.com")):
@@ -166,7 +176,9 @@ def reviewer_trial(part):
     start_reviewer()
     for index, (name, (*_, status, steps, words)) in enumerate(cases.items()):
         got = verdict(numbers[name], 90 if index == 0 else 50)
-        record(name, got[0] == status and got[2] == steps and words in got[1], f"{got[0]}, failed steps {got[2]}\n{got[1]}")
+        log = build_log(numbers[name]) if "build" in got[2] else ""
+        record(name, got[0] == status and got[2] == steps and words in got[1] + log,
+               f"{got[0]}, failed steps {got[2]}\n{log or got[1]}")
 
 
 def writer_trial():
