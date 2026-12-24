@@ -970,10 +970,21 @@ class CIProgress:
         self._stop.set()
 
 
-def ci_only(full: bool, failing: set[str]) -> set[str] | None:
-    """Which CI scripts after the build a `CI-check` runs: None for all of them (asked for, or nothing failed in the
-    last full run, or it's unknown what did), or just those that failed in the last full run."""
-    return None if full or not failing else set(failing)
+def ci_in_order(run, failing: set[str], full: bool, scripts: set[str]) -> tuple[list, str]:
+    """The CI runs for one `CI-check`, in order. `run(only)` runs the static security checks, the build and the
+    scripts in `only` (None: all of them); `failing` is what failed after the build in the last full run, and
+    `scripts` every script after the build. Returns (results, how): "all" when every script has run on these
+    files, "failing" when only what failed last time did, after the build, as asked (not `full`), or because it
+    still fails: nothing slow runs while that's so. With nothing failing, or nothing known, it runs everything."""
+    if not failing:
+        return run(None), "all"
+    first = run(set(failing))
+    if not full or not all(result.passed for _, result in first):
+        return first, "failing"
+    # What failed passes now: the rest, on the same files; those that just passed aren't run again.
+    rest = scripts - set(failing)
+    later = run(rest) if rest else [step for step in first if step[0] not in failing]
+    return later + [step for step in first if step[0] in failing], "all"
 
 
 def failing_after_build(results) -> set[str]:
@@ -1328,7 +1339,8 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
     def check(full: bool = True) -> str:
         """The reviewers' CI on the change. `full=False` (the agent's `CI-check` while it fixes things): after a full run
         that found failing scripts, only those again, with the static security checks and the build; otherwise,
-        and with `full`, everything. Only a full run that passes counts as passing."""
+        and with `full`, everything. A full run after one that found failing scripts runs those first, and the rest
+        only once they pass: nothing slow runs while what failed still fails. Only a full run that passes counts."""
         workspace.prepare_ci_input(base, DATA / "ci-input", task_id)
         marked = workspace.marked(conflicts) if conflicts else []
         fingerprint = ci_fingerprint(DATA / "ci-input", CI_SCRIPTS, sandbox.deps_volume,
@@ -1338,30 +1350,44 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
             # build and the question evidence check can take minutes.
             log("    CI: every check already passed on exactly these files; not running them again.")
             return passed_ci["report"]
-        only = ci_only(full, passed_ci["failing"])
-        if only:
-            log(f"    CI: only what failed in the last full run ({', '.join(sorted(only))}), with the static "
-                "security checks and the build.")
+        failing = set(passed_ci["failing"])
 
-        progress = CIProgress(log)
-        try:
-            results = sandbox.run_ci(reviewer_cfg["ci"]["build_command"], DATA / "ci-input", progress, only=only)
-        finally:
-            progress.stop()
+        def run(only: set[str] | None) -> list:
+            progress = CIProgress(log)
+            try:
+                return sandbox.run_ci(reviewer_cfg["ci"]["build_command"], DATA / "ci-input", progress, only=only)
+            finally:
+                progress.stop()
+
+        def conflict_note(report: str) -> str:
+            return (f"These files still hold conflict markers (<<<<<<< and >>>>>>>): {', '.join(marked)}. "
+                    f"Resolve them.\n\n{report}") if marked else report
+
+        names = ", ".join(sorted(failing))
+        if failing:
+            log(f"    CI: first what failed in the last full run ({names}), with the static security checks and "
+                "the build" + (", then, once those pass, everything else." if full else "."))
+        scripts = {path.name for path in CI_SCRIPTS.iterdir()
+                   if path.is_file() and os.access(path, os.X_OK) and not path.name.startswith("0")}
+        results, how = ci_in_order(run, failing, full, scripts)
         passed, report = ci_report(results)
-        if only is None:
+        if how == "all":
             passed_ci["failing"] = failing_after_build(results)
             if passed and not marked:
                 passed_ci.update(fingerprint=fingerprint, report="All checks passed.\n\n" + report)
-        if marked:
-            report = (f"These files still hold conflict markers (<<<<<<< and >>>>>>>): {', '.join(marked)}. "
-                      f"Resolve them.\n\n{report}")
-        if only:
-            return (("These now pass" if passed and not marked else "Some still fail")
-                    + f": only what failed in the last full run ({', '.join(sorted(only))}) was run again, with the "
-                    "static security checks and the build. When you think the change is ready, run `CI-check` with "
-                    "full=true, which runs everything, as the reviewers do.\n\n" + report)
-        return ("All checks passed.\n\n" if passed and not marked else "Some checks failed.\n\n") + report
+            return conflict_note(("All checks passed.\n\n" if passed and not marked else "Some checks failed.\n\n")
+                                 + report)
+        if failing_after_build(results) or passed:
+            passed_ci["failing"] = failing_after_build(results)   # the build passed: what still fails
+        if passed and not marked:
+            return conflict_note(f"These now pass: only what failed in the last full run ({names}) was run again, "
+                                 "with the static security checks and the build. When you think the change is ready, "
+                                 "run `CI-check` with full=true, which runs the rest too, as the reviewers do.\n\n"
+                                 + report)
+        return conflict_note(f"Some still fail: what failed in the last full run ({names}) was run again first, with "
+                             "the static security checks and the build" + (
+                                 ", and still fails, so nothing else was run. Fix it, then run `CI-check` again"
+                                 if full else "") + ".\n\n" + report)
 
     # 3. The agent.
     prompt_path = (WRITER / task.get("prompt", "")).resolve() if task.get("prompt") else None
