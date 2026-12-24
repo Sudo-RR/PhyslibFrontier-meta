@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [gvisor-default, gvisor-limits, gvisor-kvm, gvisor-kvm-limits]
+        part: [reviewer-1, reviewer-2, reviewer-3, writer]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -22,7 +22,7 @@ jobs:
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
           df -h / | tail -1; free -g | head -2; docker version --format '{{.Server.Version}}'
       - name: Install gVisor, as reviewer servers have
-        if: startsWith(matrix.part, 'gvisor')
+        if: startsWith(matrix.part, 'reviewer')
         run: |
           curl -fsSL https://gvisor.dev/archive.key | sudo gpg --dearmor -o /usr/share/keyrings/gvisor.gpg
           echo "deb [arch=amd64 signed-by=/usr/share/keyrings/gvisor.gpg] https://storage.googleapis.com/gvisor/releases release main" \
@@ -36,7 +36,7 @@ jobs:
             sudo runsc install --runtime=runsc-kvm -- --platform=kvm
             runtime=runsc-kvm ;;
           esac
-          case ${{ matrix.part }} in *limits*)
+          case ${{ matrix.part }} in reviewer-*)   # without this, Lean runs out of open files under gVisor on these machines
             for s in docker containerd; do
               sudo mkdir -p /etc/systemd/system/$s.service.d
               printf '[Service]\nLimitNOFILE=1048576\n' | sudo tee /etc/systemd/system/$s.service.d/limits.conf

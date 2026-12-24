@@ -151,7 +151,7 @@ def reviewer_trial(part):
         "a good golf": ("golf", "mass-good.patch", None, "MERGED", [], "70-proof-golf"),
         "shorter but slower": ("golf", "mass-slower.patch", None, "NEW", only, "Cost: "),
         "faster or not, longer": ("golf", "orbit-longer.patch", None, "NEW", only, "Length: "),
-        "a good golf that edits a comment too": ("golf", "mass-good.patch", swap(MASS, after, after.replace("a negative", "any negative")),
+        "a good golf that edits a comment too": ("golf", "mass-good.patch", swap(MASS, after, after.replace("any of", "all of")),
                                                  "NEW", only, "isn't only to one proof"),
         "a golf using sorry": ("golf", None, swap(ORBIT, "    exact ⟨ofSL2C A, rfl⟩", "    sorry"), "NEW", ["build"], "sorry"),
         "a golf touching another kind of file": ("golf", "orbit-good.patch", lambda: (repo / "docs/references.bib").open("a").write("\n"),
