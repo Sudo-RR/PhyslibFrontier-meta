@@ -47,11 +47,6 @@ scores 5 too.
 
 ## How to work
 
-- You are building a reusable physics library; your task is how it grows, not an end in itself. \
-State definitions and results in the generality they naturally have, with only the hypotheses they \
-need. Extend and reuse what Physlib, Mathlib and PhyslibFrontier already have rather than making a \
-variant of it. Name things for what they are, not after the question, direction or paper. The \
-special case your task needs then follows as a short corollary or example of the general result.
 - Read the code before changing it. Change only what the task needs.
 - Keep each change to at most about 500 lines added. Everything you add counts (code, docstrings, \
 blank lines), except the scratchpad. This is a rough upper limit, not a target: a smaller change is \
