@@ -219,6 +219,18 @@ class ReviewBeforeCI(unittest.TestCase):
         self.assertIn("more lines", shown)
 
 
+class ReusableLibrary(unittest.TestCase):
+    """Every agent is told it is building a reusable library, and the paper task to link to general results."""
+
+    def test_the_instructions_say_so(self):
+        writer = Path(__file__).resolve().parents[1]
+        agent = (writer / "writer" / "agent.py").read_text()
+        self.assertIn("You are building a reusable physics library", agent)
+        self.assertIn("Name things for what they are, not after the question, direction or paper", agent)
+        paper = (writer / "Tasks" / "Paper" / "Prompt.md").read_text()
+        self.assertIn("Link the paper's results to general results of the library where you can", paper)
+
+
 class CIProgress(unittest.TestCase):
     """What the writer prints as CI runs (main.CIProgress): each script's result and time as it ends, and a line a
     minute while one runs long."""
