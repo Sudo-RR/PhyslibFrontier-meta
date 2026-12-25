@@ -236,6 +236,7 @@ class ToolBox:
         self.max_calls = max_calls
         self.steps = steps or Steps(log)
         self.calls = 0
+        self.session = usage.Session()
         self.lock = threading.Lock()
 
     def call(self, name: str, arguments: dict) -> tuple[str, bool]:
@@ -250,7 +251,7 @@ class ToolBox:
             self.steps.show(name, arguments)
             try:
                 text = str(tool.call(arguments))
-                usage.add_tool(name, arguments, text)
+                self.session.add(name, arguments, text)
                 return text, False
             except Exception as error:  # noqa: BLE001 - reported to the agent
                 return f"Error: {error}", True

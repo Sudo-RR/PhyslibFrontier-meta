@@ -81,7 +81,7 @@ To be quick:
 - Later reviews only check that each point raised is fixed.
 - CI isn't run again on files that already passed.
 
-Each round adds a line to `Writer/.data/usage.jsonl`: the tokens the agent and the self-review used, and how much text each tool gave the agent. It holds only counts, the task and the model, and stays on your computer.
+Each round adds a line to `Writer/.data/usage.jsonl`: the tokens the agent and the self-review used, and how much text each tool gave the agent, with how much of it was repeated ([`usage.py`](writer/agents/usage.py) says what each count means). It holds only counts, the task and the model, and stays on your computer.
 
 The reviewers always review afresh, so a change the writer passes can still be sent back. It is then revised.
 

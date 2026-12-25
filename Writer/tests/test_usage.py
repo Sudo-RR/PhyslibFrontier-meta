@@ -54,12 +54,36 @@ class Usage(unittest.TestCase):
         box.call("run", {"command": "grep -rn x .lake/packages"})
         usage.add("agent", input=1000, output=5)
         line = self.saved()
-        self.assertEqual(line["tools"], {"run (lake)": {"calls": 1, "characters": 11},
-                                         "run (other)": {"calls": 1, "characters": 11}})
+        self.assertEqual(line["tools"], {
+            "run (lake)": {"calls": 1, "characters": 11, "repeat_calls": 0, "seen_before": 0, "carried": 11},
+            "run (other)": {"calls": 1, "characters": 11, "repeat_calls": 0, "seen_before": 0}})
         self.assertNotIn("secret", self.path.read_text())
         self.assertIn("the agent read 1,000 (0 of them from the cache) and wrote 5", self.said)
         self.assertIsNone(usage.save(self.path))
         self.assertEqual(len(self.path.read_text().splitlines()), 1)
+
+    def test_what_the_agent_is_given_again(self):
+        line = "theorem norm_smul_le : True"
+        texts = {"read_file": f"7\t{line}\nend", "run": f"{line}\na line it has not seen yet"}
+        box = ToolBox([ToolSpec(name, "", {"type": "object"}, lambda arguments, text=text: text)
+                       for name, text in texts.items()], print, 9, types.SimpleNamespace(show=lambda name, arguments: None))
+        box.call("read_file", {"path": "A.lean"})
+        box.call("run", {"command": "cat A.lean"})          # the same line, by another tool
+        box.call("read_file", {"path": "A.lean"})           # the same call, with the same answer
+        texts_read, texts_run = len(texts["read_file"]), len(texts["run"])
+        saved = self.saved()["tools"]
+        self.assertEqual(saved["read_file"], {"calls": 2, "characters": 2 * texts_read, "repeat_calls": 1,
+                                              "seen_before": len(line), "carried": 2 * texts_read})
+        self.assertEqual(saved["run (other)"], {"calls": 1, "characters": texts_run, "repeat_calls": 0,
+                                                "seen_before": len(line), "carried": texts_run})
+        self.assertIn("1 of 3 calls repeated an earlier one", self.said)
+
+    def test_a_new_conversation_has_seen_nothing(self):
+        for _ in range(2):
+            ToolBox([ToolSpec("search", "", {"type": "object"}, lambda arguments: "a line of twenty characters")], print,
+                    9, types.SimpleNamespace(show=lambda name, arguments: None)).call("search", {"pattern": "x"})
+        self.assertEqual(self.saved()["tools"]["search"], {"calls": 2, "characters": 54, "repeat_calls": 0,
+                                                           "seen_before": 0})
 
 
 if __name__ == "__main__":
