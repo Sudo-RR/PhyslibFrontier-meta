@@ -22,6 +22,7 @@ import time
 import urllib.error
 import urllib.request
 
+from agents import usage
 from agents.base import AgentError, ReviewUnavailable, ToolBox, UsageLimit, fetch_tool, parse_json, pdf_text, say
 
 NUDGE = ("Carry on with the task using the tools. When the change is done and `CI-check` passes, call submit. "
@@ -64,6 +65,7 @@ class OpenAIStyle:
         if tools:
             body["tools"] = tools
         answer = _post(self.url, body, self.headers, self.s["request_timeout_minutes"] * 60)
+        usage.add_openai("agent", answer.get("usage"))
         message = answer["choices"][0]["message"]
         calls = [{"id": c.get("id", ""), "name": (c.get("function") or {}).get("name", ""),
                   "arguments": (c.get("function") or {}).get("arguments") or "{}"}
@@ -86,6 +88,7 @@ class OpenAIStyle:
                 "response_format": {"type": "json_schema", "json_schema": {"name": "answer", "schema": schema,
                                                                            "strict": True}}}
         answer = _post(self.url, body, self.headers, self.s["request_timeout_minutes"] * 60)
+        usage.add_openai("review", answer.get("usage"))
         return answer["choices"][0]["message"].get("content") or ""
 
     # Prompt tokens a server reports are counted in full, so a much smaller count means it cut the prompt.
@@ -108,6 +111,7 @@ class OllamaNative:
         if tools:
             body["tools"] = tools
         answer = _post(self.url, body, {}, self.s["request_timeout_minutes"] * 60)
+        usage.add("agent", input=answer.get("prompt_eval_count"), output=answer.get("eval_count"))
         message = answer.get("message") or {}
         calls = []
         for n, call in enumerate(message.get("tool_calls") or []):
@@ -128,6 +132,7 @@ class OllamaNative:
         body = {"model": self.s["model"], "stream": False, "options": self.options, "format": schema,
                 "messages": [{"role": "system", "content": system}, {"role": "user", "content": text}]}
         answer = _post(self.url, body, {}, self.s["request_timeout_minutes"] * 60)
+        usage.add("review", input=answer.get("prompt_eval_count"), output=answer.get("eval_count"))
         return (answer.get("message") or {}).get("content") or ""
 
     def check_length(self, messages: list[dict], prompt_tokens: int | None) -> None:

@@ -25,6 +25,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from agents import usage
 from agents.base import AgentError, ReviewUnavailable, UsageLimit, say
 from agents.mcp_server import SERVER_NAME, ToolServer
 
@@ -155,6 +156,7 @@ def run(cfg: dict, system: str, note: str, ctx, tools: list,
             if process.poll() is None:
                 process.wait(timeout=30)
         errors = process.stderr.read() if process.stderr else ""
+        usage.add_claude_code("agent", final or {})
         if final and final.get("is_error"):
             limit = _usage_limit(str(final.get("result", "")))
             if limit:
@@ -205,6 +207,7 @@ def ask_json(cfg: dict, reviewer_cfg: dict, system: str, text: str, schema: dict
         if limit:
             raise limit from None
         raise ReviewUnavailable(f"Claude Code gave no answer: {result.stderr.strip()[-300:]}") from None
+    usage.add_claude_code("review", answer)
     if answer.get("is_error") or not isinstance(answer.get("structured_output"), dict):
         limit = _usage_limit(str(answer.get("result", "")))
         if limit:

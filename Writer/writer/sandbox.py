@@ -186,6 +186,15 @@ class Sandbox:
         return self._run(["sh", "-c", command], mounts=self._work_mounts(), network="none",
                          workdir="/work", timeout_minutes=self.cfg["command_timeout_minutes"])
 
+    def find_declaration(self, query: str) -> Result:
+        """Search Mathlib, Physlib and the project for a declaration (declarations.py), in the sandbox: the
+        packages are in a Docker volume, and it reads the project's code."""
+        if error := self._ensure_dependencies():
+            return error
+        script = f"type=bind,src={WRITER / 'writer' / 'declarations.py'},dst=/declarations.py,readonly"
+        return self._run(["python3", "-I", "/declarations.py", query], mounts=[*self._work_mounts(), script],
+                         network="none", workdir="/work", timeout_minutes=self.cfg["command_timeout_minutes"])
+
     def run_ci(self, build_command: list[str], ci_input: Path, progress=None,
                only: set[str] | None = None) -> list[tuple[str, Result]]:
         """Every CI script the reviewers run, as the reviewers run them: those whose names start with `0`

@@ -37,6 +37,8 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Callable
 
+from agents import usage
+
 
 class UsageLimit(Exception):
     """The subscription's or account's usage limit is reached."""
@@ -194,7 +196,7 @@ class Steps:
             detail = arguments.get("title", "")
         else:
             detail = arguments.get("path") or arguments.get("folder") or arguments.get("pattern") \
-                or arguments.get("url") or ""
+                or arguments.get("url") or arguments.get("query") or ""
         return f"tool({name}): {detail}" if detail else f"tool({name})"
 
     def show(self, name: str, arguments: dict) -> None:
@@ -247,7 +249,9 @@ class ToolBox:
                         "Call submit now, describing what you did and what is left."), True
             self.steps.show(name, arguments)
             try:
-                return str(tool.call(arguments)), False
+                text = str(tool.call(arguments))
+                usage.add_tool(name, arguments, text)
+                return text, False
             except Exception as error:  # noqa: BLE001 - reported to the agent
                 return f"Error: {error}", True
 

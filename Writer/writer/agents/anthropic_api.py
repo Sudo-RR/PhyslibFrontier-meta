@@ -12,7 +12,7 @@ from pathlib import Path
 
 import anthropic
 
-from agents import choice
+from agents import choice, usage
 from agents.base import AgentError, Steps
 
 NAME = "api"
@@ -72,6 +72,7 @@ def run(cfg: dict, system: str, note: str, ctx, tools: list,
     last = None
     for message in runner:
         last = message
+        usage.add_anthropic("agent", message.usage)
         for block in message.content:
             if block.type == "text" and block.text.strip():
                 steps.say(block.text)

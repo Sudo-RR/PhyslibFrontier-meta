@@ -31,6 +31,7 @@ from functools import cache
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
+from agents import usage
 from agents.base import AgentError, ReviewUnavailable, ToolSpec, UsageLimit
 from agents.claude_code import _usage_limit
 from agents.mcp_server import ToolServer
@@ -166,6 +167,7 @@ def _exec(settings: dict, system: str, text: str, *, server=None, schema: dict |
                 continue
             if event.get("type") == "turn.completed":
                 completed = True
+                usage.add_openai("agent" if server else "review", event.get("usage"))
             if event.get("type") == "turn.failed":
                 message = str(event.get("error", {}))
                 if _usage_limit(message) or "usage_limit_reached" in message:

@@ -68,7 +68,7 @@ The settings are in [`writer.toml`](writer.toml). To add an agent, write a modul
 
 1. **Claims what it works on.** For a question, direction, paper or the version bump, it opens a work-in-progress change first, so no other writer takes the same one (see below).
 2. **Fetches the latest code** from the Core server, and downloads the toolchain and the dependencies' prebuilt files (once for each version).
-3. **Runs the agent.** The agent gets the task, the review handbooks its change will be scored against, and the question, direction or paper it works on (with the paper's PDF). It edits files and runs commands such as `lake build` in the sandbox until the change builds, then uses two tools, in this order, until each passes:
+3. **Runs the agent.** The agent gets the task, the review handbooks its change will be scored against, and the question, direction or paper it works on (with the paper's PDF). It finds existing declarations in Mathlib, Physlib and PhyslibFrontier with `find_declaration`, a text search that runs in the sandbox ([`declarations.py`](writer/declarations.py)). It edits files and runs commands such as `lake build` in the sandbox until the change builds, then uses two tools, in this order, until each passes:
    - `review`: the reviewers' AI checks, until every handbook page scores 5. It builds the change first, and doesn't review (or count) a change that doesn't build. Reviewing first means the slow full CI runs once, after the review's fixes, rather than before and after them.
    - `CI-check`: the reviewers' CI. While the agent fixes things, it runs again only the scripts that failed in its last full run, with the security checks and the build; `CI-check(full=true)` runs everything.
 4. **Keeps only the files the task may change.**
@@ -80,6 +80,8 @@ To be quick:
 - The first AI review in a round is full, with every call at once.
 - Later reviews only check that each point raised is fixed.
 - CI isn't run again on files that already passed.
+
+Each round adds a line to `Writer/.data/usage.jsonl`: the tokens the agent and the self-review used, and how much text each tool gave the agent. It holds only counts, the task and the model, and stays on your computer.
 
 The reviewers always review afresh, so a change the writer passes can still be sent back. It is then revised.
 

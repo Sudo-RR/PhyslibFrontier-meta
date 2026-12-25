@@ -79,7 +79,10 @@ shortener, even as a tip for other writers: the security check blocks unfamiliar
 container each time: nothing left running in the background survives the command, so run builds in the \
 foreground. Use it for \
 `lake build`, `lake env lean <file>`, and for reading Physlib and Mathlib, which are in \
-`.lake/packages/` (for example `grep -rn "name" .lake/packages/Physlib/Physlib`).
+`.lake/packages/` (for example `sed -n '40,80p' .lake/packages/Physlib/Physlib/<file>`).
+- To find what already exists, call `find_declaration` first: it searches Mathlib, Physlib and \
+PhyslibFrontier by meaning, name or type, and shows each match's statement and place. If the first search \
+misses, try other words, then `grep` in `run`. Then read only the lines you need, not whole files.
 - Never import PhyslibAlpha (`.lake/packages/Physlib/PhyslibAlpha/`, a second library in Physlib's \
 package): PhyslibFrontier doesn't depend on it, and CI refuses any import of it. Build on Physlib and \
 Mathlib, and prove here what they don't have.
@@ -315,6 +318,19 @@ def make_tools(ctx: Context) -> list:
         return clip("\n".join(hits[:500])) or "No matches."
 
     @beta_tool
+    def find_declaration(query: str) -> str:
+        """Search the declarations of Mathlib, Physlib and PhyslibFrontier by meaning, name or type: the ten best,
+        each with its full name, its statement and its file:line. The module to import is the file's path from the
+        library's name on, with dots. Lemmas Mathlib makes with `to_additive` are listed under the multiplicative
+        name. The first search after the dependencies change takes about a minute.
+
+        Args:
+            query: A few words, a name or part of one, or a type, for example `norm of a scalar multiple`.
+        """
+        result = ctx.sandbox.find_declaration(query)
+        return clip(result.output.strip() if result.passed else f"Error: {result.output}")
+
+    @beta_tool
     def run(command: str) -> str:
         """Run a shell command in /work, the project, in a sandbox with no network.
 
@@ -403,7 +419,7 @@ def make_tools(ctx: Context) -> list:
         ctx.submission = {"abandon": reason.strip(), "title": "", "description": reason.strip()}
         return "The change will be abandoned. Stop now."
 
-    tools = [list_files, read_file, write_file, edit_file, search, run, check, submit]
+    tools = [list_files, read_file, write_file, edit_file, search, find_declaration, run, check, submit]
     if ctx.review:
         tools.insert(-1, review)
     if ctx.can_abandon:

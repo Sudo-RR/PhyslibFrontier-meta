@@ -30,9 +30,11 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from pathlib import Path
 
 import agents
+from agents import usage
 from agents.base import ReviewUnavailable as AgentReviewUnavailable
 
 REVIEWER = Path(__file__).resolve().parent.parent.parent / "Reviewer"
@@ -92,6 +94,8 @@ class LocalReview:
         self.code_prompt = (REVIEWER / reviewer_cfg["code_review"]["prompt"]).read_text()
         self.security_instructions = (REVIEWER / reviewer_cfg["security_review"]["prompt"]).read_text()
         self.api = ai.AIReviewer(api_key, reviewer_cfg) if backend == "api" else None
+        if self.api:
+            self.api.spent = partial(usage.add_anthropic, "review")
 
     # ------------------------------------------------------------ one model call, by the review's backend
 

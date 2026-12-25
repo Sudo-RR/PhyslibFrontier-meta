@@ -120,7 +120,7 @@ import local_review  # noqa: E402
 import selfupdate  # noqa: E402
 from agent import Context, make_tools, system_prompt  # noqa: E402
 from agents.base import AgentError, Steps, Timeline, UsageLimit, clock_text  # noqa: E402
-from agents import choice  # noqa: E402
+from agents import choice, usage  # noqa: E402
 from sandbox import DependencyError, Sandbox, check_docker
 from workspace import Workspace, allowed
 
@@ -1172,6 +1172,7 @@ def run_round(args, task_id: str, yes: bool, cfg: dict, reviewer_cfg: dict, task
     check_docker()
     DATA.mkdir(exist_ok=True)
     lock = (DATA / "lock").open("w")
+    code, started = None, time.monotonic()
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
@@ -1181,8 +1182,9 @@ def run_round(args, task_id: str, yes: bool, cfg: dict, reviewer_cfg: dict, task
     watcher = None if getattr(args, "no_upload", False) else Watcher(
         cfg, env, reviewer_cfg, lambda: held["claim"].number if held.get("claim") else None).start()
     try:
-        return _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agent, env,
+        code = _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agent, env,
                       *((task, works_on) if task_id != "auto" else (None, None)), revision, held)
+        return code
     finally:
         if watcher:
             watcher.stop()
@@ -1192,6 +1194,10 @@ def run_round(args, task_id: str, yes: bool, cfg: dict, reviewer_cfg: dict, task
             if claim.new and not claim.uploaded:
                 claim.release("the writer stopped before opening a change for review.")
         lock.close()
+        spent = usage.save(DATA / "usage.jsonl", agent=agents.backend(agent).label(cfg), task=task_id,
+                           revising=bool(revision), finished=code == 0, minutes=round((time.monotonic() - started) / 60))
+        if spent:
+            log(spent)
 
 
 def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agent, env, task, works_on,

@@ -235,6 +235,9 @@ class AIReviewer:
         """What the provider said, briefly, for the server's log: never anything like a key."""
         return redact(str(getattr(error, "message", "") or error))
 
+    def spent(self, usage) -> None:
+        """What a call used: nothing here; the writer's self-review counts it (Writer/writer/local_review.py)."""
+
     def _ask(self, system: str, content: list[dict], schema: dict, effort: str) -> dict:
         ai = self.cfg["ai"]
         with self.client.beta.messages.stream(
@@ -249,6 +252,7 @@ class AIReviewer:
             messages=[{"role": "user", "content": content}],
         ) as stream:
             message = stream.get_final_message()
+        self.spent(message.usage)
 
         if message.stop_reason == "refusal":
             raise ReviewUnavailable("the model declined to review this change")
