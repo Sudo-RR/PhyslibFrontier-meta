@@ -181,9 +181,9 @@ class ReviewBeforeCI(unittest.TestCase):
     """The agent reviews first, once the change builds, and runs the full CI after (agent.py, main.doesnt_build)."""
 
     def test_the_instructions_say_review_then_ci(self):
-        source = (Path(__file__).resolve().parents[1] / "writer" / "agent.py").read_text()
+        source = (Path(__file__).resolve().parents[1] / "prompts" / "agent.md").read_text()
         self.assertLess(source.index("Once it builds, call `review`"), source.index("Only then run `CI-check`"))
-        for prompt in (Path(__file__).resolve().parents[1] / "Tasks").glob("*/Prompt.md"):
+        for prompt in (Path(__file__).resolve().parents[1] / "prompts" / "tasks").glob("*.md"):
             text = prompt.read_text()
             if "`CI-check`" in text and "`review`" in text:
                 self.assertLess(text.index("`review`"), text.index("`CI-check`"), prompt)
@@ -217,18 +217,6 @@ class ReviewBeforeCI(unittest.TestCase):
         self.assertNotIn("built", shown)
         self.assertIn("error: E0", shown)
         self.assertIn("more lines", shown)
-
-
-class ReusableLibrary(unittest.TestCase):
-    """Every agent is told it is building a reusable library, and the paper task to link to general results."""
-
-    def test_the_instructions_say_so(self):
-        writer = Path(__file__).resolve().parents[1]
-        agent = (writer / "writer" / "agent.py").read_text()
-        self.assertIn("You are building a reusable physics library", agent)
-        self.assertIn("Name things for what they are, not after the question, direction or paper", agent)
-        paper = (writer / "Tasks" / "Paper" / "Prompt.md").read_text()
-        self.assertIn("Link the paper's results to general results of the library where you can", paper)
 
 
 class CIProgress(unittest.TestCase):

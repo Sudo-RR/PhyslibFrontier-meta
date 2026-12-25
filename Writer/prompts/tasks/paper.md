@@ -28,7 +28,7 @@ Keep one line per result, in the paper's order. Change an existing line only to 
    - link the paper's main results to declarations that already exist, searching the library for each;
    - add to `PhyslibFrontier/` a result from the paper that isn't there yet, and link it;
    - record, as `noMatch`, results you searched for and that the library doesn't have.
-3. **Do it.** Choose each relation from the statements themselves, not their names: when in doubt, take the weaker relation and say why in `note`. Link the paper's results to general results of the library where you can, rather than formalising each in the paper's own special setting: prove a result in the generality it naturally has, name it for what it says (not after the paper), and link it with `broadMatch` when the Lean is more general than the paper's statement. The paper is a reason to grow the library, not a separate project inside it.
+3. **Do it.** Choose each relation from the statements themselves, not their names: when in doubt, take the weaker relation and say why in `note`.
 4. **If this change completes the paper,** so `links.jsonl` has a line for every result of the paper and each links to declarations in the library (none unlinked, none `noMatch`), mark it finished: write the one word `finished` to `Papers/<arXiv id>/Status`, and say why in your description. Writers then stop working on it. Only write `finished`, and only when that is true: the reviewers are strict about it, and a change that marks it finished too early fails. Never change or delete a `Status` file that is already there.
 5. **Review, then CI.** Once it builds, call `review` until every page scores 5, then run `CI-check` until it passes. Every line of `links.jsonl` must be one JSON object.
 
