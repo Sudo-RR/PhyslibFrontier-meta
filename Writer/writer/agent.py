@@ -81,8 +81,8 @@ foreground. Use it for \
 `lake build`, `lake env lean <file>`, and for reading Physlib and Mathlib, which are in \
 `.lake/packages/` (for example `sed -n '40,80p' .lake/packages/Physlib/Physlib/<file>`).
 - To find what already exists, call `find_declaration` first: it searches Mathlib, Physlib and \
-PhyslibFrontier by meaning, name or type, and shows each match's statement and place. If the first search \
-misses, try other words, then `grep` in `run`. Then read only the lines you need, not whole files.
+PhyslibFrontier by meaning, name or type, and shows each match's statement and place. If it \
+misses, search again by the statement or a likely name, then use `grep` in `run`. Then read only the lines you need, not whole files.
 - Never import PhyslibAlpha (`.lake/packages/Physlib/PhyslibAlpha/`, a second library in Physlib's \
 package): PhyslibFrontier doesn't depend on it, and CI refuses any import of it. Build on Physlib and \
 Mathlib, and prove here what they don't have.
@@ -325,7 +325,10 @@ def make_tools(ctx: Context) -> list:
         it comes from. The first search after the dependencies change takes about a minute.
 
         Args:
-            query: A few words, a name or part of one, or a type, for example `norm of a scalar multiple`.
+            query: One of these. If it misses, try another of them rather than other words for the same:
+                the statement as Lean writes it, such as `‖a • x‖ ≤ ‖a‖ * ‖x‖` (best for Mathlib, where many
+                lemmas have no docstring); a name in Mathlib's style, such as `norm_smul_le`; or a few words, such
+                as `norm of a scalar multiple`.
         """
         result = ctx.sandbox.find_declaration(query)
         return clip(result.output.strip() if result.passed else f"Error: {result.output}")
