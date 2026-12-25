@@ -37,7 +37,7 @@ LONGEST = 1500                                  # characters of a docstring or s
 
 HEADER = re.compile(
     r"\s*(?:@\[[^\]]*\]\s*)*(?:(?:private|protected|noncomputable|partial|unsafe|nonrec|scoped|local)\s+)*"
-    r"(?P<kind>class inductive|theorem|lemma|def|abbrev|instance|structure|class|inductive|axiom|opaque)\b"
+    r"(?P<kind>class inductive|class abbrev|theorem|lemma|def|abbrev|instance|structure|class|inductive|axiom|opaque)\b"
     r"(?:[ \t]+(?P<name>[^\s:({\[⦃]+))?")
 NAME_NEXT = re.compile(r"[ \t]+(?P<name>[^\s:({\[⦃]+)")
 NAMESPACE = re.compile(r"namespace\s+(\S+)")

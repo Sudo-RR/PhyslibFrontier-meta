@@ -102,11 +102,12 @@ class Searching(unittest.TestCase):
         self.assertIn("A.mirror : def mirror\n", "".join(self.find("mirror").splitlines(True)[:4]))
 
     def test_a_lemma_made_by_to_additive_is_found_if_it_is_used(self):
-        text = "@[to_additive]\ntheorem prod_eq_single : ∏ x, f x = f a := sorry\n\n@[to_additive]\ntheorem mul_unused : 1 = 1\n"
+        text = "class abbrev Foo := Bar\n\n@[to_additive]\ntheorem prod_eq_single : ∏ x, f x = f a := sorry\n\n@[to_additive]\ntheorem mul_unused : 1 = 1\n"
         self.write(self.root / ".lake" / "packages" / "mathlib" / "Mathlib" / "Prod.lean", text)
         self.write(self.ours, "def new := sum_eq_single\n")
         self.assertIn("sum_eq_single : made by `to_additive` from prod_eq_single : theorem", self.find("sum_eq_single"))
         self.assertNotIn("add_unused", self.find("add_unused"))
+        self.assertTrue(self.find("Foo").startswith("Foo : class abbrev Foo\n"))
 
     def test_physlib_alpha_is_left_out(self):
         found = self.find("plane mirror")
