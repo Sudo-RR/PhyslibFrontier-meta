@@ -16,8 +16,8 @@ To be quicker than the reviewers, without lowering the bar:
   afresh.
 
 It is the reviewer's own review: the frames, schemas and scoring rule come
-from Reviewer/app/ai.py, the instructions from Reviewer/Code-Review/Prompt.md
-and Reviewer/Security-Checks/Prompt.md, the handbooks from
+from Reviewer/app/ai.py, the instructions from Reviewer/prompts/code-review.md
+and Reviewer/prompts/security-check.md, the handbooks from
 Reviewer/app/handbooks.py, and the model and effort from reviewer.toml. The
 calls go through a backend in agents/: Claude Code on your subscription by
 default, your API key with the api backend, or another model ([review]
@@ -33,6 +33,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import agents
+import prompts
 from agents.base import ReviewUnavailable as AgentReviewUnavailable
 
 REVIEWER = Path(__file__).resolve().parent.parent.parent / "Reviewer"
@@ -41,18 +42,7 @@ ai = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(ai)
 
 
-CHECK_FRAME = """You check a change to PhyslibFrontier, a Lean 4 project that builds on Physlib.
-An earlier review of this change scored it against pages of the project's review handbooks and
-listed, in <points>, what had to change for those pages to score 5. The pages are in
-<handbook_page> blocks. The change has been revised since; <change> is how it stands now, and it
-has built and passed CI.
-
-For every numbered point, decide whether the change now fixes it properly: the problem is gone,
-not moved, hidden or renamed, and the fix follows the same page's rules. Be as strict as the
-reviewer who raised it. A point is fixed only if you can see the fix in the change. Answer every
-point, with a short note saying where it is fixed or what is still wrong.
-
-""" + ai.UNTRUSTED
+CHECK_FRAME = prompts.text("review-check.md") + ai.UNTRUSTED   # Writer/prompts/review-check.md
 
 CHECK_SCHEMA = {
     "type": "object",

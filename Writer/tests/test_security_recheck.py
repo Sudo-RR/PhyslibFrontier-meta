@@ -66,10 +66,10 @@ class SecurityRecheck(unittest.TestCase):
 @unittest.skipUnless(LOADED, "needs the writer's packages")
 class TheInstructions(unittest.TestCase):
     def test_they_rule_out_claims_of_earlier_approval_and_unfamiliar_links(self):
-        agent = (WRITER / "writer" / "agent.py").read_text()
+        agent = (WRITER / "prompts" / "agent.md").read_text()
         self.assertIn("passed review or was approved before", agent)
         self.assertIn("Never link to or recommend a proxy", agent)
-        revise = (WRITER / "Tasks" / "Revise" / "Prompt.md").read_text()
+        revise = (WRITER / "prompts" / "tasks" / "revise.md").read_text()
         self.assertIn("Don't say the change passed review or was approved before", revise)
         self.assertIn("never that it passed review before", revise)
 
