@@ -13,6 +13,6 @@ paper, its scratchpad, the review handbooks and any review feedback, in `system_
 | [`carrying-on.md`](carrying-on.md) | Added when it goes back to its own change because the writer's checks found something. |
 | [`review-check.md`](review-check.md) | Not the agent's: what the model checking the agent's fixes is told, for a review after the first ([`../writer/local_review.py`](../writer/local_review.py)). |
 
-The agent's tools, and what each one's description tells it, are in [`../writer/agent.py`](../writer/agent.py)
-(`make_tools`). The pages its change is scored against are the reviewers' handbooks
+The agent's tools, and what each one's description tells it, are in [`../writer/tools/`](../writer/tools), one file
+each. The pages its change is scored against are the reviewers' handbooks
 ([`../../Reviewer/handbooks/`](../../Reviewer/handbooks)), and the writers' own [`../Self-Review/`](../Self-Review).

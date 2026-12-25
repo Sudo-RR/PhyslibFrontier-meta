@@ -156,7 +156,7 @@ Everything works from a clone of this repository too, with `./Writer/write` in p
 | [`tasks.toml`](tasks.toml) | The tasks, the files each may change, and its prompt. |
 | [`writer.toml`](writer.toml) | Settings: the Core server, the models, the agent, sandbox limits. |
 | [`setup`](setup), [`write`](write) | Set up; run the writer. |
-| [`writer/`](writer) | The code: [`agent.py`](writer/agent.py) holds the agent's tools, [`agents/`](writer/agents) one module per program that can run it. |
+| [`writer/`](writer) | The code: [`tools/`](writer/tools) holds the agent's tools, one file each, [`agents/`](writer/agents) one module per program that can run it. |
 | [`Self-Review/`](Self-Review) | The writers' own review page, which only their self-review scores. |
 | [`physlib_frontier/`](physlib_frontier) | The `physlib-frontier` launcher. |
 | [`tests/`](tests) | The tests: `python -m unittest discover -s tests`, from `Writer/`. |
