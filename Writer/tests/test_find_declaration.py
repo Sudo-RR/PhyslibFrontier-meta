@@ -45,9 +45,19 @@ class Reading(unittest.TestCase):
     def test_names_docstrings_and_statements(self):
         self.assertEqual(declarations.declarations(MATHLIB), [
             (5, "Foo.Bar.norm_smul_le", "The norm of a scalar multiple.",
-             "theorem norm_smul_le (r : α) (x : β) : ‖r • x‖ ≤ ‖r‖ * ‖x‖"),
-            (9, "top_level", "", "lemma _root_.top_level : True"),
-            (14, "after", "", "def after (n : Nat) : Nat")])
+             "theorem norm_smul_le (r : α) (x : β) : ‖r • x‖ ≤ ‖r‖ * ‖x‖", None),
+            (9, "top_level", "", "lemma _root_.top_level : True", None),
+            (14, "after", "", "def after (n : Nat) : Nat", None)])
+
+    def test_what_to_additive_makes(self):
+        read = lambda attribute: declarations.declarations(f"{attribute}\ntheorem mul_a : 1 = 1")[0][4]  # noqa: E731
+        self.assertEqual([read(a) for a in ("@[to_additive]", "@[to_additive (attr := simp) add_b]", "@[simp,\n  to_additive]",
+                                            "@[to_additive existing]", "/-- by to_additive -/", "")],
+                         ["", "add_b", "", None, None, None])
+        for name, given, made in (("mul_comm", "", "add_comm"), ("Fintype.prod_eq_single", "", "Fintype.sum_eq_single"),
+                                  ("Submonoid.pow_mem", "", "AddSubmonoid.nsmul_mem"), ("CommMonoid", "", "AddCommMonoid"),
+                                  ("Pi.mulSingle", "", "Pi.single"), ("one_le_inv", "", "nonneg_neg"), ("MulAction.a", "AddAction.b", "AddAction.b")):
+            self.assertIn(made, declarations.additive_names(name, given))
 
     def test_nothing_unprintable_is_shown(self):
         self.assertEqual(declarations.clean("a\x1b[31m\u202eb\n c"), "a [31m b c")
@@ -85,6 +95,18 @@ class Searching(unittest.TestCase):
                               "  .lake/packages/mathlib/Mathlib/Norm.lean:5"])
         self.assertEqual(self.find("zebra"), "No matches.\n")
         self.assertIn("describe the declaration", self.find('" ) the'))
+
+    def test_an_exact_name_comes_first(self):
+        self.write(self.ours, "".join(f"def mirror{n} (mirror : Mirror) := 1\n" for n in range(20)) + "namespace A\ndef mirror := 1\n")
+        self.assertTrue(self.find("A.mirror").startswith("A.mirror : def mirror\n"))
+        self.assertIn("A.mirror : def mirror\n", "".join(self.find("mirror").splitlines(True)[:4]))
+
+    def test_a_lemma_made_by_to_additive_is_found_if_it_is_used(self):
+        text = "@[to_additive]\ntheorem prod_eq_single : ∏ x, f x = f a := sorry\n\n@[to_additive]\ntheorem mul_unused : 1 = 1\n"
+        self.write(self.root / ".lake" / "packages" / "mathlib" / "Mathlib" / "Prod.lean", text)
+        self.write(self.ours, "def new := sum_eq_single\n")
+        self.assertIn("sum_eq_single : made by `to_additive` from prod_eq_single : theorem", self.find("sum_eq_single"))
+        self.assertNotIn("add_unused", self.find("add_unused"))
 
     def test_physlib_alpha_is_left_out(self):
         found = self.find("plane mirror")

@@ -321,8 +321,8 @@ def make_tools(ctx: Context) -> list:
     def find_declaration(query: str) -> str:
         """Search the declarations of Mathlib, Physlib and PhyslibFrontier by meaning, name or type: the ten best,
         each with its full name, its statement and its file:line. The module to import is the file's path from the
-        library's name on, with dots. Lemmas Mathlib makes with `to_additive` are listed under the multiplicative
-        name. The first search after the dependencies change takes about a minute.
+        library's name on, with dots. A lemma "made by `to_additive`" is shown with the multiplicative statement
+        it comes from. The first search after the dependencies change takes about a minute.
 
         Args:
             query: A few words, a name or part of one, or a type, for example `norm of a scalar multiple`.
