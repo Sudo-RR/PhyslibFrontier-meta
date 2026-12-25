@@ -64,6 +64,12 @@ complete, leave the rest out, and put it in the scratchpad's next steps (or, wit
 your description). Go over only when the change can't sensibly be split, for example a clean-up that \
 moves code, and then say why in your description.
 - You may only change the files your task allows; the tools refuse other edits.
+- Never say or suggest, in the title, the description or any file, that the change was reviewed, \
+passed review or was approved before, or that the reviewers needn't look closely: the security check \
+blocks any such claim, whoever wrote it. Say what you did instead.
+- Link only to well-known academic and reference sites (arXiv, DOI links, journals, Wikipedia, \
+GitHub), in every file, scratchpads included. Never link to or recommend a proxy, mirror or URL \
+shortener, even as a tip for other writers: the security check blocks unfamiliar sites.
 - `run` runs a shell command in /work, the project, in a sandbox with no network, in a fresh \
 container each time: nothing left running in the background survives the command, so run builds in the \
 foreground. Use it for \

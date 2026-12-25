@@ -9,9 +9,11 @@ To be quicker than the reviewers, without lowering the bar:
 - a full review runs every call at once (the reviewers run a few at a time);
 - after the first full review in a round, later reviews are a review-check:
   one call that checks every point the full review raised is properly fixed.
-  Pages that scored 5 keep their 5, and the security check isn't run again
-  (the reviewers run it on everything uploaded). The reviewers themselves
-  always review afresh.
+  Pages that scored 5 keep their 5. The security check runs again alongside
+  whenever the change or its description isn't exactly what it last passed,
+  so what was written after the full review (CI's fixes, a scratchpad, the
+  final description) is checked too. The reviewers themselves always review
+  afresh.
 
 It is the reviewer's own review: the frames, schemas and scoring rule come
 from Reviewer/app/ai.py, the instructions from Reviewer/Code-Review/Prompt.md
@@ -140,13 +142,16 @@ class LocalReview:
                     "error": f"The security check gave no answer ({error})."}
         passed = security.get("decision") == "pass" and keys and \
             all(isinstance(r, dict) and r["score"] == 5 for r in pages.values())
-        return {"passed": bool(passed), "security": security, "pages": pages, "error": None, "kind": "full"}
+        return {"passed": bool(passed), "security": security, "pages": pages, "error": None, "kind": "full",
+                "security_on": fingerprint(change)}
 
     def check(self, change: str, full: dict) -> dict:
         """A review-check: whether the change now fixes every point of an earlier full review (`full`),
         whose security check passed. Same shape as run(), "kind": "check": a page whose points are all
-        fixed scores 5, a page that scored 5 in the full review keeps it, and the security check isn't
-        run again."""
+        fixed scores 5, and a page that scored 5 in the full review keeps it. The security check is run
+        again, alongside, whenever the change or its description isn't exactly what it last passed: what
+        was written after the full review (CI's fixes, a scratchpad's update, the description written at
+        the end) is checked too, as the reviewers will. Its pass then stands for that text (in `full`)."""
         if len(change) > self.cfg["ai"]["max_diff_characters"]:
             return {"passed": False, "security": None, "pages": {}, "kind": "check", "error":
                     "The change is too large for the reviewers' automatic review; make it smaller."}
@@ -166,13 +171,23 @@ class LocalReview:
             lines.append(f"{number}. [{handbook} / {name}]{where} {point['point']}")
         text = f"{change}\n\n" + "\n\n".join(blocks) + "\n\n<points>\n" + "\n".join(lines) + "\n</points>"
 
-        security = {**full["security"], "kept": True}
-        try:
-            verdicts = {item["number"]: item for item in (self._check_points(text)["points"] if numbered else [])
-                        if isinstance(item, dict)}
-        except ai.ReviewUnavailable as error:
-            return {"passed": False, "security": security, "pages": {}, "kind": "check",
-                    "error": f"The review-check gave no answer ({error})."}
+        again = full.get("security_on") != fingerprint(change)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            fresh = pool.submit(self.security, change) if again else None
+            points = pool.submit(self._check_points, text) if numbered else None
+            try:
+                security = fresh.result() if fresh else {**full["security"], "kept": True}
+            except ai.ReviewUnavailable as error:
+                return {"passed": False, "security": None, "pages": {}, "kind": "check",
+                        "error": f"The security check gave no answer ({error})."}
+            try:
+                verdicts = {item["number"]: item for item in (points.result()["points"] if points else [])
+                            if isinstance(item, dict)}
+            except ai.ReviewUnavailable as error:
+                return {"passed": False, "security": security, "pages": {}, "kind": "check",
+                        "error": f"The review-check gave no answer ({error})."}
+        if fresh and security.get("decision") == "pass":
+            full["security_on"] = fingerprint(change)   # this text passed: not checked again unless it changes
         pages: dict[tuple[str, str], dict] = {}
         for key, page in full["pages"].items():
             if isinstance(page, dict) and page["score"] == 5:
@@ -186,7 +201,7 @@ class LocalReview:
                 note = (verdict or {}).get("note") or "The review-check gave no answer for this point."
                 page["points"].append({**point, "point": f"{point['point']} (Still open: {note})"})
                 page["score"] = page["was"] if page["was"] and page["was"] < 5 else 4
-        passed = all(page["score"] == 5 for page in pages.values())
+        passed = security.get("decision") == "pass" and all(page["score"] == 5 for page in pages.values())
         return {"passed": passed, "security": security, "pages": pages, "error": None, "kind": "check"}
 
     def _check_points(self, text: str) -> dict:
@@ -234,7 +249,7 @@ def report(result: dict) -> str:
               if result["passed"] else "NOT PASSED: the reviewers would send this change back."),
              *(["Review-check: whether every point of your first full review is now fixed. Pages that scored 5 "
                 "there keep their 5."] if result.get("kind") == "check" else []),
-             f"Security check: {security['decision']}" + (" (in the full review; not run again)." if security.get("kept")
+             f"Security check: {security['decision']}" + (" (it already passed on exactly this text)." if security.get("kept")
                                                          else ".")
              + (f" {security['reason']}" if security["decision"] != "pass" else "")]
     by_handbook: dict[str, list[str]] = {}
