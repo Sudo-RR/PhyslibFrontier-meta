@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+from collections import Counter
+
 from anthropic import beta_tool
 
 from workspace import PathError
+
+# Past this many files, the subfolders are given with counts instead: every later model turn reads the answer again.
+MOST_FILES = 100
 
 
 def make(ctx):
@@ -13,7 +18,8 @@ def make(ctx):
 
     @beta_tool
     def list_files(folder: str = ".") -> str:
-        """List the project's files under a folder, excluding .lake.
+        """List the project's files under a folder, excluding .lake. A folder with many files gives its own
+        files, and each subfolder with how many files are directly in it: list one of those to see them.
 
         Args:
             folder: The folder, relative to the project root.
@@ -24,6 +30,14 @@ def make(ctx):
             return f"Error: {error}"
         prefix = "" if root == ws.root.resolve() else ws.relative(root) + "/"
         files = ws.git("ls-files", "--cached", "--others", "--exclude-standard").splitlines()
-        return "\n".join(f for f in files if f.startswith(prefix)) or "No files."
+        files = [f for f in files if f.startswith(prefix)]
+        if len(files) > MOST_FILES:
+            total = len(files)
+            folders = Counter(f.rpartition("/")[0] for f in files if "/" in f.removeprefix(prefix))
+            files = [f"{total} files. Here are the folder's own files, and its subfolders with how many files are "
+                     "directly in each:",
+                     *(f for f in files if "/" not in f.removeprefix(prefix)),
+                     *(f"{name}/ ({count})" for name, count in sorted(folders.items()))]
+        return "\n".join(files) or "No files."
 
     return list_files
